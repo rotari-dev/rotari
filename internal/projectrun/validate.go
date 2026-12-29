@@ -84,6 +84,9 @@ func validateExecutorOptions(executorName string, options []string, array bool) 
 		if array {
 			return executor.RejectArraySchedulerOptions(options, "-J")
 		}
+	case "condor":
+		_, err := executor.CondorOptions(options)
+		return err
 	case "sge":
 		if array {
 			return executor.RejectArraySchedulerOptions(options, "-t")

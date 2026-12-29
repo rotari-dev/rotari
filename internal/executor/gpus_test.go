@@ -89,6 +89,8 @@ func TestWrapperRecordsGPUCount(t *testing.T) {
 		{"cuda empty", []string{"CUDA_VISIBLE_DEVICES="}, nil, 0, GPUsFromCUDAVisibleDevices},
 		{"cuda NoDevFiles", []string{"CUDA_VISIBLE_DEVICES=NoDevFiles"}, nil, 0, GPUsFromCUDAVisibleDevices},
 		{"cuda -1", []string{"CUDA_VISIBLE_DEVICES=-1"}, nil, 0, GPUsFromCUDAVisibleDevices},
+		{"condor without GPUs", []string{"CUDA_VISIBLE_DEVICES=10000"}, nil, 0, GPUsFromCUDAVisibleDevices},
+		{"condor GPU names", []string{"CUDA_VISIBLE_DEVICES=GPU-aa11,GPU-bb22"}, nil, 2, GPUsFromCUDAVisibleDevices},
 		{"cuda one pbs host", []string{"CUDA_VISIBLE_DEVICES=0", "PBS_NODEFILE=" + oneHost}, nil, 1, GPUsFromCUDAVisibleDevices},
 		{"cuda two pbs hosts is unknown", []string{"CUDA_VISIBLE_DEVICES=0", "PBS_NODEFILE=" + twoHosts}, nil, 0, ""},
 		{"cuda two lsf hosts is unknown", []string{"CUDA_VISIBLE_DEVICES=0", "LSB_HOSTS=a a b"}, nil, 0, ""},
@@ -123,6 +125,10 @@ func describeGPUs(gpus *int) string {
 // and records what the job's own environment gives or its fallback, while a
 // scheduler wrapper still detects the allocation's counts.
 func TestLocalWrapperDoesNotRecordAnEnclosingAllocation(t *testing.T) {
+	slotAd := filepath.Join(t.TempDir(), "machine.ad")
+	if err := os.WriteFile(slotAd, []byte("Cpus = 6\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	slurm := []string{"SLURM_JOB_ID=7", "SLURM_GPUS_ON_NODE=8", "SLURM_JOB_NUM_NODES=1", "SLURM_JOB_CPUS_PER_NODE=64", "CUDA_VISIBLE_DEVICES=0,1,2,3,4,5,6,7"}
 	cases := []struct {
 		name        string
@@ -137,6 +143,7 @@ func TestLocalWrapperDoesNotRecordAnEnclosingAllocation(t *testing.T) {
 		{"local job reads scheduler variables its own environment sets", true, nil, []string{"SLURM_JOB_ID=1", "SLURM_GPUS_ON_NODE=2", "SLURM_JOB_CPUS_PER_NODE=4(x2)"}, "2 slurm", "8 slurm"},
 		{"local job in PBS ignores PBS_GPUFILE", true, []string{"PBS_JOBID=1", "PBS_GPUFILE=/nonexistent", "CUDA_VISIBLE_DEVICES=0,1"}, nil, "-", "-"},
 		{"local job in LSF ignores its CPUs", true, []string{"LSB_JOBID=1", "LSB_DJOB_NUMPROC=24", "CUDA_VISIBLE_DEVICES=0"}, nil, "-", "-"},
+		{"local job in HTCondor ignores its slot", true, []string{"_CONDOR_JOB_AD=/x", "_CONDOR_MACHINE_AD=" + slotAd, "CUDA_VISIBLE_DEVICES=0"}, nil, "-", "-"},
 		{"local job in SGE ignores CUDA_VISIBLE_DEVICES", true, []string{"SGE_ROOT=/sge", "JOB_ID=5", "CUDA_VISIBLE_DEVICES=0"}, nil, "-", "-"},
 		{"local job outside an allocation reads CUDA_VISIBLE_DEVICES", true, []string{"CUDA_VISIBLE_DEVICES=0,1"}, nil, "2 cuda_visible_devices", "-"},
 		{"local job outside an allocation ignores a stray JOB_ID", true, []string{"JOB_ID=5", "CUDA_VISIBLE_DEVICES=0"}, nil, "1 cuda_visible_devices", "-"},

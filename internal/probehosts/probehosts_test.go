@@ -250,6 +250,7 @@ func TestPreparePinsJobsOnEveryScheduler(t *testing.T) {
 		{"lsf", "", nil, []string{"-m", "n1", "-n", "1", "-W", "5", "-gpu", "num=2"}, true},
 		{"sge", "all.q", []string{"-l gpu=2"}, []string{"-l", "h_rt=0:5:0", "-q", "all.q@n1", "-l gpu=2"}, false},
 		{"sge", "", nil, []string{"-l", "h_rt=0:5:0", "-l", "hostname=n1"}, false},
+		{"condor", "", []string{"Request_Memory=4GB"}, []string{`requirements='Machine == "n1"'`, "allowed_execute_duration=300", "request_cpus=1", "request_gpus=2", "Request_Memory=4GB"}, true},
 	} {
 		hosts := []string(nil)
 		if test.queue == "" {
@@ -284,6 +285,16 @@ func TestPreparePinsJobsOnEveryScheduler(t *testing.T) {
 		}), "rotari", node)
 		if err == nil || !strings.Contains(err.Error(), test.want) {
 			t.Errorf("%s %q = %v, want an error naming %q", test.executor, test.options, err, test.want)
+		}
+	}
+	for option, want := range map[string]string{
+		"allowed_execute_duration=9000": "is set by probe-hosts", "output=x": "rotari sets it", "-name other": "want a submit command",
+	} {
+		_, err := Prepare(request(func(r *Request) {
+			r.Executor, r.Partition, r.Hosts, r.ExecutorOptions = "condor", "", []string{"n1"}, []string{option}
+		}), "rotari", node)
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("condor %q = %v, want an error naming %q", option, err, want)
 		}
 	}
 	if _, err := Prepare(request(func(r *Request) { r.Executor = "pbs" }), "rotari", node); err == nil || !strings.Contains(err.Error(), "--partition is for slurm") {

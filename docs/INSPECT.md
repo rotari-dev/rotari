@@ -265,7 +265,7 @@ bypass that limit. Check the separate `array ID=4` limit, if present.
   waiting in Slurm, which gave `Resources` (Slurm's `%r`) as the reason.
   `status` groups one queue's jobs, such as
   `29 Slurm queue (recorded): 20 Resources, 9 QOSMaxJobsPerUserLimit`.
-  PBS gives the scheduler's `comment`. SGE and LSF, and attempts recorded
+  PBS gives the scheduler's `comment`, and HTCondor the reason a job is held. SGE and LSF, idle HTCondor jobs, and attempts recorded
   before rotari read reasons, show `Slurm queue (recorded)` or
   `NAME queue (recorded)` without one.
 - `awaiting dispatch` means the saved state does not establish a specific reason.
@@ -282,9 +282,9 @@ Each wait also has a kind, which tells whose limit holds the job:
 | `awaiting_dispatch` | no recorded reason | |
 | `scheduler_capacity` | the partition is busy | Slurm `Resources`, `Priority`; PBS `Insufficient amount of resource` |
 | `scheduler_account_limit` | a per-user, QOS or association limit on the cluster | `QOSMaxJobsPerUserLimit`, `AssocGrpGRES`; PBS `... running job limit` |
-| `scheduler_blocked` | cannot start until something changes | `JobHeldUser`, `ReqNodeNotAvail`, `PartitionTimeLimit`, `QOSMaxWallDurationPerJobLimit` |
+| `scheduler_blocked` | cannot start until something changes | `JobHeldUser`, `ReqNodeNotAvail`, `PartitionTimeLimit`, `QOSMaxWallDurationPerJobLimit`; a held HTCondor job |
 | `scheduler_other` | a reason rotari does not classify; its text is kept | `BeginTime` |
-| `scheduler_queue` | queued in the scheduler with no recorded reason | SGE, LSF |
+| `scheduler_queue` | queued in the scheduler with no recorded reason | SGE, LSF, HTCondor |
 
 For example, with `--slurm-concurrency 50` and 21 jobs running, a queued
 job counts toward the limit too. If `status` shows

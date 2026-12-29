@@ -1267,13 +1267,25 @@ set = { DATA = "~/$HOME", PATH = "/work/bin:/usr/bin:/bin" }
 	}
 	// Each fake scheduler runs the submitted wrapper without the caller's
 	// variables. LSF takes its script on stdin, the others as the last arg.
+	// condor_submit gets a submit description that names the wrapper, and
+	// condor_q then describes the job.
+	const condor = `#!/bin/sh
+for arg; do last=$arg; done
+wrapper=$(sed -n 's/^executable = //p' "$last")
+sed -n 's/^MY.RotariAttemptID = //p' "$last" > "$0.attempt"
+env -i PATH=/usr/bin:/bin sh "$wrapper" || exit 1
+echo '123.0 - 123.0'
+`
+	const condorQ = `#!/bin/sh
+printf '[{"ClusterId": 123, "ProcId": 0, "JobStatus": 4, "ExitCode": 0, "GlobalJobId": "s#123.0#1", "RotariAttemptID": %s}]' "$(cat "$(dirname "$0")/condor_submit.attempt")"
+`
 	const submit = `#!/bin/sh
 for arg; do last=$arg; done
 env -i PATH=/usr/bin:/bin sh "$last" || exit 1
 echo 123
 `
 	for name, script := range map[string]string{
-		"sbatch": submit, "qsub": submit,
+		"sbatch": submit, "qsub": submit, "condor_submit": condor, "condor_q": condorQ,
 		"bsub": "#!/bin/sh\nenv -i PATH=/usr/bin:/bin sh || exit 1\necho 'Job <123> is submitted.'\n",
 	} {
 		if err := os.WriteFile(filepath.Join(e.Root, name), []byte(script), 0o700); err != nil {
@@ -1282,7 +1294,7 @@ echo 123
 	}
 	e.Setenv("PATH", e.Root+":/usr/bin:/bin")
 	e.Setenv("PASSED", "from-shell")
-	kinds := []string{"slurm", "pbs", "lsf", "sge"}
+	kinds := []string{"slurm", "pbs", "lsf", "sge", "condor"}
 	for _, kind := range kinds {
 		e.MustRotari("add", "-p", "env", "-e", kind, "--", "sh", "-c",
 			`echo "$PASSED:$DATA:$PATH" > "$1"`, "job", filepath.Join(e.Root, kind+".out"))

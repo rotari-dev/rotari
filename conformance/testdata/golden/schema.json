@@ -164,6 +164,7 @@
           "short": "e",
           "value_name": "EXECUTOR",
           "values": [
+            "condor",
             "local",
             "lsf",
             "pbs",
@@ -851,6 +852,7 @@
           "short": "e",
           "value_name": "EXECUTOR",
           "values": [
+            "condor",
             "local",
             "lsf",
             "pbs",
@@ -1926,6 +1928,7 @@
           "short": "e",
           "value_name": "EXECUTOR",
           "values": [
+            "condor",
             "local",
             "lsf",
             "pbs",
@@ -2380,6 +2383,7 @@
           "short": "e",
           "value_name": "EXECUTOR",
           "values": [
+            "condor",
             "local",
             "lsf",
             "pbs",
@@ -2508,6 +2512,22 @@
         },
         {
           "name": "sge-submit-retry-limit",
+          "value_name": "N"
+        },
+        {
+          "name": "condor-concurrency",
+          "value_name": "N"
+        },
+        {
+          "name": "condor-options",
+          "value_name": "OPTION"
+        },
+        {
+          "name": "condor-submit-interval",
+          "value_name": "DURATION"
+        },
+        {
+          "name": "condor-submit-retry-limit",
           "value_name": "N"
         },
         {
@@ -2738,6 +2758,7 @@
           "short": "e",
           "value_name": "EXECUTOR",
           "values": [
+            "condor",
             "local",
             "lsf",
             "pbs",
@@ -2866,6 +2887,22 @@
         },
         {
           "name": "sge-submit-retry-limit",
+          "value_name": "N"
+        },
+        {
+          "name": "condor-concurrency",
+          "value_name": "N"
+        },
+        {
+          "name": "condor-options",
+          "value_name": "OPTION"
+        },
+        {
+          "name": "condor-submit-interval",
+          "value_name": "DURATION"
+        },
+        {
+          "name": "condor-submit-retry-limit",
           "value_name": "N"
         },
         {

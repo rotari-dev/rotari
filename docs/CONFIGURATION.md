@@ -413,7 +413,7 @@ has no limit unless it is set.
 | Key | Limits the jobs |
 |---|---|
 | `total` | of every executor |
-| `local`, `ssh`, `slurm`, `pbs`, `lsf`, `sge` | of that executor kind |
+| `local`, `ssh`, `slurm`, `pbs`, `lsf`, `sge`, `condor` | of that executor kind |
 | `batch` | of each non-local kind without its own key, counted per kind, so `batch = 20` lets 20 Slurm and 20 PBS jobs run |
 | `tag.KEY` | with each value of the tag KEY that `add --tag KEY=VALUE` sets: `tag.idea = 10` lets 10 jobs of each idea run; jobs without the tag are not limited by it |
 

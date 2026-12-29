@@ -22,6 +22,8 @@ func ProbeSchedulerJob(store state.Store, attemptDir string) []SchedulerProbe {
 		PBSJobID   string `json:"pbs_job_id"`
 		SGEJobID   string `json:"sge_job_id"`
 		LSFJobID   string `json:"lsf_job_id"`
+		CondorID   string `json:"condor_job_id"`
+		Schedd     string `json:"condor_schedd"`
 	}
 	path, err := state.ValidatedStateFile(attemptDir, "job.json")
 	if err != nil || store.ReadJSON(path, &metadata) != nil {
@@ -42,6 +44,9 @@ func ProbeSchedulerJob(store state.Store, attemptDir string) []SchedulerProbe {
 	case metadata.LSFJobID != "":
 		commands = append([][]string{lsfQueueCommand(metadata.LSFJobID)}, lsfAccountingCommands(metadata.LSFJobID)...)
 		run = func(command ...string) ([]byte, error) { return runLSFCommandWithInput(nil, command...) }
+	case metadata.CondorID != "" && metadata.Schedd != "":
+		commands = [][]string{condorQueueCommand(metadata.Schedd, metadata.CondorID), condorAccountingCommand(metadata.Schedd, metadata.CondorID)}
+		run = func(command ...string) ([]byte, error) { return runCondorCommand(command[0], command[1:]...) }
 	default:
 		return nil
 	}

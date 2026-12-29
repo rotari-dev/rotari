@@ -128,7 +128,9 @@ func PrepareJobEnvironments(jobs []model.JobSpec, config EnvironmentConfig) {
 		job.InheritedEnvironment = nil
 		if job.EnvMode == model.EnvModeAll {
 			for name, value := range config.CallerEnvironment {
-				if job.Executor != "ssh" && !(job.Executor == "lsf" && executor.LSFExplicitEnvironmentVariable(name)) {
+				// HTCondor's getenv leaves out a value with a line break.
+				explicit := job.Executor == "ssh" || job.Executor == "condor" && strings.ContainsAny(value, "\n\r")
+				if !explicit && !(job.Executor == "lsf" && executor.LSFExplicitEnvironmentVariable(name)) {
 					continue
 				}
 				if _, exists := EnvironmentEntry(environment, name); !exists {

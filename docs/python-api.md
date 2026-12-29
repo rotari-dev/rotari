@@ -57,8 +57,8 @@ Add a command to a queue.
 | Option | Value | Description |
 | --- | --- | --- |
 | `config` | `str` | config file to use |
-| `executor` | `str` | job executor (choices: local, lsf, pbs, sge, slurm, ssh) |
-| `executor_options` | `Sequence[str]` | option passed to the executor (sbatch/qsub/bsub/ssh); each value is split into words by shell quoting rules; replaces the run's executor options for this job; may be repeated |
+| `executor` | `str` | job executor (choices: condor, local, lsf, pbs, sge, slurm, ssh) |
+| `executor_options` | `Sequence[str]` | option passed to the executor (sbatch/qsub/bsub/condor_submit/ssh); each value is split into words by shell quoting rules; replaces the run's executor options for this job; may be repeated |
 | `profile` | `str` | executor profile, a [profiles.NAME] config table: the jobs get its executor and executor options as if given with --executor and --executor-option, in place of configured ones, and --executor-option values are appended; not with --executor; an empty NAME uses no profile |
 | `output` | `Sequence[str]` | stdout destination; stderr also goes here unless --error is specified; may be repeated |
 | `error` | `Sequence[str]` | stderr destination; defaults to --output destinations; may be repeated |
@@ -82,7 +82,7 @@ Add a command to a queue.
 | `depends_on_task` | `Sequence[str]` | name of an array or matrix: each task of this array, or member of this matrix, waits only for its counterparts there to succeed (the same task ID, the same values of shared matrix keys); may be repeated |
 | `depends_on_task_finished` | `Sequence[str]` | like --depends-on-task, but the counterparts only need to finish, whatever their result; may be repeated |
 | `timeout` | `str` | stop the job this long after it starts, such as 90m or 2h; it then fails with exit code 124 |
-| `pending_limit` | `str` | cancel the job if the scheduler has not started it this long after rotari submitted it, such as 30m (1m to 720h); it then fails as not started, on no host; needs the job's own slurm, pbs, lsf, or sge executor (-e, a profile, or the configured one); time waiting in rotari, such as for a concurrency limit, does not count |
+| `pending_limit` | `str` | cancel the job if the scheduler has not started it this long after rotari submitted it, such as 30m (1m to 720h); it then fails as not started, on no host; needs the job's own slurm, pbs, lsf, sge, or condor executor (-e, a profile, or the configured one); time waiting in rotari, such as for a concurrency limit, does not count |
 | `retry` | `str` | retry the job up to N times when it fails, instead of the run's --retry; 0 disables retries |
 | `retry_delay` | `str` | wait this long before the job's first retry, such as 30s; retries are immediate by default |
 | `retry_backoff` | `str` | multiply the retry delay by this factor for each further retry, such as 2 |
@@ -115,7 +115,7 @@ Change queued jobs, or with --run-id the jobs of that run, which replace the que
 | `stage` | `str` | change every job in a stage |
 | `matrix` | `str` | change every job of a matrix, named by its base job name |
 | `all` | `bool` | change every job |
-| `executor` | `str` | replace job executor (choices: local, lsf, pbs, sge, slurm, ssh) |
+| `executor` | `str` | replace job executor (choices: condor, local, lsf, pbs, sge, slurm, ssh) |
 | `executor_options` | `Sequence[str]` | replace the whole list of executor options (to change one, use --set-executor-option); each value is split into words by shell quoting rules; may be repeated |
 | `set_executor_option` | `Sequence[str]` | set one of the jobs' own executor options, given as one --NAME=VALUE word such as --mem=56G, keeping the others: each word giving --NAME a value with = is replaced, and the option is appended when none does; an error for a job without executor options of its own or with one giving --NAME without =; short forms such as -p are not matched; may be repeated; not with --executor-option, --clear-executor-options, or --profile |
 | `clear_executor_options` | `bool` | clear executor options |
@@ -270,7 +270,7 @@ Execute queued commands, optionally selecting jobs from a run; jobs that depend 
 | `actor` | `str` | who starts the run, such as an agent's name; recorded with the run and shown by show, runs, lineage, and the Web Activity page |
 | `note` | `str` | why this run is made; recorded with the run and shown by show and lineage; add more later with rotari note |
 | `local_concurrency` | `str` | most local jobs running at once; 0 or unset: no limit |
-| `batch_concurrency` | `str` | most jobs submitted at once to each other executor (SSH, Slurm, PBS, LSF, SGE) without its own --<executor>-concurrency; 0 or unset: no limit |
+| `batch_concurrency` | `str` | most jobs submitted at once to each other executor (SSH, Slurm, PBS, LSF, SGE, HTCondor) without its own --<executor>-concurrency; 0 or unset: no limit |
 | `total_concurrency` | `str` | most of the run's jobs running or submitted at once, on every executor; 0 or unset: no limit; to count the jobs of every run of a project, basedir, or masterdir, set total in the config table [concurrency.project], [concurrency.basedir], or [concurrency.global] |
 | `tag_concurrency` | `Sequence[str]` | most of the run's jobs running or submitted at once with each value of tag KEY, such as idea=10; jobs without the tag are not limited; may be repeated; to count the jobs of every run of a project, basedir, or masterdir, set tag.KEY in the config table [concurrency.project], [concurrency.basedir], or [concurrency.global] |
 | `retry` | `str` | retry failed jobs up to N times; explicit cancellations are not retried |
@@ -288,11 +288,11 @@ Execute queued commands, optionally selecting jobs from a run; jobs that depend 
 | `json` | `bool` | print the run ID and attempt states, or the dry-run plan, as JSON |
 | `disconnect_action` | `str` | when the client is killed or its terminal closes, detach or cancel (default detach); Ctrl-D or the end of terminal input always detaches (choices: detach, cancel) |
 | `quiet` | `bool` | suppress progress and completion output |
-| `executor` | `str` | execution executor override (choices: local, lsf, pbs, sge, slurm, ssh) |
+| `executor` | `str` | execution executor override (choices: condor, local, lsf, pbs, sge, slurm, ssh) |
 | `env` | `str` | caller environment propagation mode (default ALL) (choices: ALL, NONE) |
 | `save_env` | `bool` | save the values of the environment the jobs inherit, secrets included, in a file only you can read, until the run finishes, so that rotari continue restores them if the run is interrupted |
 | `match_by` | `str` | job identity matching (choices: job-id, fingerprint, id-and-fingerprint) |
-| `executor_options` | `Sequence[str]` | option passed to the executor (sbatch/qsub/bsub/ssh) of jobs without their own; each value is split into words by shell quoting rules; may be repeated |
+| `executor_options` | `Sequence[str]` | option passed to the executor (sbatch/qsub/bsub/condor_submit/ssh) of jobs without their own; each value is split into words by shell quoting rules; may be repeated |
 | `watch_dir` | `Sequence[str]` | record which files under this directory, absolute or relative to each job's working directory, each attempt changed, and warn when another job also wrote one; not for SSH jobs; may be repeated |
 | `expect_written` | `Sequence[str]` | warn when a successful job wrote no file matching this pattern; relative to each job's working directory or absolute; requires --watch-dir, not supported for SSH; does not change success or retry selection; may be repeated |
 | `smoke` | `bool` | instead, try each job the run would execute once, changed as the [smoke] config section says (such as a shorter size and a time limit) and with ROTARI_SMOKE=1, in the project PROJECT.smoke, leaving this project's queue and history unchanged; reports whether each job passed: exited 0 and wrote each expect_written file |
@@ -318,6 +318,10 @@ Execute queued commands, optionally selecting jobs from a run; jobs that depend 
 | `sge_options` | `Sequence[str]` | SGE executor dispatch options; may be repeated |
 | `sge_submit_interval` | `str` | minimum SGE submission interval |
 | `sge_submit_retry_limit` | `str` | maximum retries for transient SGE submission failures |
+| `condor_concurrency` | `str` | HTCondor executor concurrency |
+| `condor_options` | `Sequence[str]` | HTCondor submit commands as KEY=VALUE, such as request_gpus=1; may be repeated |
+| `condor_submit_interval` | `str` | minimum HTCondor submission interval |
+| `condor_submit_retry_limit` | `str` | maximum retries for transient HTCondor submission failures |
 | `filter_failed` | `bool` | select jobs with a failed result |
 | `filter_unfinished` | `bool` | select jobs without a finished result |
 | `filter_success` | `bool` | select jobs with a successful result |
@@ -362,7 +366,7 @@ Run failed and unfinished jobs; with --job-id, run those jobs; jobs that depend 
 | `actor` | `str` | who starts the run, such as an agent's name; recorded with the run and shown by show, runs, lineage, and the Web Activity page |
 | `note` | `str` | why this run is made; recorded with the run and shown by show and lineage; add more later with rotari note |
 | `local_concurrency` | `str` | most local jobs running at once; 0 or unset: no limit |
-| `batch_concurrency` | `str` | most jobs submitted at once to each other executor (SSH, Slurm, PBS, LSF, SGE) without its own --<executor>-concurrency; 0 or unset: no limit |
+| `batch_concurrency` | `str` | most jobs submitted at once to each other executor (SSH, Slurm, PBS, LSF, SGE, HTCondor) without its own --<executor>-concurrency; 0 or unset: no limit |
 | `total_concurrency` | `str` | most of the run's jobs running or submitted at once, on every executor; 0 or unset: no limit; to count the jobs of every run of a project, basedir, or masterdir, set total in the config table [concurrency.project], [concurrency.basedir], or [concurrency.global] |
 | `tag_concurrency` | `Sequence[str]` | most of the run's jobs running or submitted at once with each value of tag KEY, such as idea=10; jobs without the tag are not limited; may be repeated; to count the jobs of every run of a project, basedir, or masterdir, set tag.KEY in the config table [concurrency.project], [concurrency.basedir], or [concurrency.global] |
 | `retry` | `str` | retry failed jobs up to N times; explicit cancellations are not retried |
@@ -380,11 +384,11 @@ Run failed and unfinished jobs; with --job-id, run those jobs; jobs that depend 
 | `json` | `bool` | print the run ID and attempt states, or the dry-run plan, as JSON |
 | `disconnect_action` | `str` | when the client is killed or its terminal closes, detach or cancel (default detach); Ctrl-D or the end of terminal input always detaches (choices: detach, cancel) |
 | `quiet` | `bool` | suppress progress and completion output |
-| `executor` | `str` | execution executor override (choices: local, lsf, pbs, sge, slurm, ssh) |
+| `executor` | `str` | execution executor override (choices: condor, local, lsf, pbs, sge, slurm, ssh) |
 | `env` | `str` | caller environment propagation mode (default ALL) (choices: ALL, NONE) |
 | `save_env` | `bool` | save the values of the environment the jobs inherit, secrets included, in a file only you can read, until the run finishes, so that rotari continue restores them if the run is interrupted |
 | `match_by` | `str` | job identity matching (choices: job-id, fingerprint, id-and-fingerprint) |
-| `executor_options` | `Sequence[str]` | option passed to the executor (sbatch/qsub/bsub/ssh) of jobs without their own; each value is split into words by shell quoting rules; may be repeated |
+| `executor_options` | `Sequence[str]` | option passed to the executor (sbatch/qsub/bsub/condor_submit/ssh) of jobs without their own; each value is split into words by shell quoting rules; may be repeated |
 | `watch_dir` | `Sequence[str]` | record which files under this directory, absolute or relative to each job's working directory, each attempt changed, and warn when another job also wrote one; not for SSH jobs; may be repeated |
 | `expect_written` | `Sequence[str]` | warn when a successful job wrote no file matching this pattern; relative to each job's working directory or absolute; requires --watch-dir, not supported for SSH; does not change success or retry selection; may be repeated |
 | `smoke` | `bool` | instead, try each job the run would execute once, changed as the [smoke] config section says (such as a shorter size and a time limit) and with ROTARI_SMOKE=1, in the project PROJECT.smoke, leaving this project's queue and history unchanged; reports whether each job passed: exited 0 and wrote each expect_written file |
@@ -410,6 +414,10 @@ Run failed and unfinished jobs; with --job-id, run those jobs; jobs that depend 
 | `sge_options` | `Sequence[str]` | SGE executor dispatch options; may be repeated |
 | `sge_submit_interval` | `str` | minimum SGE submission interval |
 | `sge_submit_retry_limit` | `str` | maximum retries for transient SGE submission failures |
+| `condor_concurrency` | `str` | HTCondor executor concurrency |
+| `condor_options` | `Sequence[str]` | HTCondor submit commands as KEY=VALUE, such as request_gpus=1; may be repeated |
+| `condor_submit_interval` | `str` | minimum HTCondor submission interval |
+| `condor_submit_retry_limit` | `str` | maximum retries for transient HTCondor submission failures |
 | `filter_failed` | `bool` | select jobs with a failed result |
 | `filter_unfinished` | `bool` | select jobs without a finished result |
 | `filter_success` | `bool` | select jobs with a successful result |

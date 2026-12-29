@@ -35,7 +35,7 @@ without turning rotari into a workflow engine.
 | submitit | a Python function call | Slurm, local | resubmit from Python | job folders |
 | Dask | a Python function call, sent to running workers | local, or workers started on Slurm, PBS, LSF, SGE, and others | submit again from Python | none after the cluster stops |
 | `sbatch --array`, `queue.pl` | a script and an index | one scheduler | resubmit chosen indices | scheduler accounting |
-| rotari | a command or Python function call in a queue, run as a batch | local, SSH, Slurm, PBS, LSF, SGE | `run --retry`, `retry`, or manifest/fingerprint matching can reuse or rerun selected work | every run, with lineage across related runs |
+| rotari | a command or Python function call in a queue, run as a batch | local, SSH, Slurm, PBS, LSF, SGE, HTCondor | `run --retry`, `retry`, or manifest/fingerprint matching can reuse or rerun selected work | every run, with lineage across related runs |
 
 ### Shell background jobs
 
@@ -152,13 +152,13 @@ tied to one scheduler.
   Python client can edit or construct a batch inside rotari, but a shell
   script remains a natural way to build one.
 - **One queue, several backends.** The same queue runs locally, over SSH, or on
-  Slurm, PBS, LSF, or SGE, with array and matrix jobs, and status and logs look the
+  Slurm, PBS, LSF, SGE, or HTCondor, with array and matrix jobs, and status and logs look the
   same on each.
 - **The environment binds at run time.** pueue and task-spooler bind a task's
   directory and environment when it is added; rotari takes the caller's
   environment at `run` or `retry` time by default, while retaining saved job
   variables and rotari metadata. `--env=NONE` suppresses caller variables.
-  The setting is mapped to the native mechanisms of SSH, Slurm, PBS, LSF, and SGE;
+  The setting is mapped to the native mechanisms of SSH, Slurm, PBS, LSF, SGE, and HTCondor;
   saved `--env KEY=VALUE` variables work on every executor.
 - **Operations beyond the CLI.** `rotari web` provides history, logs, job
   control, and multiple-basedir monitoring. Failed jobs are
@@ -205,7 +205,7 @@ The table lists them in that order.
 | [Nextflow](https://www.nextflow.io/) | processes and channels (Groovy-based DSL) | the CLI | local, Slurm, PBS, LSF, SGE, and other HPC schedulers, Kubernetes, and cloud batch services | per-process containers or conda environments | `-resume` reuses cached task results |
 | [Dagu](https://dagu.sh/) | a YAML DAG | the CLI, Web UI, API, cron, and event triggers | local, SSH, containers, Kubernetes, distributed workers | the working directory, variables, and container in the YAML | step retry policies and `dagu retry` of a run |
 | [Airflow](https://airflow.apache.org/), [Prefect](https://www.prefect.io/), [Dagster](https://dagster.io/) | Python code | a scheduler, sensors, the UI, or the API | workers on the configured infrastructure | each task's operator or deployment settings | task retries and rerunning from the failed task |
-| rotari | shell commands, YAML/JSON/TOML manifests, or Python (commands or function calls) | the user, from the CLI, Python, or API | local, SSH, Slurm, PBS, LSF, SGE | the shell that runs `rotari run`, or explicit job/run settings | `run --retry`, `retry`, fingerprint matching, and manifest reconciliation |
+| rotari | shell commands, YAML/JSON/TOML manifests, or Python (commands or function calls) | the user, from the CLI, Python, or API | local, SSH, Slurm, PBS, LSF, SGE, HTCondor | the shell that runs `rotari run`, or explicit job/run settings | `run --retry`, `retry`, fingerprint matching, and manifest reconciliation |
 
 What separates rotari from all of them:
 
@@ -294,7 +294,7 @@ taken on 2026-11-11.
 | [Weights & Biases](https://wandb.ai/) | parameters, metrics, artifacts, models | the job's code calls its SDK | a hosted service or a self-hosted server | `wandb agent` runs sweep trials the server hands out |
 | [ClearML](https://clear.ml/) | experiments, metrics, artifacts, models, datasets | the job's code calls its SDK, with automatic logging | a ClearML server, hosted or self-hosted | ClearML Agent runs queued tasks on workers |
 | [Polyaxon](https://polyaxon.com/) | parameters, metrics, artifacts, logs, lineage | the job's code calls its tracking client | a Polyaxon server: PostgreSQL, with artifacts in object storage or NFS | on Kubernetes: Polyaxonfile jobs, DAGs, schedules, and hyperparameter searches; a pip or Docker Compose install tracks only |
-| rotari | each job's command, status, attempts, logs, and artifact paths | rotari runs the job; no code changes | files in the basedir | yes: local, SSH, Slurm, PBS, LSF, SGE |
+| rotari | each job's command, status, attempts, logs, and artifact paths | rotari runs the job; no code changes | files in the basedir | yes: local, SSH, Slurm, PBS, LSF, SGE, HTCondor |
 
 Polyaxon is the one tracker here whose relation to rotari depends on where
 the jobs run:
@@ -306,7 +306,7 @@ the jobs run:
   Polyaxon runs the jobs as well as recording them, with Polyaxonfile jobs,
   DAGs, schedules, and searches, so it covers rotari's part too; rotari has
   no Kubernetes executor.
-- **On Slurm, PBS, LSF, SGE, or SSH hosts, use both.** This is where rotari
+- **On Slurm, PBS, LSF, SGE, HTCondor, or SSH hosts, use both.** This is where rotari
   is meant to run: batch clusters, typically at universities and computing
   centers, and machines reached over SSH. Polyaxon cannot run jobs there:
   installed with pip or Docker Compose instead of on Kubernetes, it only

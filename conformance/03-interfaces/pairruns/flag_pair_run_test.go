@@ -29,6 +29,7 @@ func pairRunSample(t *testing.T, f pairMutationFixture, flag pairFlag) []string 
 		"ssh-concurrency": "2", "ssh-options": "ConnectTimeout=1",
 		"slurm-concurrency": "2", "slurm-options": "--partition=debug", "slurm-submit-interval": "1s", "slurm-submit-retry-limit": "2",
 		"pbs-concurrency": "2", "pbs-options": "-q debug", "pbs-submit-interval": "1s", "pbs-submit-retry-limit": "2",
+		"condor-concurrency": "2", "condor-options": "request_cpus=1", "condor-submit-interval": "1s", "condor-submit-retry-limit": "2",
 		"lsf-concurrency": "2", "lsf-options": "-q debug", "lsf-submit-interval": "1s", "lsf-submit-retry-limit": "2",
 		"sge-concurrency": "2", "sge-options": "-q debug", "sge-submit-interval": "1s", "sge-submit-retry-limit": "2",
 		"filter-exit-code": "3", "filter-failure-kind": "error", "filter-failure-cause": "error",

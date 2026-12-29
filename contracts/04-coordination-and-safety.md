@@ -124,7 +124,7 @@ Representative implementation and tests:
   the outcome. See [slurm.go](../internal/executor/slurm.go) and
   `TestSlurmStartupFailuresNameNodeAndElapsedTime` in
   [failure_groups_test.go](../conformance/03-interfaces/failure_groups_test.go).
-  Wrapper preservation is implemented once for Slurm, PBS, SGE, and LSF in
+  Wrapper preservation is implemented once for Slurm, PBS, SGE, LSF, and HTCondor in
   `resolveMissingSchedulerState` in
   [internal/executor/scheduler_shared.go](../internal/executor/scheduler_shared.go);
   checked by `TestAccountingResultKeepsTheWrapperStart` in
@@ -135,11 +135,11 @@ Representative implementation and tests:
   accounting nor the wrapper's `status.json` gives a result. The queue answers so with an
   empty listing or with the scheduler's message for a job it no longer
   knows: Slurm's `Invalid job id specified`, PBS's `Unknown Job Id` or
-  `Job has finished`, and LSF's `Job <N> is not found`. While the queue
+  `Job has finished`, and LSF's `Job <N> is not found`; `condor_q` prints nothing. While the queue
   query fails instead, as when the controller is unreachable or its
   configuration cannot be read, waiting continues however long that lasts,
   and a job that is still running gets the result its wrapper records.
-  Implemented once for Slurm, PBS, SGE, and LSF in `waitForSchedulerResult`
+  Implemented once for Slurm, PBS, SGE, LSF, and HTCondor in `waitForSchedulerResult`
   and `resolveMissingSchedulerState` in
   [internal/executor/scheduler_shared.go](../internal/executor/scheduler_shared.go);
   checked by package tests in
@@ -634,7 +634,9 @@ uses the original project-wide `running.lock` restrictions.
   showing the job absent; any other queue failure is not. Queue absence
   alone, wrong/ambiguous native identities, unknown states, query failures
   and missing accounting are unknown. SGE's whole-queue XML is fetched once
-  per assessment, including its pending-job section. Queries use the current
+  per assessment, including its pending-job section. HTCondor is asked at the
+  recorded schedd, and an ad without the attempt's `RotariAttemptID` is a
+  wrong identity. Queries use the current
   scheduler environment and cannot inspect compute-node process groups.
   SSH attempts persist a private remote token. A bounded SSH query verifies
   the remote process identity and process group through `/proc` and the

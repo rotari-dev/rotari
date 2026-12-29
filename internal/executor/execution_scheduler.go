@@ -1,6 +1,7 @@
 package executor
 
 import (
+	"encoding/json"
 	"encoding/xml"
 	"strings"
 )
@@ -68,6 +69,18 @@ func executionQueueState(backend, id string, output []byte) (active, known bool)
 		}
 		value := lsfStateName(strings.ToUpper(fields[1]))
 		return schedulerActiveState(value), schedulerActiveState(value)
+	case "condor":
+		// The caller has checked that the answer is about this job.
+		if text == "" || text == "[]" {
+			return false, true
+		}
+		var ads []condorAd
+		if json.Unmarshal(output, &ads) != nil || len(ads) != 1 {
+			return false, false
+		}
+		status := ads[0].JobStatus
+		known = status >= condorIdle && status <= condorSuspended
+		return known && status != condorCompleted, known
 	}
 	return false, false
 }
@@ -137,6 +150,13 @@ func executionAccountingState(backend, id string, output []byte) (terminal, acti
 		}
 		_, value, ended := parseLSFAccounting([]byte(strings.Join(fields[1:], " ")))
 		return ended, schedulerActiveState(value)
+	case "condor":
+		var ads []condorAd
+		if json.Unmarshal(output, &ads) != nil || len(ads) != 1 {
+			return false, false
+		}
+		_, ended := condorOutcome(ads[0])
+		return ended, false
 	}
 	return false, false
 }

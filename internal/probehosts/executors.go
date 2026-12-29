@@ -5,6 +5,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/rotari-dev/rotari/internal/executor"
 )
 
 // target is what one executor takes from a round and how it pins a probe
@@ -28,6 +30,8 @@ type target struct {
 	// how long it may wait and run; ownedText are resources it sets, refused
 	// in any word of an option, such as walltime= in PBS's -l.
 	owned, ownedText []string
+	// assignments reports that options are KEY=VALUE rather than flags.
+	assignments bool
 	// addsPendingLimit reports that rotari enforces the pending limit
 	// (add --pending-limit), for a scheduler with no option that does.
 	addsPendingLimit bool
@@ -45,7 +49,7 @@ type target struct {
 
 // Executors are the executors probe-hosts submits with, in the order help
 // lists them.
-var Executors = []string{"local", "ssh", "slurm", "pbs", "lsf", "sge"}
+var Executors = []string{"local", "ssh", "slurm", "pbs", "lsf", "sge", "condor"}
 
 var targets = map[string]target{
 	"slurm": {
@@ -113,6 +117,21 @@ var targets = map[string]target{
 			return append(options, "-l", "hostname="+host)
 		},
 	},
+	// HTCondor has no queue that lists hosts. It holds a job that runs longer
+	// than allowed_execute_duration, which then fails.
+	"condor": {
+		hosts: true, listed: true, pendingLimit: true, addsPendingLimit: true, allocates: true, assignments: true, options: "HTCondor submit command",
+		owned: []string{"allowed_execute_duration", "allowed_job_duration", "hold"},
+		defaults: [][]string{
+			{"request_cpus=1", "request_cpus"},
+			{"request_memory=1GB", "request_memory"},
+		},
+		pin: func(_ Request, host, _ string) []string {
+			return []string{`requirements='Machine == "` + host + `"'`, "allowed_execute_duration=" + strconv.Itoa(int(TimeLimit.Seconds()))}
+		},
+		gpus:  func(count int) []string { return []string{"request_gpus=" + strconv.Itoa(count)} },
+		given: []string{"request_gpus"},
+	},
 	// ssh runs each job on its host, the executor's first option; nothing
 	// reports the hosts' states, so an unreachable host fails its probe.
 	"ssh": {
@@ -141,6 +160,12 @@ func (spec target) jobOptions(request Request, host, group string) []string {
 	}
 	given := map[string]bool{}
 	for _, option := range request.ExecutorOptions {
+		if spec.assignments {
+			for _, name := range assignmentNames(option) {
+				given[name] = true
+			}
+			continue
+		}
 		given[optionName(option)] = true
 	}
 	for _, defaults := range spec.defaults {
@@ -152,6 +177,17 @@ func (spec target) jobOptions(request Request, host, group string) []string {
 		options = append(options, spec.gpus(count)...)
 	}
 	return append(options, request.ExecutorOptions...)
+}
+
+// assignmentNames are the lowercase names an option of KEY=VALUE words sets.
+func assignmentNames(option string) []string {
+	words, _ := executor.ExpandShellOptions([]string{option})
+	names := make([]string, 0, len(words))
+	for _, word := range words {
+		name, _, _ := strings.Cut(word, "=")
+		names = append(names, strings.ToLower(name))
+	}
+	return names
 }
 
 // need says which hosts to give the executor, for messages.
@@ -176,6 +212,8 @@ func (spec target) example() string {
 		return "-P NAME"
 	case "Grid Engine option":
 		return "-l gpu=1"
+	case "HTCondor submit command":
+		return "request_memory=4GB"
 	}
 	return "--account=NAME"
 }

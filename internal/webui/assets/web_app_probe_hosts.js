@@ -353,14 +353,14 @@ function probeHostsFormHTML(editable, basedir, schedule) {
       "Hosts",
       "probe these hosts, by the name the scheduler or ssh uses, one per line, e.g. gpu01; with a scheduler, instead of a partition or queue",
       "lines",
-      ["slurm", "pbs", "lsf", "sge", "ssh"],
+      ["slurm", "pbs", "lsf", "sge", "condor", "ssh"],
     ) +
     field(
       "exclude_hosts",
       "Exclude hosts",
       "leave these out of the hosts listed above, one per line, e.g. gpu03; each must be among them",
       "lines",
-      ["slurm", "pbs", "lsf", "sge", "ssh"],
+      ["slurm", "pbs", "lsf", "sge", "condor", "ssh"],
     ) +
     '<h4 class="probe-hosts-form-group">When and how</h4>' +
     field(
@@ -371,9 +371,9 @@ function probeHostsFormHTML(editable, basedir, schedule) {
     field(
       "pending_limit",
       "Pending limit",
-      "a probe job the scheduler has not started within this is removed (by Slurm, or by rotari on PBS, LSF, and Grid Engine), so a busy host does not hold up the round, e.g. 30m; default 10m",
+      "a probe job the scheduler has not started within this is removed (by Slurm, or by rotari on PBS, LSF, Grid Engine, and HTCondor), so a busy host does not hold up the round, e.g. 30m; default 10m",
       "short",
-      ["slurm", "pbs", "lsf", "sge"],
+      ["slurm", "pbs", "lsf", "sge", "condor"],
     ) +
     field(
       "concurrency",
@@ -383,15 +383,15 @@ function probeHostsFormHTML(editable, basedir, schedule) {
     field(
       "executor_options",
       "Executor options",
-      "more options for each probe job, one per line, e.g. --account=lab on Slurm, -A lab on PBS, -l gpu=1 on Grid Engine, -oConnectTimeout=10 for ssh; each job already asks for 1 CPU, 1G of memory, and 5 minutes on its host",
+      "more options for each probe job, one per line, e.g. --account=lab on Slurm, -A lab on PBS, -l gpu=1 on Grid Engine, request_memory=4GB on HTCondor, -oConnectTimeout=10 for ssh; each job already asks for 1 CPU, 1G of memory, and 5 minutes on its host",
       "lines",
-      ["slurm", "pbs", "lsf", "sge", "ssh"],
+      ["slurm", "pbs", "lsf", "sge", "condor", "ssh"],
     ) +
     '<h4 class="probe-hosts-form-group">What to check on each host</h4>' +
     field(
       "require_gpus",
       "Require GPUs",
-      "the host must have this many usable GPUs, e.g. 1; the probe job asks Slurm, PBS, or LSF for them; elsewhere it counts every GPU the host has",
+      "the host must have this many usable GPUs, e.g. 1; the probe job asks Slurm, PBS, LSF, or HTCondor for them; elsewhere it counts every GPU the host has",
     ) +
     field(
       "require_cuda",
@@ -458,6 +458,7 @@ const probeHostsExecutors = [
   ["pbs", "PBS"],
   ["lsf", "LSF"],
   ["sge", "Grid Engine"],
+  ["condor", "HTCondor"],
   ["ssh", "ssh"],
   ["local", "local (this host)"],
 ];

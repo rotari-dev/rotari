@@ -11,7 +11,7 @@ Container Registry for Linux AMD64 and ARM64. Images are tagged with the release
 releases) `latest`.
 
 The image contains Rotari, Bash, and the OpenSSH client. It does not bundle job
-language runtimes or Slurm, PBS, LSF, or SGE clients. Use a custom image when jobs
+language runtimes or Slurm, PBS, LSF, SGE, or HTCondor clients. Use a custom image when jobs
 need additional software or scheduler commands.
 
 ## Start an interactive container

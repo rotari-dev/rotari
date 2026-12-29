@@ -197,6 +197,17 @@ func (request Request) Validate() error {
 		}
 	}
 	for _, option := range request.ExecutorOptions {
+		if spec.assignments {
+			if _, err := executor.CondorOptions([]string{option}); err != nil {
+				return fmt.Errorf("invalid --executor-option: %w", err)
+			}
+			for _, name := range assignmentNames(option) {
+				if slices.Contains(spec.owned, name) {
+					return fmt.Errorf("--executor-option %s is set by probe-hosts itself: each probe job is pinned to its host, with a %s time limit and the --pending-limit", name, TimeLimit)
+				}
+			}
+			continue
+		}
 		// Each option begins with an option name, so none can take the
 		// place of another's value, such as an ssh target.
 		words, err := executor.ExpandShellOptions([]string{option})

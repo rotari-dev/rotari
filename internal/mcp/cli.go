@@ -73,7 +73,7 @@ type addToolInput struct {
 	Stage             string   `json:"stage,omitempty"`
 	WorkingDirectory  string   `json:"working_directory,omitempty"`
 	Timeout           string   `json:"timeout,omitempty"`
-	PendingLimit      string   `json:"pending_limit,omitempty" jsonschema:"cancel the job if the scheduler has not started it this long after rotari submitted it, such as 30m; slurm, pbs, lsf, and sge only; maps to --pending-limit"`
+	PendingLimit      string   `json:"pending_limit,omitempty" jsonschema:"cancel the job if the scheduler has not started it this long after rotari submitted it, such as 30m; slurm, pbs, lsf, sge, and condor only; maps to --pending-limit"`
 	Retry             int      `json:"retry,omitempty"`
 	Array             string   `json:"array,omitempty"`
 	DryRun            bool     `json:"dry_run,omitempty"`

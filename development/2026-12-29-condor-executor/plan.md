@@ -1,7 +1,7 @@
 # Plan: HTCondor executor for pools with a shared filesystem
 
 Created: 2026-12-29 (before implementation)
-Status: Accepted 2026-12-29: the user took the recommendations C1–C7, and for
+Status: Implemented 2026-12-29; not run on a pool of several hosts. Accepted the same day: the user took the recommendations C1–C7, and for
 C8 chose to implement every phase now, leaving a real pool to whoever has one.
 
 ## Purpose
@@ -58,6 +58,9 @@ supports a shared filesystem and calls running without one experimental.
   - The wrapper claims its start with `mkdir` in the attempt directory. If the
     claim exists, it does not run the command: it records the failure, unless
     the attempt already has a finished status, and exits.
+  - The submit description adds `NumJobStarts == 0` (or undefined) to the
+    job's `requirements`, so that HTCondor does not match it again (added in
+    phase 0: an evicted job restarted within two seconds).
   - The submit description sets `periodic_remove` to remove a job that has
     started (`NumJobStarts > 0`) and is idle or held again. This works with no
     coordinator running, and frees the queue before a second start. HTCondor
@@ -70,7 +73,11 @@ supports a shared filesystem and calls running without one experimental.
   be opened, fails the attempt with `HoldReason`, after `condor_rm`
   (recommended). The alternative is to wait on every hold and only show the
   reason.
-- **C4. Options are `condor_submit` arguments,** which accept `KEY=VALUE`:
+- **C4. Options are submit commands,** `KEY=VALUE` words only, which rotari
+  writes into the description after its own (changed while implementing: no
+  `condor_submit` flags and no `-append`, since each flag would need its own
+  check and `+Attribute` is not accepted as an argument). As planned:
+  `condor_submit` arguments, which accept `KEY=VALUE`:
   `--executor-option="request_gpus=1 request_memory=16GB"`. They are parsed as
   if at the beginning of the description, so rotari's own commands follow.
   Refused before a run starts, whether as `KEY=VALUE` or through `-append`:
@@ -171,6 +178,30 @@ queue
   schedulers; contracts 01–04 where they name executors, with a new contract
   for C2; `docs/internal/testing/scheduler-integration.md`; a fragment in
   `changes/unreleased/`.
+
+## What phase 0 found
+
+On HTCondor 26.0.3 in the `htcondor/mini` image, one machine:
+
+- `condor_submit -terse` prints `1.0 - 1.0`, and warnings on stderr.
+- For a job it does not know, `condor_q -json` prints nothing and
+  `condor_history -json` an empty list, both with status 0; for a schedd that
+  does not answer, both exit 1. `condor_rm` of an unknown job exits 1.
+- An evicted job starts again within two seconds, long before
+  `periodic_remove` is evaluated, so C2 has the guard in `requirements` too.
+- `NumJobStarts` is still 0 in the first seconds of the first execution and 1
+  after an eviction or a hold.
+- `HoldReasonCode` is 1 for `condor_hold`, 15 for `hold = true`, 6 when the
+  job cannot be executed, and 7 when its output cannot be opened.
+- The history of a removed job can carry `ExitCode` 0, so its removal decides.
+  When `periodic_remove` acts before rotari does, `LastJobStatus` tells an
+  eviction (1) from a hold (5).
+- `getenv = true` drops variables whose value contains a line break; rotari
+  exports those in the wrapper.
+- `CUDA_VISIBLE_DEVICES` is `10000` in a job without GPUs.
+- The job's ID is only in the file `_CONDOR_JOB_AD` names, so messages name
+  its slot, `_CONDOR_SLOT`, instead.
+- stdout and stderr reach the attempt directory while the job runs.
 
 ## Phases
 

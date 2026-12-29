@@ -67,11 +67,11 @@ A build of a local checkout prints no such line, but its commit after `rotari de
 
 ### Can rotari manage jobs for multiple users like Slurm?
 
-No. Rotari has no accounts, permissions, quotas, or fair-share scheduling. Use a separate `--basedir` per user and do not share writable state or Web UI tokens between untrusted users. Slurm, PBS, LSF, or SGE remains responsible for scheduler-side identity and resource policy.
+No. Rotari has no accounts, permissions, quotas, or fair-share scheduling. Use a separate `--basedir` per user and do not share writable state or Web UI tokens between untrusted users. Slurm, PBS, LSF, SGE, or HTCondor remains responsible for scheduler-side identity and resource policy.
 
 ### Which workflow-orchestrator features does rotari provide?
 
-Rotari provides dependencies, parallel execution, retries, logs, history, array jobs, local/SSH/Slurm/PBS/LSF/SGE execution, a Web UI, completion webhooks, and an optional declarative workflow manifest.
+Rotari provides dependencies, parallel execution, retries, logs, history, array jobs, local/SSH/Slurm/PBS/LSF/SGE/HTCondor execution, a Web UI, completion webhooks, and an optional declarative workflow manifest.
 
 The manifest is a constrained representation of the existing queue, not a programming language: commands remain argument arrays. Rotari does not provide file freshness checks, artifact caching, scheduled or event triggers for your jobs, data lineage, RBAC, or per-user quotas. The only thing it runs on a schedule is its own check of hosts, when you add a schedule for it ([scheduled probes](RUNNING.md#scheduled-probes)). Use tools such as Snakemake, `make`, or Airflow when those features are needed.
 
@@ -172,7 +172,7 @@ Yes. Add a `[command]` section with `argv` to `notifications.toml`, or set the p
 
 ### How are concurrency and executor options selected?
 
-`--local-concurrency` applies to local jobs; `--batch-concurrency` is the default for other executors. SSH, Slurm, PBS, LSF, and SGE also have executor-specific settings, with job-level settings taking priority. Without any of them a run has no limit: every ready job starts or is submitted at once.
+`--local-concurrency` applies to local jobs; `--batch-concurrency` is the default for other executors. SSH, Slurm, PBS, LSF, SGE, and HTCondor also have executor-specific settings, with job-level settings taking priority. Without any of them a run has no limit: every ready job starts or is submitted at once.
 
 ### Can I limit CPU or memory for a local job without Slurm?
 
@@ -266,7 +266,7 @@ Synchronous runs return `0` if all jobs succeed and `1` if any job fails. `--asy
 ### Can an array run only selected task IDs?
 
 Yes. Use `--array 1,3,4`; ranges such as `1-10` are also supported. Slurm
-uses its native sparse array for selected task IDs; PBS, LSF, and SGE submit
+uses its native sparse array for selected task IDs; PBS, LSF, SGE, and HTCondor submit
 those tasks independently.
 
 ### How do I see what each array task was doing?
@@ -563,7 +563,7 @@ and prints the matching `resubmit` command when a run is active. See
 
 ### How does rotari actually stop a running job on Ctrl-C or `rotari cancel`?
 
-Local and SSH jobs receive `SIGTERM` through their process groups. Slurm, PBS, LSF, and SGE use their native cancellation commands. Rotari does not automatically escalate to `SIGKILL`.
+Local and SSH jobs receive `SIGTERM` through their process groups. Slurm, PBS, LSF, SGE, and HTCondor use their native cancellation commands. Rotari does not automatically escalate to `SIGKILL`.
 
 ### Why do cross-host `cancel`/`suspend`/`resume` fail for local jobs?
 
@@ -579,7 +579,7 @@ Yes. A runner PID on another host cannot be used; rotari reports the host mismat
 
 ### Why do scheduler jobs fail from a different Web/CLI host?
 
-Scheduler control requires the relevant Slurm, PBS, LSF, or SGE client command. Use a host where those scheduler clients are installed and configured.
+Scheduler control requires the relevant Slurm, PBS, LSF, SGE, or HTCondor client commands. Use a host where those scheduler clients are installed and configured.
 
 ### Does `running` mean a scheduler job is already executing?
 

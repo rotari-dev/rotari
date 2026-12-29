@@ -24,13 +24,14 @@ func TestSchedulerAllocationWarnsBeforeRun(t *testing.T) {
 		{"PBS", map[string]string{"PBS_JOBID": "812345.server"}, "PBS job 812345.server"},
 		{"LSF", map[string]string{"LSB_JOBID": "812345"}, "LSF job 812345"},
 		{"SGE", map[string]string{"JOB_ID": "812345", "SGE_ROOT": "/scheduler"}, "SGE job 812345"},
+		{"HTCondor", map[string]string{"_CONDOR_JOB_AD": "/scratch/.job.ad", "_CONDOR_SLOT": "slot1_2"}, "HTCondor job in slot1_2"},
 		{"unrelated JOB_ID", map[string]string{"JOB_ID": "812345"}, ""},
 		{"outside allocation", nil, ""},
 	} {
 		for _, async := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/async=%t", test.name, async), func(t *testing.T) {
 				e := support.NewEnv(t)
-				for _, name := range []string{"SLURM_JOB_ID", "SLURM_JOB_END_TIME", "PBS_JOBID", "LSB_JOBID", "JOB_ID", "SGE_ROOT"} {
+				for _, name := range []string{"SLURM_JOB_ID", "SLURM_JOB_END_TIME", "PBS_JOBID", "LSB_JOBID", "JOB_ID", "SGE_ROOT", "_CONDOR_JOB_AD", "_CONDOR_SLOT"} {
 					e.Setenv(name, "")
 				}
 				for key, value := range test.env {

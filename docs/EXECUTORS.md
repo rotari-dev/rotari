@@ -2,7 +2,7 @@
 
 <iframe src="https://www.youtube-nocookie.com/embed/yR6Yfw9IaSg" title="One pipeline, here and on Slurm" style="width: 100%; aspect-ratio: 16 / 9; border: 0" allow="encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe>
 
-Running jobs locally, over SSH, or on Slurm, PBS, LSF, or Sun Grid Engine.
+Running jobs locally, over SSH, or on Slurm, PBS, LSF, Sun Grid Engine, or HTCondor.
 
 ## Choosing an executor
 
@@ -17,6 +17,7 @@ It accepts these values:
 | `pbs` | as a PBS job | `qsub` |
 | `lsf` | as an LSF job | `bsub` |
 | `sge` | as a Sun Grid Engine job | `qsub` |
+| `condor` | as an [HTCondor job](#htcondor) in a pool with a shared file system | `condor_submit` |
 
 Any other value is rejected. The option is accepted by:
 
@@ -73,8 +74,8 @@ From another node the coordinator's state is unknown, so `continue` needs
 
 Rotari warns, but starts anyway, when `run`/`retry` (sync or async), an MCP
 start, or `rotari web` starts inside an allocation. It recognizes
-`SLURM_JOB_ID`, `PBS_JOBID`, `LSB_JOBID`, and SGE's `JOB_ID` together with
-`SGE_ROOT`. The warning names the allocation and, when Slurm supplies a
+`SLURM_JOB_ID`, `PBS_JOBID`, `LSB_JOBID`, SGE's `JOB_ID` together with
+`SGE_ROOT`, and HTCondor's `_CONDOR_JOB_AD`. The warning names the allocation and, when Slurm supplies a
 valid `SLURM_JOB_END_TIME`, its announced end. Run JSON and MCP results carry
 the same text in `warnings`. If coordinating inside an allocation is
 intentional, give it time for the whole run.
@@ -100,8 +101,8 @@ rotari run -p sweep --local-concurrency 4 --batch-concurrency 8
 Local jobs and scheduler-backed jobs may be mixed in the same queue. Use
 `--local-concurrency` for local jobs and `--batch-concurrency` as the default
 submission limit for non-local execution backends. Use `--ssh-concurrency`,
-`--slurm-concurrency`, `--pbs-concurrency`, `--lsf-concurrency`, or
-`--sge-concurrency` for backend-specific limits.
+`--slurm-concurrency`, `--pbs-concurrency`, `--lsf-concurrency`,
+`--sge-concurrency`, or `--condor-concurrency` for backend-specific limits.
 A run has no limit unless one of these is set on the command line, in an
 environment variable, or in a config file (0 also means no limit): every
 ready local job starts at once, and every ready scheduler job is submitted
@@ -112,8 +113,8 @@ concurrently. It does not change the scheduler's own queue priority or
 execution limits; after submission, the scheduler decides whether each job is
 `pending`, `running`, or in another state.
 `--executor-option` is the common dispatch option list. Use `--ssh-options`,
-`--slurm-options`, `--pbs-options`, `--lsf-options`, or `--sge-options` for backend-specific
-options. Backend-specific settings take precedence over common dispatch
+`--slurm-options`, `--pbs-options`, `--lsf-options`, `--sge-options`, or
+`--condor-options` for backend-specific options. Backend-specific settings take precedence over common dispatch
 settings, while job-specific executor options take precedence over both.
 The list that takes precedence replaces the others rather than adding to
 them: a job with its own `--executor-option` gets none of the run's
@@ -144,7 +145,7 @@ values.
 Array and matrix jobs are run semantics rather than executor features. The
 Slurm, PBS, and LSF executors may optimize a selected contiguous array range
 by submitting it as one native scheduler array (PBS submits an array of one
-task as a plain job, since `qsub` takes no such range). SGE, local, and SSH use
+task as a plain job, since `qsub` takes no such range). SGE, HTCondor, local, and SSH use
 independent jobs. See [Array and matrix jobs](RUNNING.md#array-and-matrix-jobs).
 For individual scheduler jobs, the default job name starts with the job's
 `--job-name`, so a scheduler listing shows which job it is:
@@ -165,7 +166,8 @@ first 8 characters of its job name, or of its job ID when it has no name.
 To choose a job's scheduler name yourself, pass it as an executor option,
 `--executor-option='-J NAME'` on Slurm and LSF or `--executor-option='-N NAME'`
 on PBS and SGE; it follows rotari's name on the submission command line and
-takes its place.
+takes its place. HTCondor shows the name as the job's batch name, which
+`--executor-option=batch_name=NAME` replaces.
 Earlier versions named every individual job `rotari show ATTEMPT_ID (COMMAND)`
 (and PBS jobs `rotari-` and the job ID); update scripts that filter on it.
 Native arrays are named after their array job: `rotari:PROJECT/JOB_NAME` on
@@ -176,8 +178,8 @@ when it has none. Earlier versions named every Slurm array `rotari-array`;
 update scripts that look for it, such as `squeue --name=rotari-array`.
 
 Use `--env KEY=VALUE` with `add` to save environment variables on a job. They
-are exported for every executor, including local, SSH, Slurm, PBS, LSF, and SGE, and
-are preserved when the job is copied or retried. `rotari change --env KEY=VALUE`
+are exported for every executor, including local, SSH, Slurm, PBS, LSF, SGE, and
+HTCondor, and are preserved when the job is copied or retried. `rotari change --env KEY=VALUE`
 replaces the job's saved environment; repeat it for multiple variables, or use
 `--clear-env` to remove them. Rotari's own `ROTARI_*` context variables take
 precedence over a same-named user value.
@@ -206,12 +208,12 @@ environment using each executor's native mechanism. `NONE` suppresses
 ordinary caller variables except declared `pass` names. `set` assignments,
 job `--env` values and rotari metadata are explicit in both modes, including
 on SSH and scheduler hosts. Slurm uses `--export=ALL|NONE`, PBS uses `qsub -V` for ALL, and LSF
-uses `bsub -env all|none`; SGE uses `qsub -V` for ALL and omits it for NONE.
+uses `bsub -env all|none`; SGE uses `qsub -V` for ALL and omits it for NONE; HTCondor uses `getenv = true` or `false`.
 Rotari compensates for documented LSF exclusions.
 `PWD` is set to the job's effective working directory. ALL can propagate
 secrets and is not a secret-management facility.
 
-When `add --output` or `add --error` is used with SSH, Slurm, PBS, LSF, or SGE,
+When `add --output` or `add --error` is used with SSH, Slurm, PBS, LSF, SGE, or HTCondor,
 `rotari` must be available on the execution host's `PATH` so the job wrapper
 can stream logs live to those destinations. Jobs without external destinations
 do not invoke this helper.
@@ -229,13 +231,16 @@ cluster. PBS Professional is not tested, since no copy of it is available
 to the tests; rotari uses only `qsub`, `qstat`, `qdel`, and `qsig`, which
 both share, but their output can differ.
 
+HTCondor is tested against 26.0.3 in its one-machine `htcondor/mini` image; see
+[HTCondor](#htcondor) for what that leaves untested.
+
 ### Concurrency and scheduler load
 
 `--batch-concurrency` (or `--<executor>-concurrency`) limits how many jobs
 rotari keeps submitted to a scheduler at once; without one, rotari submits
 every ready job. When one finishes, the next ready job is submitted
 immediately. rotari checks each job's own status file
-and spaces its `squeue`, `qstat`, `bjobs`, and accounting queries at least
+and spaces its `squeue`, `qstat`, `bjobs`, `condor_q`, and accounting queries at least
 200ms apart, so waiting on many jobs does not flood the scheduler.
 
 When those queries fail, as when the controller does not respond or its
@@ -258,7 +263,7 @@ configuration file`), or a `PATH` entry names the submit command but it
 cannot be reached, as when it is a symlink into a mount that has stopped
 responding. rotari retries six times by default, waiting 1, 2, 4, 8, 16, and
 30 seconds, so a job outlasts about a minute of outage. Raise the count with
-`run --slurm-submit-retry-limit N` (or `--pbs-…`, `--lsf-…`, `--sge-…`,
+`run --slurm-submit-retry-limit N` (or `--pbs-…`, `--lsf-…`, `--sge-…`, `--condor-…`,
 or `ROTARI_RUN_SLURM_SUBMIT_RETRY_LIMIT` and its siblings). A submit command
 that is not installed, a rejected option, or a permission error fails at
 once, and a submit that times out is never retried, because the scheduler
@@ -323,13 +328,13 @@ recovers its run, which removes the run's entries at every level.
 ### Job timeouts
 
 `add --timeout` is enforced by rotari's job wrapper on the node that runs the
-job, for local, SSH, Slurm, PBS, LSF, and SGE jobs alike, and counts only running
+job, for local, SSH, Slurm, PBS, LSF, SGE, and HTCondor jobs alike, and counts only running
 time. On schedulers it does not set or replace walltime options such as Slurm
 `--time`, PBS `-l walltime`, or LSF `-W`; keep those when the scheduler needs
 them. See [Job timeouts](RUNNING.md#job-timeouts).
 
 `add --pending-limit` is enforced by rotari's runner, which cancels a Slurm,
-PBS, LSF, or SGE job still queued that long after submission; it does not
+PBS, LSF, SGE, or HTCondor job still queued that long after submission; it does not
 use Slurm `--deadline` or LSF `-ptl`. See
 [Pending limits](RUNNING.md#pending-limits).
 
@@ -386,6 +391,83 @@ unchanged. Each failed trial is reported with its log and cause, such as a
 timeout, an out-of-memory kill, or a Python error. See
 [Smoke runs](RUNNING.md#smoke-runs) for the other settings and
 `expect_written`.
+
+### HTCondor
+
+The `condor` executor submits each job with `condor_submit` to a pool whose
+execute hosts see the state directory, and the job's working directory, at
+the same path as the host running rotari. It does not use HTCondor's file
+transfer, so a pool without a shared file system cannot run its jobs.
+
+```sh
+rotari add -p train -e condor \
+  --executor-option="request_cpus=8 request_gpus=1 request_memory=32GB" \
+  python train.py
+rotari run -p train
+```
+
+**Options are submit commands**, written `KEY=VALUE` without spaces around
+`=`, and rotari writes them into the job's submit description. Quote a value
+that contains spaces, or quotes of its own:
+
+```sh
+rotari add -e condor \
+  --executor-option="'request_memory=32 GB'" \
+  --executor-option="'requirements=Machine != \"node07.example.org\"'" \
+  --executor-option="+ProjectName='\"speech\"'" ./train.sh
+```
+
+`condor_submit`'s own flags, such as `-name`, are not taken; the job goes to
+the default schedd. Some commands are refused before the run starts, because
+rotari sets them or relies on them:
+
+| Refused | Instead |
+| --- | --- |
+| `executable`, `arguments`, `universe`, `output`, `error`, `initialdir`, `queue`, `periodic_remove` | rotari sets them |
+| `environment`, `getenv` | `--env` and the [job environment](CONFIGURATION.md#job-environment) |
+| `should_transfer_files`, `transfer_*` | a shared file system |
+| `max_retries`, `retry_until`, `on_exit_remove`, `on_exit_hold`, `periodic_release`, `success_exit_code` | rotari's `--retry` |
+| `docker_image`, `container_image` | a container command in the job |
+
+`requirements` is combined with rotari's own condition, described next.
+
+**The pool must know that the file system is shared.** Without file
+transfer, HTCondor starts a job only on hosts with the submit host's
+`FILESYSTEM_DOMAIN`. When hosts that share the file system each have their
+own domain, which is HTCondor's default, the job stays idle;
+`condor_q -better-analyze JOB_ID` shows `FileSystemDomain` as the unmet
+condition. The pool's administrator sets one `FILESYSTEM_DOMAIN` on them.
+
+**An attempt runs at most once.** HTCondor itself starts a job again from the
+beginning after it was evicted, for example when a higher-priority user or
+the machine's owner takes the slot. That second start could overwrite the
+first one's results unseen, so rotari does not allow it: the attempt fails
+with `HTCondor evicted the job after it started`, the job is removed from
+HTCondor, and `--retry N` runs the command again as a new attempt with its
+own log. In a pool that evicts often, give jobs a retry count and have them
+resume from their own checkpoints. Rotari never restarts a job
+by itself without `--retry`.
+
+A held job is treated by when it was held:
+
+| Held | Result |
+| --- | --- |
+| by a user before it started (`condor_hold`, or `hold=true`) | waits; `status` shows the reason; `condor_release` lets it start |
+| by HTCondor before it started, as when it cannot open the log file | fails with `HTCondor could not start the job and held it:` and the reason |
+| after it started, by anyone or by a policy such as a memory limit | fails with `HTCondor held the job after it started:` and the reason |
+
+**GPUs and CPUs:** the attempt records the slot's `Cpus` as its CPU count,
+and its GPU count from the `CUDA_VISIBLE_DEVICES` HTCondor sets.
+
+**Where to run rotari:** on a host where `condor_submit`, `condor_q`,
+`condor_history`, and `condor_rm` work. The attempt's `job.json` records the
+job ID and the schedd, so `continue`, `cancel`, `suspend`, and `resume` find
+the job also from another host of the pool.
+
+**What is tested:** a pool of one machine, running HTCondor 26.0.3, with
+eviction and holds made by `condor_vacate_job` and `condor_hold`. Pools of
+several machines, eviction by priority, GPU slots, and other versions are not tested;
+please report what differs.
 
 ### SSH executor
 

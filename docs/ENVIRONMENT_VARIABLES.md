@@ -66,6 +66,10 @@ choices unset; a plain string option takes the empty string.
 | `ROTARI_RUN_SGE_OPTIONS` | yes | no | no | SGE dispatch options; --sge-options default. |
 | `ROTARI_RUN_SGE_SUBMIT_INTERVAL` | yes | no | no | SGE submit interval; --sge-submit-interval default. |
 | `ROTARI_RUN_SGE_SUBMIT_RETRY_LIMIT` | yes | no | no | SGE transient submit retry limit; --sge-submit-retry-limit default. |
+| `ROTARI_RUN_CONDOR_CONCURRENCY` | yes | no | no | HTCondor worker limit; --condor-concurrency default. |
+| `ROTARI_RUN_CONDOR_OPTIONS` | yes | no | no | HTCondor submit commands; --condor-options default. |
+| `ROTARI_RUN_CONDOR_SUBMIT_INTERVAL` | yes | no | no | HTCondor submit interval; --condor-submit-interval default. |
+| `ROTARI_RUN_CONDOR_SUBMIT_RETRY_LIMIT` | yes | no | no | HTCondor transient submit retry limit; --condor-submit-retry-limit default. |
 | `ROTARI_RUN_TOTAL_CONCURRENCY` | yes | no | no | Limit of all the run's running jobs; --total-concurrency default. |
 | `ROTARI_RUN_TAG_CONCURRENCY` | yes | no | no | The run's limits per tag value, as KEY=N[,KEY=N...]; --tag-concurrency default, applied over the config key by key. |
 | `ROTARI_RUN_RETRY` | yes | yes | yes | Retry count; --retry default. |

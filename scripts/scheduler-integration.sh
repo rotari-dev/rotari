@@ -10,7 +10,7 @@ set -euo pipefail
 
 usage() {
     cat >&2 <<EOF
-usage: $0 slurm|pbs|sge [GO_TEST_ARGS...]
+usage: $0 slurm|pbs|sge|condor [GO_TEST_ARGS...]
        $0 lsf --accept-license LSF_PACKAGE [GO_TEST_ARGS...]
   --accept-license  accept the LSF license for the silent install
   LSF_DISTRIBUTION  file name of the LSF distribution archive, when the package has several
@@ -23,7 +23,7 @@ EOF
 
 executor=${1:-}
 case "$executor" in
-slurm | pbs | sge)
+slurm | pbs | sge | condor)
     shift
     ;;
 lsf)
@@ -187,6 +187,15 @@ sge)
     scheduler_user=testuser
     scheduler_setup='. /opt/sge/default/common/settings.sh'
     ready='qstat -xml && qconf -sql | grep -qx all.q'
+    ;;
+condor)
+    # HTCondor's own one-node image of the LTS release 26.0.3 (tag 26.0.3-el9).
+    docker run --detach --name "$container" \
+        --volume "$state_dir:/state" \
+        htcondor/mini@sha256:ee5cc17cbde0a862ec3feb5d1f480a8145d660ee7ec8c66b35ea6a9f1bfc744a >/dev/null
+    scheduler_user=submituser
+    ready='condor_status -af State | grep -q . && condor_q >/dev/null'
+    version='condor_version'
     ;;
 lsf)
     if [[ -d "$lsf_package" ]]; then

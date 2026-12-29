@@ -458,7 +458,7 @@ func TestUnreadablePathDiagnosisRanksAboveWordsInThePath(t *testing.T) {
 // Rules declare only failure kinds, and exactly the memory rules, host and GPU,
 // declare oom; a diagnosis carries its rule's kinds.
 func TestRuleKindsAreFailureKindsAndOOMIsMemory(t *testing.T) {
-	wantOOM := []string{"CUDA/GPU memory exhausted", "Host memory exhausted", "LSF memory limit exceeded", "Python memory error", "Runtime memory exhausted", "Slurm memory limit exceeded"}
+	wantOOM := []string{"CUDA/GPU memory exhausted", "HTCondor memory limit exceeded", "Host memory exhausted", "LSF memory limit exceeded", "Python memory error", "Runtime memory exhausted", "Slurm memory limit exceeded"}
 	var gotOOM []string
 	for _, rule := range DefaultRules() {
 		for _, kind := range rule.Kinds {

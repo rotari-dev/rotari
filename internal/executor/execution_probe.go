@@ -77,7 +77,7 @@ func (probe *ExecutionProber) Assess(dir, backend string) model.RecoveryExecutio
 		result = probe.local(dir, result)
 	case "ssh":
 		result = probe.ssh(dir, result)
-	case "slurm", "pbs", "sge", "lsf":
+	case "slurm", "pbs", "sge", "lsf", "condor":
 		result = probe.scheduler(dir, result)
 	default:
 		result.Source = "unsupported"
@@ -148,6 +148,9 @@ type executionMetadata struct {
 	PBSID       string   `json:"pbs_job_id"`
 	SGEID       string   `json:"sge_job_id"`
 	LSFID       string   `json:"lsf_job_id"`
+	CondorID    string   `json:"condor_job_id"`
+	Schedd      string   `json:"condor_schedd"`
+	AttemptID   string   `json:"attempt_id"`
 }
 
 func (probe *ExecutionProber) ssh(dir string, result model.RecoveryExecution) model.RecoveryExecution {
@@ -204,12 +207,23 @@ func (probe *ExecutionProber) scheduler(dir string, result model.RecoveryExecuti
 		result.NativeID = metadata.LSFID
 		queue = []string{"bjobs", "-noheader", "-o", "jobid stat", result.NativeID}
 		accounting = []string{"bjobs", "-a", "-noheader", "-o", "jobid stat exit_code", result.NativeID}
+	case "condor":
+		result.NativeID = metadata.CondorID
+		if metadata.Schedd == "" {
+			result.Reason = "the HTCondor schedd that holds the job is not recorded"
+			return result
+		}
+		queue = condorQueueCommand(metadata.Schedd, result.NativeID)
+		accounting = condorAccountingCommand(metadata.Schedd, result.NativeID)
 	}
 	if !validNativeIdentity(result.Backend, result.NativeID) {
 		result.Reason = "native job/task identity is missing or invalid; submission may have succeeded before publication"
 		return result
 	}
 	queueOutput, queueErr := probe.query(queue, result.Backend == "sge")
+	if result.Backend == "condor" && queueErr == nil {
+		_, _, queueErr = parseCondorAd(queueOutput, result.NativeID, metadata.AttemptID)
+	}
 	forgotten := queueErr != nil && schedulerForgotJob(result.Backend, queueErr, queueOutput)
 	if forgotten {
 		// The scheduler answered that it no longer holds the job, as it does
@@ -224,6 +238,9 @@ func (probe *ExecutionProber) scheduler(dir string, result model.RecoveryExecuti
 		return result
 	}
 	accountingOutput, accountingErr := probe.query(accounting, false)
+	if result.Backend == "condor" && accountingErr == nil {
+		_, _, accountingErr = parseCondorAd(accountingOutput, result.NativeID, metadata.AttemptID)
+	}
 	terminal, accountingActive := executionAccountingState(result.Backend, result.NativeID, accountingOutput)
 	if accountingErr == nil && accountingActive {
 		result.State = "active"
@@ -269,10 +286,11 @@ func (probe *ExecutionProber) scheduler(dir string, result model.RecoveryExecuti
 }
 
 var executionNativeIDs = map[string]*regexp.Regexp{
-	"slurm": regexp.MustCompile(`^[1-9][0-9]*(?:_[0-9]+)?$`),
-	"sge":   regexp.MustCompile(`^[1-9][0-9]*$`),
-	"pbs":   regexp.MustCompile(`^[1-9][0-9]*(?:\[[0-9]+\])?(?:\.[A-Za-z0-9_.-]+)?$`),
-	"lsf":   regexp.MustCompile(`^[1-9][0-9]*(?:\[[0-9]+\])?$`),
+	"slurm":  regexp.MustCompile(`^[1-9][0-9]*(?:_[0-9]+)?$`),
+	"condor": regexp.MustCompile(`^[1-9][0-9]*\.[0-9]+$`),
+	"sge":    regexp.MustCompile(`^[1-9][0-9]*$`),
+	"pbs":    regexp.MustCompile(`^[1-9][0-9]*(?:\[[0-9]+\])?(?:\.[A-Za-z0-9_.-]+)?$`),
+	"lsf":    regexp.MustCompile(`^[1-9][0-9]*(?:\[[0-9]+\])?$`),
 }
 
 func validNativeIdentity(backend, id string) bool {

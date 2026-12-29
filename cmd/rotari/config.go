@@ -648,7 +648,7 @@ func limitsTemplateComment(format string, scopes []string) []string {
 	lines := []string{
 		"Concurrency limits, one table per level; each level's limits apply",
 		"together. Keys: total, an executor kind (local, ssh, slurm, pbs, lsf,",
-		"sge), batch (each non-local kind without its own key), and tag.KEY (per",
+		"sge, condor), batch (each non-local kind without its own key), and tag.KEY (per",
 		"value of tag KEY). [concurrency.run] K is the run option K-concurrency;",
 		"set each in one form. A run reads them when it starts. Uncomment to",
 		"set; see docs/CONFIGURATION.md.",

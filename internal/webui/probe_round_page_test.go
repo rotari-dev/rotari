@@ -103,7 +103,7 @@ const settle = () => new Promise(resolve => setTimeout(resolve, 150));
   posts.length = confirms.length = 0;
   const select = name => row(name).querySelector('.probe-round-executor');
   assert.deepEqual(['gpu12', 'ws02', 'ws03'].map(name => select(name).value), ['slurm', 'ssh', '']);
-  assert.deepEqual([...select('ws02').options].map(option => option.value), ['slurm', 'pbs', 'lsf', 'sge', 'ssh', 'local']);
+  assert.deepEqual([...select('ws02').options].map(option => option.value), ['slurm', 'pbs', 'lsf', 'sge', 'condor', 'ssh', 'local']);
   select('ws03').value = 'local';
   select('ws03').dispatchEvent(new window.Event('change', { bubbles: true }));
   window.hostsDraw();

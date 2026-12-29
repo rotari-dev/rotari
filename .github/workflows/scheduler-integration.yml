@@ -15,6 +15,7 @@ on:
           - slurm
           - pbs
           - sge
+          - condor
 
 permissions:
   contents: read
@@ -28,7 +29,7 @@ jobs:
       # does not cancel the others.
       fail-fast: false
       matrix:
-        executor: ${{ fromJSON(inputs.executor && format('["{0}"]', inputs.executor) || '["slurm", "pbs", "sge"]') }}
+        executor: ${{ fromJSON(inputs.executor && format('["{0}"]', inputs.executor) || '["slurm", "pbs", "sge", "condor"]') }}
         # The labels of scripts/slurm/versions, whose images the tests pull;
         # TestSchedulerIntegrationTestsEverySlurmVersion keeps them equal.
         # The other executors run once, under the first entry.
@@ -37,6 +38,8 @@ jobs:
           - executor: pbs
             slurm: "19.05"
           - executor: sge
+            slurm: "19.05"
+          - executor: condor
             slurm: "19.05"
     steps:
       - name: Check out repository

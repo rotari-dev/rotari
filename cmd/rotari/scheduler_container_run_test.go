@@ -304,10 +304,11 @@ func TestSchedulerContainerStopsTimedOutJob(t *testing.T) {
 // heldJobTests name, per scheduler, the option that holds a job in the queue
 // and the commands that delete it and print its accounting record.
 var heldJobTests = map[string]struct{ hold, remove, accounting string }{
-	"slurm": {"--hold", "scancel %s", "sacct --noheader --parsable2 --allocations --format=State,ExitCode --jobs %s"},
-	"pbs":   {"-h", "qdel %s", "qstat -xf %s"},
-	"sge":   {"-h", "qdel %s", "qacct -j %s"},
-	"lsf":   {"-H", "bkill %s", "bjobs -a -l %[1]s; bhist -l %[1]s"},
+	"slurm":  {"--hold", "scancel %s", "sacct --noheader --parsable2 --allocations --format=State,ExitCode --jobs %s"},
+	"pbs":    {"-h", "qdel %s", "qstat -xf %s"},
+	"sge":    {"-h", "qdel %s", "qacct -j %s"},
+	"lsf":    {"-H", "bkill %s", "bjobs -a -l %[1]s; bhist -l %[1]s"},
+	"condor": {"hold=true", "condor_rm %s", "condor_history %s -limit 1 -af JobStatus ExitCode RemoveReason"},
 }
 
 // startHeldJob starts a run whose only job, held, stays queued in the
@@ -347,6 +348,32 @@ func (project containerProject) heldJobResult(nativeID string) (model.JobResult,
 	project.t.Logf("rotari wait exit = %d\n%s", code, output)
 	accounting, code := project.shell(30*time.Second, fmt.Sprintf(heldJobTests[project.config.executor].accounting, executor.ShellQuote(nativeID)))
 	return project.results()["held"], fmt.Sprintf("scheduler accounting (exit %d):\n%s", code, accounting)
+}
+
+// HTCondor would run an evicted or released job again from the beginning.
+// rotari fails the attempt instead, and only its own retry runs the command
+// a second time.
+func TestSchedulerContainerCondorRunsAnAttemptOnce(t *testing.T) {
+	project := newContainerProject(t)
+	if project.config.executor != "condor" {
+		t.Skip("HTCondor only")
+	}
+	for name, command := range map[string]string{"evicted": "condor_vacate_job", "held": "condor_hold"} {
+		marker := executor.ShellQuote(project.file(name))
+		project.add("--job-name", name, "--retry", "1", "--", "sh", "-c",
+			fmt.Sprintf(`echo run >> %[1]s; [ "$(wc -l < %[1]s)" -gt 1 ] || { %[2]s "$(awk '$1 == "ClusterId" { print $3 }' "$_CONDOR_JOB_AD").0"; sleep 120; }`, marker, command))
+	}
+	if code := project.run(); code != 0 {
+		t.Errorf("run exit = %d, want 0 after rotari's retry", code)
+	}
+	for name, want := range map[string]string{"evicted": "HTCondor evicted the job after it started", "held": "HTCondor held the job after it started"} {
+		if output, _ := project.shell(30*time.Second, "cat "+executor.ShellQuote(project.file(name))); output != "run\nrun\n" {
+			t.Errorf("%s ran %q, want twice", name, output)
+		}
+		if output, _ := project.shell(30*time.Second, "cat "+executor.ShellQuote(project.baseDir)+"/projects/p/runs/*/*/attempts/*/status.json"); !strings.Contains(output, want) {
+			t.Errorf("no attempt says %q:\n%s", want, output)
+		}
+	}
 }
 
 // A job cancelled while held in the scheduler queue never starts its wrapper,

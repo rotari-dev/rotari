@@ -18,6 +18,8 @@ var schedulerJobIDVariables = map[string]string{
 	"pbs":   "PBS_JOBID",
 	"sge":   "JOB_ID",
 	"lsf":   "LSB_JOBID",
+	// HTCondor gives a job its slot, not its ID, in a variable.
+	"condor": "_CONDOR_SLOT",
 }
 
 const functionJobModule = `import os

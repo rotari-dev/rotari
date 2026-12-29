@@ -20,6 +20,9 @@ func SchedulerWaitKind(executorName, reason string) model.WaitKind {
 		return slurmWaitKind(reason)
 	case "pbs":
 		return pbsWaitKind(reason)
+	case "condor":
+		// Only a held job has a reason, and it waits for condor_release.
+		return model.WaitSchedulerBlocked
 	}
 	return model.WaitSchedulerOther
 }

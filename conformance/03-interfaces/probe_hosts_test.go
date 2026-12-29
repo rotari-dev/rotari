@@ -490,6 +490,24 @@ func TestProbeHostsOnPBSLSFAndSGE(t *testing.T) {
 		t.Errorf("slurm --queue = %d %q", result.Code, result.Stderr)
 	}
 
+	// HTCondor has no queues that list hosts: --hosts names them.
+	machines := t.TempDir()
+	if err := os.WriteFile(filepath.Join(machines, "condor_status"), []byte(`#!/bin/sh
+printf '[{"Machine": "n1", "State": "Unclaimed"}, {"Machine": "n2", "State": "Drained"}]\n'
+`), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	condor := e.WithVar("PATH", machines+string(os.PathListSeparator)+os.Getenv("PATH"))
+	preview := condor.MustRotari("probe-hosts", "-e", "condor", "--hosts", "n1,n2", "--require-gpus", "1", "--dry-run").Stdout
+	for _, want := range []string{"Skipped 1: n2 (drained)", `n1: requirements='Machine == "n1"' allowed_execute_duration=300 request_cpus=1 request_memory=1GB request_gpus=1`} {
+		if !strings.Contains(preview, want) {
+			t.Errorf("HTCondor preview lacks %q:\n%s", want, preview)
+		}
+	}
+	if result := condor.Rotari("probe-hosts", "-e", "condor", "--queue", "gpu"); result.Code != 1 || !strings.Contains(result.Stderr, "give --hosts") {
+		t.Errorf("condor --queue = %d %q", result.Code, result.Stderr)
+	}
+
 	// A PBS round: each job is added with the pending limit, so a probe the
 	// scheduler never starts is cancelled by rotari. qstat keeps the job
 	// queued and moves its recorded submission back past the limit.

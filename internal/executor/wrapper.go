@@ -113,6 +113,7 @@ const (
 	CPUsFromAssumption = "assumed"
 	CPUsFromSlurm      = "slurm"
 	CPUsFromLSF        = "lsf"
+	CPUsFromCondor     = "condor"
 )
 
 // detectGPUsShell sets gpus_json to the GPU count of the attempt and where
@@ -123,6 +124,7 @@ const (
 // was assigned; CUDA_VISIBLE_DEVICES (OpenPBS's cgroups hook, LSF, a local
 // setup), which lists this node's GPUs only, so a job on more than one host
 // is unknown; finally add --assume-gpus when no source detected a count.
+// HTCondor sets CUDA_VISIBLE_DEVICES to 10000 for a job without GPUs.
 // Other values are unknown rather than guessed. The resolved count is
 // exposed to the job as ROTARI_GPU_COUNT, empty when unknown. The count is
 // multiplied with expr, because a shell arithmetic error would end the
@@ -153,7 +155,7 @@ elif [ "${CUDA_VISIBLE_DEVICES+set}" = set ]; then
     fi
     if [ "$gpus_hosts" = 1 ]; then
         case "$CUDA_VISIBLE_DEVICES" in
-        "" | NoDevFiles | -1) gpus=0 ;;
+        "" | NoDevFiles | -1 | 10000) gpus=0 ;;
         *) gpus=$(printf '%s\n' "$CUDA_VISIBLE_DEVICES" | tr ',' '\n' | grep -c .) ;;
         esac
         gpus_source=` + GPUsFromCUDAVisibleDevices + `
@@ -177,7 +179,7 @@ unset ` + AssumedGPUsVariable + `
 
 // detectCPUsShell records verified scheduler allocation counts or the
 // explicit fallback. Slurm's per-node list is summed, while LSF provides the
-// total directly. Other scheduler values are left unknown.
+// total directly and HTCondor in the ad of the job's slot. Other scheduler values are left unknown.
 func detectCPUsShell() string {
 	return `cpus=
 cpus_source=
@@ -213,6 +215,9 @@ if [ -n "${SLURM_JOB_ID:-}" ]; then
 elif [ -n "${LSB_DJOB_NUMPROC:-}" ]; then
     cpus=$(printf '%s\n' "$LSB_DJOB_NUMPROC" | awk '/^[0-9]+$/ && $0 >= 1 && $0 <= 100000 { printf "%.0f", $0 }')
     [ -n "$cpus" ] && cpus_source=` + CPUsFromLSF + `
+elif [ -n "${_CONDOR_MACHINE_AD:-}" ] && [ -r "$_CONDOR_MACHINE_AD" ]; then
+    cpus=$(awk '$1 == "Cpus" && $2 == "=" && $3 ~ /^[0-9]+$/ && $3 >= 1 && $3 <= 100000 { printf "%.0f", $3; exit }' "$_CONDOR_MACHINE_AD")
+    [ -n "$cpus" ] && cpus_source=` + CPUsFromCondor + `
 fi
 if [ -z "$cpus_source" ] && [ -n "${` + AssumedCPUsVariable + `:-}" ]; then
     cpus=$(printf '%s\n' "$` + AssumedCPUsVariable + `" | awk '/^[0-9]+$/ && $0 >= 1 && $0 <= 100000 { printf "%.0f", $0 }')
@@ -232,11 +237,12 @@ unset ` + AssumedCPUsVariable + `
 var inheritedAllocationVariables = []string{
 	"SLURM_JOB_ID", "SLURM_GPUS_ON_NODE", "SLURM_JOB_NUM_NODES", "SLURM_JOB_CPUS_PER_NODE",
 	"PBS_GPUFILE", "PBS_NODEFILE", "LSB_HOSTS", "LSB_DJOB_NUMPROC",
+	"_CONDOR_MACHINE_AD",
 }
 
-// allocationIDVariables identify an enclosing Slurm, PBS, or LSF
+// allocationIDVariables identify an enclosing Slurm, PBS, LSF, or HTCondor
 // allocation; SGE's JOB_ID counts only with SGE_ROOT.
-var allocationIDVariables = []string{"SLURM_JOB_ID", "PBS_JOBID", "PBS_GPUFILE", "LSB_JOBID"}
+var allocationIDVariables = []string{"SLURM_JOB_ID", "PBS_JOBID", "PBS_GPUFILE", "LSB_JOBID", "_CONDOR_JOB_AD"}
 
 // localDetectionShell is the detection of a job the local executor runs on
 // this host, whose wrapper exports environment. A local job started inside
@@ -478,6 +484,24 @@ func jsonStringContent(value string) string {
 func StatusWrapperScriptWithDestinations(command []string, jobDir string, environment []string, workingDirectory string, checks Prestart, timeout, logMode, openMode string, outputPaths, errorPaths []string, envMode ...string) string {
 	return StatusWrapperScriptWithLogForwarder(command, jobDir, environment, workingDirectory, checks, timeout, openMode, outputPaths, errorPaths, "rotari", envMode...)
 }
+
+// condorWrapperScript is the wrapper of an HTCondor job. HTCondor may start
+// a job again after evicting it, although the job's requirements forbid
+// that, so the wrapper first claims the attempt's only start: a second one
+// records a failure, unless the first already finished, and does not run the
+// command.
+func condorWrapperScript(job model.JobSpec, jobDir string, checks Prestart) string {
+	claim := `if ! mkdir "${status_path}.started" 2>/dev/null && [ -d "${status_path}.started" ]; then
+    echo "rotari: ` + condorSecondStart + `" >&2
+    grep -q '"phase":"finished"' "$status_path" 2>/dev/null || write_status finished 1 "` + condorSecondStart + `"
+    exit 1
+fi
+`
+	commandLine := forwardedCommandLine(job.Command, job.OpenMode, job.Output, job.Error, "rotari")
+	return statusWrapperScript(commandLine, jobDir, jobEnvironment(job), job.WorkingDirectory, checks, job.Timeout, claim+schedulerDetectionShell(), job.EnvMode)
+}
+
+const condorSecondStart = "HTCondor started the job again after its first start; the command did not run twice"
 
 func StatusWrapperScriptWithLogForwarder(command []string, jobDir string, environment []string, workingDirectory string, checks Prestart, timeout, openMode string, outputPaths, errorPaths []string, helper string, envMode ...string) string {
 	return statusWrapperScript(forwardedCommandLine(command, openMode, outputPaths, errorPaths, helper), jobDir, environment, workingDirectory, checks, timeout, schedulerDetectionShell(), envMode...)

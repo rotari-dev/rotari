@@ -2,6 +2,9 @@ package executor
 
 import (
 	"bufio"
+	"bytes"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"sort"
@@ -30,6 +33,11 @@ func ListNodes(executorName, group string, hosts []string) ([]NodeState, error) 
 		nodes, err = lsfNodes(group)
 	case "sge":
 		nodes, err = sgeNodes(group)
+	case "condor":
+		if group != "" {
+			return nil, errors.New("HTCondor has no queues that list hosts; give hosts")
+		}
+		nodes, err = condorNodes()
 	default:
 		return nil, fmt.Errorf("the %s executor has no scheduler that lists nodes", executorName)
 	}
@@ -296,4 +304,45 @@ func parseSGEInstances(output, queue string) map[string]NodeState {
 		nodes[host] = NodeState{Name: host, State: schedulerSafeText(label), Usable: usable}
 	}
 	return nodes
+}
+
+// condorUsableStates are the condor_status states of a slot that takes jobs,
+// or will once its running jobs end; Owner and Drained slots do not.
+var condorUsableStates = map[string]bool{"unclaimed": true, "claimed": true, "matched": true, "preempting": true, "backfill": true}
+
+// condorNodes lists the machines `condor_status` reports.
+func condorNodes() (map[string]NodeState, error) {
+	output, err := runCondorCommand("condor_status", "-json", "-attributes", "Machine,State,Offline")
+	if err != nil {
+		return nil, SchedulerCommandHint("condor_status", output, err)
+	}
+	return parseCondorMachines(output)
+}
+
+// parseCondorMachines reads one ad per slot; a machine is usable if one of
+// its slots is. An offline ad stands for a machine that is powered down.
+func parseCondorMachines(output []byte) (map[string]NodeState, error) {
+	nodes := map[string]NodeState{}
+	if len(bytes.TrimSpace(output)) == 0 {
+		return nodes, nil
+	}
+	var slots []struct {
+		Machine string `json:"Machine"`
+		State   string `json:"State"`
+		Offline bool   `json:"Offline"`
+	}
+	if err := json.Unmarshal(output, &slots); err != nil {
+		return nil, fmt.Errorf("parse condor_status JSON: %w", err)
+	}
+	for _, slot := range slots {
+		name, state := schedulerSafeText(slot.Machine), strings.ToLower(schedulerSafeText(slot.State))
+		if slot.Offline {
+			state = "offline"
+		}
+		if name == "" || nodes[name].Usable {
+			continue
+		}
+		nodes[name] = NodeState{Name: name, State: state, Usable: condorUsableStates[state]}
+	}
+	return nodes, nil
 }

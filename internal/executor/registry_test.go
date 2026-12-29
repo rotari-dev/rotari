@@ -13,7 +13,7 @@ import (
 
 func TestRegistryNamesAndLookup(t *testing.T) {
 	registry := NewRegistry(state.NewStore(0o700, 0o600), nil)
-	if got := registry.Names(); !reflect.DeepEqual(got, []string{"local", "lsf", "pbs", "sge", "slurm", "ssh"}) {
+	if got := registry.Names(); !reflect.DeepEqual(got, []string{"condor", "local", "lsf", "pbs", "sge", "slurm", "ssh"}) {
 		t.Fatalf("Names() = %#v", got)
 	}
 	if !registry.Known("sge") || !registry.Known("slurm") || registry.Known("kubernetes") {

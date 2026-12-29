@@ -275,9 +275,10 @@ CLI_SCHEMA: dict[str, Any] = {
         {
             "description": "submit rotari probe to each usable host of Slurm "
             "partitions, PBS, LSF, or Grid Engine queues, or a list, "
-            "one job pinned to each host, or with ssh to each listed "
-            "host, or locally to this host, as a run of the state "
-            "directory's probe-hosts project, and print the run ID",
+            "one job pinned to each host, or with HTCondor or ssh to "
+            "each listed host, or locally to this host, as a run of "
+            "the state directory's probe-hosts project, and print "
+            "the run ID",
             "flags": [
                 {
                     "command_line_only": True,
@@ -295,20 +296,20 @@ CLI_SCHEMA: dict[str, Any] = {
                 },
                 {
                     "description": "submit the probe jobs with this executor: "
-                    "slurm, pbs, lsf, sge, ssh, or local "
+                    "slurm, pbs, lsf, sge, condor, ssh, or local "
                     "(default: the configured executor, else "
                     "local)",
                     "environment": "ROTARI_EXECUTOR",
                     "name": "executor",
                     "short": "e",
                     "value_name": "EXECUTOR",
-                    "values": ["local", "lsf", "pbs", "sge", "slurm", "ssh"],
+                    "values": ["condor", "local", "lsf", "pbs", "sge", "slurm", "ssh"],
                 },
                 {
                     "command_line_only": True,
                     "description": "probe these hosts; comma-separated, may be "
                     "repeated; not with --partition or --queue; "
-                    "needed with ssh",
+                    "needed with condor and ssh",
                     "name": "hosts",
                     "repeated": True,
                     "value_name": "HOST,...",
@@ -348,9 +349,10 @@ CLI_SCHEMA: dict[str, Any] = {
                     "option such as --account=NAME, or one "
                     "replacing a default such as --mem=4G, a PBS, "
                     "LSF, or Grid Engine option such as -A NAME "
-                    "or -l gpu=1, or an ssh option such as "
-                    "-oConnectTimeout=10; not where the job runs "
-                    "or how long; may be repeated",
+                    "or -l gpu=1, an HTCondor submit command such "
+                    'as +ProjectName="lab", or an ssh option such '
+                    "as -oConnectTimeout=10; not where the job "
+                    "runs or how long; may be repeated",
                     "name": "executor-option",
                     "repeated": True,
                     "value_name": "OPTION",
@@ -1494,7 +1496,7 @@ CLI_SCHEMA: dict[str, Any] = {
                     "name": "executor",
                     "short": "e",
                     "value_name": "EXECUTOR",
-                    "values": ["local", "lsf", "pbs", "sge", "slurm", "ssh"],
+                    "values": ["condor", "local", "lsf", "pbs", "sge", "slurm", "ssh"],
                 },
                 {
                     "command_line_only": True,
@@ -3300,14 +3302,14 @@ CLI_SCHEMA: dict[str, Any] = {
                     "name": "executor",
                     "short": "e",
                     "value_name": "EXECUTOR",
-                    "values": ["local", "lsf", "pbs", "sge", "slurm", "ssh"],
+                    "values": ["condor", "local", "lsf", "pbs", "sge", "slurm", "ssh"],
                 },
                 {
                     "description": "option passed to the executor "
-                    "(sbatch/qsub/bsub/ssh); each value is split "
-                    "into words by shell quoting rules; replaces "
-                    "the run's executor options for this job; may "
-                    "be repeated",
+                    "(sbatch/qsub/bsub/condor_submit/ssh); each "
+                    "value is split into words by shell quoting "
+                    "rules; replaces the run's executor options "
+                    "for this job; may be repeated",
                     "environment": "ROTARI_EXECUTOR_OPTIONS",
                     "name": "executor-option",
                     "repeated": True,
@@ -3543,8 +3545,8 @@ CLI_SCHEMA: dict[str, Any] = {
                     "started it this long after rotari submitted "
                     "it, such as 30m (1m to 720h); it then fails "
                     "as not started, on no host; needs the job's "
-                    "own slurm, pbs, lsf, or sge executor (-e, a "
-                    "profile, or the configured one); time "
+                    "own slurm, pbs, lsf, sge, or condor executor "
+                    "(-e, a profile, or the configured one); time "
                     "waiting in rotari, such as for a concurrency "
                     "limit, does not count",
                     "name": "pending-limit",
@@ -4014,9 +4016,10 @@ CLI_SCHEMA: dict[str, Any] = {
                 },
                 {
                     "description": "most jobs submitted at once to each other "
-                    "executor (SSH, Slurm, PBS, LSF, SGE) without "
-                    "its own --<executor>-concurrency; 0 or "
-                    "unset: no limit",
+                    "executor (SSH, Slurm, PBS, LSF, SGE, "
+                    "HTCondor) without its own "
+                    "--<executor>-concurrency; 0 or unset: no "
+                    "limit",
                     "environment": "ROTARI_RUN_BATCH_CONCURRENCY",
                     "name": "batch-concurrency",
                     "value_name": "N",
@@ -4171,7 +4174,7 @@ CLI_SCHEMA: dict[str, Any] = {
                     "name": "executor",
                     "short": "e",
                     "value_name": "EXECUTOR",
-                    "values": ["local", "lsf", "pbs", "sge", "slurm", "ssh"],
+                    "values": ["condor", "local", "lsf", "pbs", "sge", "slurm", "ssh"],
                 },
                 {
                     "command_line_only": True,
@@ -4198,9 +4201,10 @@ CLI_SCHEMA: dict[str, Any] = {
                 },
                 {
                     "description": "option passed to the executor "
-                    "(sbatch/qsub/bsub/ssh) of jobs without their "
-                    "own; each value is split into words by shell "
-                    "quoting rules; may be repeated",
+                    "(sbatch/qsub/bsub/condor_submit/ssh) of jobs "
+                    "without their own; each value is split into "
+                    "words by shell quoting rules; may be "
+                    "repeated",
                     "environment": "ROTARI_EXECUTOR_OPTIONS",
                     "name": "executor-option",
                     "repeated": True,
@@ -4389,6 +4393,33 @@ CLI_SCHEMA: dict[str, Any] = {
                     "failures",
                     "environment": "ROTARI_RUN_SGE_SUBMIT_RETRY_LIMIT",
                     "name": "sge-submit-retry-limit",
+                    "value_name": "N",
+                },
+                {
+                    "description": "HTCondor executor concurrency",
+                    "environment": "ROTARI_RUN_CONDOR_CONCURRENCY",
+                    "name": "condor-concurrency",
+                    "value_name": "N",
+                },
+                {
+                    "description": "HTCondor submit commands as KEY=VALUE, such "
+                    "as request_gpus=1; may be repeated",
+                    "environment": "ROTARI_RUN_CONDOR_OPTIONS",
+                    "name": "condor-options",
+                    "repeated": True,
+                    "value_name": "OPTION",
+                },
+                {
+                    "description": "minimum HTCondor submission interval",
+                    "environment": "ROTARI_RUN_CONDOR_SUBMIT_INTERVAL",
+                    "name": "condor-submit-interval",
+                    "value_name": "DURATION",
+                },
+                {
+                    "description": "maximum retries for transient HTCondor "
+                    "submission failures",
+                    "environment": "ROTARI_RUN_CONDOR_SUBMIT_RETRY_LIMIT",
+                    "name": "condor-submit-retry-limit",
                     "value_name": "N",
                 },
                 {
@@ -4665,9 +4696,10 @@ CLI_SCHEMA: dict[str, Any] = {
                 },
                 {
                     "description": "most jobs submitted at once to each other "
-                    "executor (SSH, Slurm, PBS, LSF, SGE) without "
-                    "its own --<executor>-concurrency; 0 or "
-                    "unset: no limit",
+                    "executor (SSH, Slurm, PBS, LSF, SGE, "
+                    "HTCondor) without its own "
+                    "--<executor>-concurrency; 0 or unset: no "
+                    "limit",
                     "environment": "ROTARI_RUN_BATCH_CONCURRENCY",
                     "name": "batch-concurrency",
                     "value_name": "N",
@@ -4818,7 +4850,7 @@ CLI_SCHEMA: dict[str, Any] = {
                     "name": "executor",
                     "short": "e",
                     "value_name": "EXECUTOR",
-                    "values": ["local", "lsf", "pbs", "sge", "slurm", "ssh"],
+                    "values": ["condor", "local", "lsf", "pbs", "sge", "slurm", "ssh"],
                 },
                 {
                     "command_line_only": True,
@@ -4845,9 +4877,10 @@ CLI_SCHEMA: dict[str, Any] = {
                 },
                 {
                     "description": "option passed to the executor "
-                    "(sbatch/qsub/bsub/ssh) of jobs without their "
-                    "own; each value is split into words by shell "
-                    "quoting rules; may be repeated",
+                    "(sbatch/qsub/bsub/condor_submit/ssh) of jobs "
+                    "without their own; each value is split into "
+                    "words by shell quoting rules; may be "
+                    "repeated",
                     "environment": "ROTARI_EXECUTOR_OPTIONS",
                     "name": "executor-option",
                     "repeated": True,
@@ -5036,6 +5069,33 @@ CLI_SCHEMA: dict[str, Any] = {
                     "failures",
                     "environment": "ROTARI_RUN_SGE_SUBMIT_RETRY_LIMIT",
                     "name": "sge-submit-retry-limit",
+                    "value_name": "N",
+                },
+                {
+                    "description": "HTCondor executor concurrency",
+                    "environment": "ROTARI_RUN_CONDOR_CONCURRENCY",
+                    "name": "condor-concurrency",
+                    "value_name": "N",
+                },
+                {
+                    "description": "HTCondor submit commands as KEY=VALUE, such "
+                    "as request_gpus=1; may be repeated",
+                    "environment": "ROTARI_RUN_CONDOR_OPTIONS",
+                    "name": "condor-options",
+                    "repeated": True,
+                    "value_name": "OPTION",
+                },
+                {
+                    "description": "minimum HTCondor submission interval",
+                    "environment": "ROTARI_RUN_CONDOR_SUBMIT_INTERVAL",
+                    "name": "condor-submit-interval",
+                    "value_name": "DURATION",
+                },
+                {
+                    "description": "maximum retries for transient HTCondor "
+                    "submission failures",
+                    "environment": "ROTARI_RUN_CONDOR_SUBMIT_RETRY_LIMIT",
+                    "name": "condor-submit-retry-limit",
                     "value_name": "N",
                 },
                 {
@@ -6039,6 +6099,36 @@ CLI_SCHEMA: dict[str, Any] = {
             "--sge-submit-retry-limit default.",
             "job": False,
             "name": "ROTARI_RUN_SGE_SUBMIT_RETRY_LIMIT",
+        },
+        {
+            "array": False,
+            "cli_default": True,
+            "description": "HTCondor worker limit; --condor-concurrency default.",
+            "job": False,
+            "name": "ROTARI_RUN_CONDOR_CONCURRENCY",
+        },
+        {
+            "array": False,
+            "cli_default": True,
+            "description": "HTCondor submit commands; --condor-options default.",
+            "job": False,
+            "name": "ROTARI_RUN_CONDOR_OPTIONS",
+        },
+        {
+            "array": False,
+            "cli_default": True,
+            "description": "HTCondor submit interval; --condor-submit-interval "
+            "default.",
+            "job": False,
+            "name": "ROTARI_RUN_CONDOR_SUBMIT_INTERVAL",
+        },
+        {
+            "array": False,
+            "cli_default": True,
+            "description": "HTCondor transient submit retry limit; "
+            "--condor-submit-retry-limit default.",
+            "job": False,
+            "name": "ROTARI_RUN_CONDOR_SUBMIT_RETRY_LIMIT",
         },
         {
             "array": False,

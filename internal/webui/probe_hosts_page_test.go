@@ -134,7 +134,7 @@ const settle = () => new Promise(resolve => setTimeout(resolve, 100));
   assert.equal(form.elements.basedir.disabled, false);
   assert(form.elements.basedir.closest('.id-icon-select').classList.contains('has-id-icon'), 'the state directory choice shows no icon');
   assert.deepEqual([...form.elements.basedir.options].map(option => Boolean(option.dataset.idIcon)), [true, true]);
-  assert.deepEqual([...form.elements.executor.options].map(option => option.value), ['slurm', 'pbs', 'lsf', 'sge', 'ssh', 'local']);
+  assert.deepEqual([...form.elements.executor.options].map(option => option.value), ['slurm', 'pbs', 'lsf', 'sge', 'condor', 'ssh', 'local']);
   // The fields follow the executor: a partition for Slurm, a queue for the
   // other schedulers, hosts but no pending limit for ssh, neither for local.
   const shownRows = () => [...form.querySelectorAll('.probe-hosts-row[data-executors]')].filter(row => !row.hidden).map(row => row.querySelector('[id^="probe-hosts-"]')?.id || row.querySelector('label').htmlFor);

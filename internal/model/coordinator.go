@@ -38,6 +38,14 @@ func DetectSchedulerJob(getenv func(string) string) *SchedulerJob {
 		}
 		return job
 	}
+	// HTCondor names the job's slot in a variable, but its ID only in a file.
+	if strings.TrimSpace(getenv("_CONDOR_JOB_AD")) != "" {
+		slot := strings.TrimSpace(getenv("_CONDOR_SLOT"))
+		if slot == "" {
+			slot = "an unnamed slot"
+		}
+		return &SchedulerJob{Name: "HTCondor", JobID: "in " + slot}
+	}
 	return nil
 }
 

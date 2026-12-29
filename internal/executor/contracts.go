@@ -81,7 +81,7 @@ type RunSettingsMap map[string]RunSettings
 
 // RunSettingNames lists the executors that take per-run settings, such as
 // --slurm-concurrency.
-var RunSettingNames = []string{"ssh", "slurm", "pbs", "lsf", "sge"}
+var RunSettingNames = []string{"ssh", "slurm", "pbs", "lsf", "sge", "condor"}
 
 // Validate rejects a negative concurrency; 0 means the executor has none of
 // its own and takes the batch limit.

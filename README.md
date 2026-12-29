@@ -10,7 +10,7 @@
 
 
 **Rotari lets you queue shell commands, run them in parallel, and track the results.**
-It runs jobs on your own machine, over SSH, or through Slurm, PBS, LSF, and SGE.
+It runs jobs on your own machine, over SSH, or through Slurm, PBS, LSF, SGE, and HTCondor.
 It's built for one user and requires no background service.
 
 Use it to convert hundreds of files, test a build with different combinations

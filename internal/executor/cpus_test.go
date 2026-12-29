@@ -39,6 +39,10 @@ func runCPUWrapper(t *testing.T, environment, runEnvironment []string) (*int, st
 }
 
 func TestWrapperRecordsCPUAllocation(t *testing.T) {
+	slotAd := filepath.Join(t.TempDir(), "machine.ad")
+	if err := os.WriteFile(slotAd, []byte("TotalCpus = 64\nCpus = 6\nMyCpus = 9\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	cases := []struct {
 		name       string
 		env        []string
@@ -54,6 +58,7 @@ func TestWrapperRecordsCPUAllocation(t *testing.T) {
 		{name: "malformed slurm falls back", env: []string{"SLURM_JOB_ID=1", "SLURM_JOB_CPUS_PER_NODE=8(x)"}, runEnv: []string{AssumedCPUsVariable + "=4"}, want: 4, wantSource: CPUsFromAssumption},
 		{name: "slurm sum over limit falls back", env: []string{"SLURM_JOB_ID=1", "SLURM_JOB_CPUS_PER_NODE=100000(x2)"}, runEnv: []string{AssumedCPUsVariable + "=4"}, want: 4, wantSource: CPUsFromAssumption},
 		{name: "lsf total", env: []string{"LSB_DJOB_NUMPROC=24"}, want: 24, wantSource: CPUsFromLSF},
+		{name: "condor slot", env: []string{"_CONDOR_MACHINE_AD=" + slotAd}, want: 6, wantSource: CPUsFromCondor},
 		{name: "slurm takes precedence", env: []string{"SLURM_JOB_ID=1", "SLURM_JOB_CPUS_PER_NODE=8", "LSB_DJOB_NUMPROC=24"}, want: 8, wantSource: CPUsFromSlurm},
 		{name: "unverified scheduler values are unknown", env: []string{"PBS_NCPUS=32", "NSLOTS=16"}},
 		{name: "invalid lsf falls back", env: []string{"LSB_DJOB_NUMPROC=0"}, runEnv: []string{AssumedCPUsVariable + "=3"}, want: 3, wantSource: CPUsFromAssumption},

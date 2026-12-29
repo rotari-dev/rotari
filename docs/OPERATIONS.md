@@ -345,7 +345,7 @@ failures stay unknown. Descendants that escape the group, for example with
 `setsid`, are outside this check; stopped evidence is not a machine-wide
 process audit.
 
-Slurm, PBS, SGE and LSF use fresh queue/accounting queries and existing
+Slurm, PBS, SGE, LSF and HTCondor use fresh queue/accounting queries and existing
 backend parsers. Queued, held and suspended jobs count as active. A matching,
 unique terminal accounting record can establish scheduler-managed
 termination only alongside a successful classifiable queue observation
@@ -359,7 +359,8 @@ queue failures (such as an unreachable controller), wrong or ambiguous native
 identities and unrecognized states stay unknown. LSF usually forgets a job
 in `bjobs -a` at the same time, and history-only `bhist` is not used as
 verified evidence, so LSF may still require attestation. SGE fetches its whole queue once
-per assessment, including pending jobs.
+per assessment, including pending jobs. HTCondor is asked at the schedd that
+took the job, and its answer must carry the attempt's ID.
 
 Scheduler probes run against the scheduler selected by the current command
 environment, not a stored cluster connection. Use the original scheduler

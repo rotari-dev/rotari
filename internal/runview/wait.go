@@ -204,7 +204,7 @@ func (snapshot *WaitSnapshot) waits(store state.Store, dir string, files state.R
 		if holding, held := snapshot.runHolding(spec, counted, tagged); held {
 			wait = Wait{Reason: holding.String(), Kind: model.WaitRotariLimit}
 		}
-		if snapshot.limits != nil && (spec.ArrayGroup == "" || name == "local" || name == "ssh" || name == "sge") {
+		if snapshot.limits != nil && (spec.ArrayGroup == "" || name == "local" || name == "ssh" || name == "sge" || name == "condor") {
 			if limit := snapshot.limits.Executors[name].Limit; limit > 0 && active[name] >= limit {
 				wait = Wait{Reason: fmt.Sprintf("%s concurrency limit (%d/%d)", name, active[name], limit), Kind: model.WaitRotariLimit}
 			}

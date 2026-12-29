@@ -59,8 +59,8 @@ func TestCommandHelpStatesEachNoteOnce(t *testing.T) {
 	captureShowStdout(t, &output, func() int { return run([]string{"run", "--help"}) })
 	help := output.String()
 	for _, want := range []string{
-		"\n  --ssh-concurrency, --slurm-concurrency, --pbs-concurrency, --lsf-concurrency, --sge-concurrency N\n      executor concurrency (env: ROTARI_RUN_<EXECUTOR>_CONCURRENCY)\n",
-		"\n  --slurm-submit-interval, --pbs-submit-interval, --lsf-submit-interval, --sge-submit-interval DURATION\n      minimum submission interval (env: ROTARI_RUN_<EXECUTOR>_SUBMIT_INTERVAL) (default 0s)\n",
+		"\n  --ssh-concurrency, --slurm-concurrency, --pbs-concurrency, --lsf-concurrency, --sge-concurrency, --condor-concurrency N\n      executor concurrency (env: ROTARI_RUN_<EXECUTOR>_CONCURRENCY)\n",
+		"\n  --slurm-submit-interval, --pbs-submit-interval, --lsf-submit-interval, --sge-submit-interval, --condor-submit-interval DURATION\n      minimum submission interval (env: ROTARI_RUN_<EXECUTOR>_SUBMIT_INTERVAL) (default 0s)\n",
 		"\n  --local-concurrency N\n",
 	} {
 		if !strings.Contains(help, want) {

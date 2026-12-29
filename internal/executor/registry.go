@@ -19,12 +19,13 @@ type Registry map[string]JobExecutor
 // and completion lines.
 func NewRegistry(store state.Store, logf func(string, ...any)) Registry {
 	return Registry{
-		"local": NewLocal(store, logf),
-		"slurm": NewSlurm(store, logf),
-		"pbs":   NewPBS(store, logf),
-		"lsf":   NewLSF(store, logf),
-		"sge":   NewSGE(store, logf),
-		"ssh":   NewSSH(store),
+		"local":  NewLocal(store, logf),
+		"slurm":  NewSlurm(store, logf),
+		"pbs":    NewPBS(store, logf),
+		"lsf":    NewLSF(store, logf),
+		"sge":    NewSGE(store, logf),
+		"ssh":    NewSSH(store),
+		"condor": NewCondor(store, logf),
 	}
 }
 

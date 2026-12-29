@@ -28,7 +28,7 @@ const (
 )
 
 // ExecutorKinds are the executor kinds a level can bound by name.
-var ExecutorKinds = []string{"local", "ssh", "slurm", "pbs", "lsf", "sge"}
+var ExecutorKinds = []string{"local", "ssh", "slurm", "pbs", "lsf", "sge", "condor"}
 
 // Levels are the levels above the run, from the widest scope to the
 // narrowest. A run's shared limits are in this order, which is also the

@@ -510,7 +510,12 @@ does not promise to detect a lost remote client.
   `-gpu num=N`) on LSF, and `-l h_rt=0:5:0` with `-q QUEUE@HOST`, or
   `-l hostname=HOST` for a named host, on Grid Engine, which asks for no
   GPUs; `-q QUEUE` on PBS and LSF. Options or resources that set these are
-  refused. Each is added with `add --pending-limit` of `--pending-limit`
+  refused. With `condor`, which has no queues that list hosts, only `--hosts`
+  names them: `condor_status` gives their states (Unclaimed, Claimed,
+  Matched, Preempting, and Backfill take jobs), and each job has the submit commands `requirements=Machine ==
+  "HOST"`, `allowed_execute_duration=300`, `request_cpus=1`,
+  `request_memory=1GB`, and `request_gpus=N`; its `--executor-option`s are
+  submit commands too. Each is added with `add --pending-limit` of `--pending-limit`
   (RUN-55). `--partition` is refused off Slurm, and `--queue` on it.
   With `ssh`, each `--hosts` host, less the `--exclude-hosts`, gets a job
   whose first executor option, the ssh target, is the host, followed by

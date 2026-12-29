@@ -1263,7 +1263,7 @@ func ParsePendingLimit(value string) (time.Duration, error) {
 // starts, so a pending limit applies; local and ssh start it at once.
 func PendingLimitExecutor(executor string) bool {
 	switch executor {
-	case "slurm", "pbs", "lsf", "sge":
+	case "slurm", "pbs", "lsf", "sge", "condor":
 		return true
 	}
 	return false
@@ -1273,9 +1273,9 @@ func PendingLimitExecutor(executor string) bool {
 // cannot have a pending limit.
 func PendingLimitExecutorError(executor string) string {
 	if executor == "" {
-		return "a pending limit needs the job's own scheduler executor (slurm, pbs, lsf, or sge), such as add -e slurm; a job that takes the run's executor could run where there is no queue"
+		return "a pending limit needs the job's own scheduler executor (slurm, pbs, lsf, sge, or condor), such as add -e slurm; a job that takes the run's executor could run where there is no queue"
 	}
-	return fmt.Sprintf("a pending limit needs a scheduler executor (slurm, pbs, lsf, or sge): the %s executor starts a job at once, with no queue to wait in", executor)
+	return fmt.Sprintf("a pending limit needs a scheduler executor (slurm, pbs, lsf, sge, or condor): the %s executor starts a job at once, with no queue to wait in", executor)
 }
 
 // TimeoutSeconds returns a job's timeout rounded up to whole seconds, or 0

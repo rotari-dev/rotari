@@ -171,7 +171,7 @@ rotari add --array 1,3,4 -e slurm ./train.sh
 Each task is tracked separately. Local and SSH execution starts one process per
 task. Slurm, PBS, and LSF may submit a complete contiguous range as a native
 scheduler array, while SGE always submits independent jobs to avoid relying on
-fork-specific native array syntax. Sparse selections use independent jobs
+fork-specific native array syntax, and so does HTCondor. Sparse selections use independent jobs
 where native arrays are not applicable. Array tasks receive:
 
 - `ROTARI_ARRAY_TASK_ID`: current task number
@@ -217,7 +217,7 @@ rotari change --job-name gss --array-concurrency 10      # or --clear-array-conc
 
 The limit holds on every executor. Slurm and LSF receive it with the native
 array (`--array=0-149%25`, `rotari[0-149]%25`) and start the waiting tasks
-themselves. Local, SSH, SGE, and PBS jobs, and arrays that are not submitted as
+themselves. Local, SSH, SGE, HTCondor, and PBS jobs, and arrays that are not submitted as
 one native array, get their tasks one at a time from rotari, which holds each
 task until the array has room; other jobs do not wait behind them. A retried
 task is submitted on its own and counts against the same limit; it may start
@@ -394,13 +394,13 @@ taking the first source it can identify:
 | --- | --- |
 | `slurm` | `SLURM_GPUS_ON_NODE` × `SLURM_JOB_NUM_NODES`; 0 in a Slurm job that has neither it nor `CUDA_VISIBLE_DEVICES` |
 | `pbs_gpufile` | the lines of Torque's `PBS_GPUFILE`, one per GPU on every node; 0 when the file is missing |
-| `cuda_visible_devices` | the entries of `CUDA_VISIBLE_DEVICES`, as OpenPBS's cgroups hook, LSF, or a local setup gives it; 0 when it is empty, `NoDevFiles`, or `-1` |
+| `cuda_visible_devices` | the entries of `CUDA_VISIBLE_DEVICES`, as OpenPBS's cgroups hook, LSF, HTCondor, or a local setup gives it; 0 when it is empty, `NoDevFiles`, `-1`, or HTCondor's `10000` |
 
 A local job reads none of the scheduler variables, so a local job started
 inside a scheduler allocation does not record the allocation's GPUs as its
 own; with several local jobs at once, each would otherwise claim all of them.
 Its count is `CUDA_VISIBLE_DEVICES` when the job's own environment sets it
-(for example with `--env`), or when no Slurm, PBS, LSF, or SGE allocation
+(for example with `--env`), or when no Slurm, PBS, LSF, SGE, or HTCondor allocation
 encloses it, and otherwise its `--assume-gpus` fallback. The job still sees
 the variables it inherits.
 
@@ -447,11 +447,11 @@ of its command.
 CPU core-hours measure allocated CPU capacity over elapsed time, not CPU
 utilization: allocated cores multiplied by wall seconds and divided by 3600.
 The wrapper records Slurm's `SLURM_JOB_CPUS_PER_NODE` total (including
-compressed multi-node forms such as `72(x2),36`) and LSF's
-`LSB_DJOB_NUMPROC`. PBS/Torque and SGE values are left unknown because the
+compressed multi-node forms such as `72(x2),36`), LSF's
+`LSB_DJOB_NUMPROC`, and the `Cpus` of an HTCondor job's slot. PBS/Torque and SGE values are left unknown because the
 available per-node or slot values do not prove a portable job-wide CPU-core
 total. Local and SSH jobs are also unknown unless given an explicit fallback,
-even when a local job runs inside a Slurm or LSF allocation, whose counts are
+even when a local job runs inside a Slurm, LSF, or HTCondor allocation, whose counts are
 the allocation's, not the job's.
 Thread settings, visible host CPUs, affinity, and executor options are not
 used to guess an allocation.
@@ -567,12 +567,12 @@ rotari change -p sweep --job-name check --clear-pending-limit
 ```
 
 If the scheduler has not started the job 30 minutes after rotari submitted
-it, rotari cancels it (`scancel`, `qdel`, or `bkill`) and the job fails with
+it, rotari cancels it (`scancel`, `qdel`, `bkill`, or `condor_rm`) and the job fails with
 `the scheduler did not start the job within its pending limit of 30m;
 rotari cancelled it`, on no host. Time the job waits in rotari before it is
 submitted, such as for a concurrency limit or a dependency, does not count.
 A job that starts in time runs normally. The limit is 1m to 720h, and only
-a job with its own Slurm, PBS, LSF, or Grid Engine executor takes it, from
+a job with its own Slurm, PBS, LSF, Grid Engine, or HTCondor executor takes it, from
 `-e`, a profile, or the configured executor: `add` refuses it otherwise,
 since a job with no executor of its own could run on `local`, and `change`
 refuses to move such a job to `local` or `ssh`.
@@ -1025,7 +1025,7 @@ rotari probe-hosts -e local
 ```
 
 The rest of this section is about Slurm until
-[PBS, LSF, and Grid Engine](#probing-on-pbs-lsf-or-grid-engine) and
+[PBS, LSF, Grid Engine, and HTCondor](#probing-on-pbs-lsf-grid-engine-or-htcondor) and
 [ssh and local](#probing-over-ssh-or-locally).
 
 ```text
@@ -1086,9 +1086,9 @@ command ready to run, and the Web UI has a **Probe now** button. The
 project's queue must be empty when a round starts, since its run would
 execute queued jobs too.
 
-##### Probing on PBS, LSF, or Grid Engine
+##### Probing on PBS, LSF, Grid Engine, or HTCondor
 
-These take `--queue` where Slurm takes `--partition` (several,
+The first three take `--queue` where Slurm takes `--partition` (several,
 comma-separated, a host in more than one probed in the first), or
 `--hosts`:
 
@@ -1097,6 +1097,7 @@ comma-separated, a host in more than one probed in the first), or
 | `pbs` | `pbsnodes -a` nodes whose `queue` or `resources_available.Qlist` names it | free, job-busy, job-exclusive, job-sharing, resv-exclusive | `-l select=1:host=HOST:ncpus=1:mem=1gb[:ngpus=N] -l walltime=00:05:00 -q QUEUE` |
 | `lsf` | `HOSTS:` of `bqueues -l QUEUE` (groups with `bmgroup`), states from `bhosts -w` | ok, closed_Full, closed_Excl | `-m HOST -n 1 -W 5 -q QUEUE [-gpu num=N]` |
 | `sge` | instances `QUEUE@HOST` of `qstat -f -q QUEUE` | no state letter but `a` | `-l h_rt=0:5:0 -q QUEUE@HOST`, or `-l hostname=HOST` |
+| `condor` | none: HTCondor has no queues that list hosts, so name them with `--hosts`; states from `condor_status` | Unclaimed, Claimed, Matched, Preempting, Backfill | `requirements='Machine == "HOST"' allowed_execute_duration=300 request_cpus=1 request_memory=1GB [request_gpus=N]` |
 
 A PBS queue that no node names is refused: PBS does not otherwise say
 which hosts it uses, so name them with `--hosts`. Grid Engine's GPUs are a
@@ -1144,7 +1145,7 @@ interval = "6h"
 
 A schedule takes the same executor, targets, and checks as `rotari
 probe-hosts` (`executor`, `slurm` when not given, or `pbs`, `lsf`, `sge`,
-`ssh`, or `local`; `partition`, such as `"gpu,cpu"`, on Slurm, `queue` on
+`condor`, `ssh`, or `local`; `partition`, such as `"gpu,cpu"`, on Slurm, `queue` on
 PBS, LSF, and Grid Engine, or `hosts`; `exclude_hosts`,
 `executor_options`, `require_gpus`,
 `require_cuda`, `require_cuda_init` (`true` or `false`), `require_free`,
@@ -1216,7 +1217,7 @@ per_matrix = "first"                   # one member of each matrix or array
 - `env` sets each variable over the job's own value, so a script that takes
   its size from `STEPS` runs 20 steps. Every trial job also gets
   `ROTARI_SMOKE=1`, so a script can tell it is a trial.
-- `slurm_options` (or `pbs_options`, `lsf_options`, `sge_options`,
+- `slurm_options` (or `pbs_options`, `lsf_options`, `sge_options`, `condor_options`,
   `ssh_options`) replaces the executor options of that executor's jobs, even
   options a job was added with; `executor_options` covers executors without
   their own key. Without them, a trial keeps each job's own executor
@@ -1360,8 +1361,8 @@ rotari resume RUN_ID
 
 Without `--job-id/-j`, all running jobs are affected. Repeat the option to
 select jobs; an array ID selects only its running tasks. Local jobs use
-`SIGSTOP`/`SIGCONT`, Slurm uses `scontrol suspend`/`scontrol resume`, and SGE
-uses `qmod` suspend/unsuspend.
+`SIGSTOP`/`SIGCONT`, Slurm uses `scontrol suspend`/`scontrol resume`, SGE
+uses `qmod` suspend/unsuspend, and HTCondor `condor_suspend`/`condor_continue`.
 
 Remove jobs from the queue without changing saved run history:
 

@@ -241,12 +241,14 @@ const header = `# Scheduled host probes of this state directory, which rotari we
 # Keys of a [[schedule]]:
 #   name              unique; letters, digits, '.', '_', '-'
 #   enabled           false keeps it from running (default true)
-#   executor          "slurm" (default), "pbs", "lsf", "sge", "ssh", "local"
+#   executor          "slurm" (default), "pbs", "lsf", "sge", "condor",
+#                     "ssh", "local"
 #   partition         slurm: probe the nodes of this partition, or of
 #                     several, "gpu,cpu": a node in several goes to the
 #                     first; or
 #   queue             pbs, lsf, sge: the hosts of this queue, or several; or
-#   hosts             these hosts, such as ["gpu01", "gpu02"] (ssh: needed)
+#   hosts             these hosts, such as ["gpu01", "gpu02"] (condor, ssh:
+#                     needed)
 #   exclude_hosts     leave these hosts out, such as ["gpu03"]
 #   executor_options  more scheduler or ssh options, such as ["--account=lab"]
 #   require_gpus      check this many GPUs are usable (asks for them)

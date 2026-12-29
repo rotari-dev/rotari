@@ -244,7 +244,7 @@ probes. Each state
 directory the server lists, its startup one included, may hold
 `probe-hosts.toml` (CLI-64), a list of `[[schedule]]`s, each a round of
 `rotari probe-hosts` (CLI-63) with a `name`, an `executor` (`slurm`,
-the default for a schedule without one, `pbs`, `lsf`, `sge`, `ssh`, or
+the default for a schedule without one, `pbs`, `lsf`, `sge`, `condor`, `ssh`, or
 `local`), `partition` for Slurm or `queue` for PBS, LSF, and Grid Engine
 (one or several, comma-separated) or `hosts`, `exclude_hosts`,
 `executor_options`, its checks, `interval` (default 6h; at least 10m and
@@ -297,9 +297,9 @@ state directory has such a problem; a static export has neither page nor
 link. The Host report page links to it. One Add node probe button opens a
 form whose state directory is picked, each with its icon, from those whose
 file could be read; an edited schedule stays in its state directory.
-The form picks the executor (Slurm, PBS, LSF, Grid Engine, ssh, or
-local) and shows only the fields it takes, a partition for Slurm, a queue
-for the other schedulers, hosts and options for all but local, and a
+The form picks the executor (Slurm, PBS, LSF, Grid Engine, HTCondor,
+ssh, or local) and shows only the fields it takes, a partition for Slurm, a queue
+for the other schedulers but HTCondor, hosts and options for all but local, and a
 pending limit for the schedulers, saving none it hides, and describes each
 field; saving or cancelling it scrolls back to the list's top. An open
 form keeps what is typed while another schedule is

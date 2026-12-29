@@ -148,10 +148,22 @@ func TestSchedulerExecutionEvidence(t *testing.T) {
 		{"lsf stopped", "lsf", "42 DONE", "42 DONE 0", "stopped", false, false},
 		{"lsf wrong id", "lsf", "43 RUN", "42 DONE 0", "unknown", false, false},
 		{"lsf unknown queue state", "lsf", "42 UNKWN", "42 DONE 0", "unknown", false, false},
+		{"condor idle", "condor", `[{"ClusterId":42,"ProcId":0,"RotariAttemptID":"att","JobStatus":1}]`, "", "active", false, false},
+		{"condor held", "condor", `[{"ClusterId":42,"ProcId":0,"RotariAttemptID":"att","JobStatus":5}]`, "", "active", false, false},
+		{"condor completed", "condor", "", `[{"ClusterId":42,"ProcId":0,"RotariAttemptID":"att","JobStatus":4,"ExitCode":0}]`, "stopped", false, false},
+		{"condor removed", "condor", "", `[{"ClusterId":42,"ProcId":0,"RotariAttemptID":"att","JobStatus":3}]`, "stopped", false, false},
+		{"condor absent", "condor", "", "[\n]", "unknown", false, false},
+		{"condor another attempt", "condor", `[{"ClusterId":42,"ProcId":0,"RotariAttemptID":"other","JobStatus":2}]`, "[]", "unknown", false, false},
+		{"condor another attempt's history", "condor", "", `[{"ClusterId":42,"ProcId":0,"RotariAttemptID":"other","JobStatus":4,"ExitCode":0}]`, "unknown", false, false},
+		{"condor queue error", "condor", "", `[{"ClusterId":42,"ProcId":0,"RotariAttemptID":"att","JobStatus":4,"ExitCode":0}]`, "unknown", true, false},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			dir := t.TempDir()
-			metadata := executionMetadata{Executor: test.backend, SlurmID: "42", PBSID: "42", SGEID: "42", LSFID: "42"}
+			metadata := executionMetadata{Executor: test.backend, SlurmID: "42", PBSID: "42", SGEID: "42", LSFID: "42", CondorID: "42.0", Schedd: "me@login1", AttemptID: "att"}
+			wantID := "42"
+			if test.backend == "condor" {
+				wantID = "42.0"
+			}
 			if err := testStore().WriteJSON(filepath.Join(dir, "job.json"), metadata); err != nil {
 				t.Fatal(err)
 			}
@@ -171,7 +183,7 @@ func TestSchedulerExecutionEvidence(t *testing.T) {
 				return []byte(test.accounting), nil
 			}
 			got := probe.Assess(dir, test.backend)
-			if got.State != test.want || got.NativeID != "42" || got.Reason == "" || got.ObservedAt == "" {
+			if got.State != test.want || got.NativeID != wantID || got.Reason == "" || got.ObservedAt == "" {
 				t.Fatalf("assessment=%+v", got)
 			}
 			if test.want == "active" && got.Source == "scheduler_queue" && count != 1 {
@@ -373,10 +385,10 @@ func TestExecutionQueryBounds(t *testing.T) {
 }
 
 func TestExecutionProbeInvalidIdentityDoesNotQuery(t *testing.T) {
-	for _, backend := range []string{"slurm", "pbs", "sge", "lsf"} {
+	for _, backend := range []string{"slurm", "pbs", "sge", "lsf", "condor"} {
 		t.Run(backend, func(t *testing.T) {
 			dir := t.TempDir()
-			if err := testStore().WriteJSON(filepath.Join(dir, "job.json"), executionMetadata{Executor: backend, SlurmID: "--all", PBSID: "42 other", SGEID: "42.3", LSFID: "42;echo"}); err != nil {
+			if err := testStore().WriteJSON(filepath.Join(dir, "job.json"), executionMetadata{Executor: backend, SlurmID: "--all", PBSID: "42 other", SGEID: "42.3", LSFID: "42;echo", CondorID: "-all", Schedd: "s"}); err != nil {
 				t.Fatal(err)
 			}
 			probe := NewExecutionProber(testStore(), context.Background())

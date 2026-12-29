@@ -101,7 +101,7 @@ Run it in front of a job's command, as in rotari probe --require-gpus 1 && pytho
 
 ### `rotari probe-hosts`
 
-submit rotari probe to each usable host of Slurm partitions, PBS, LSF, or Grid Engine queues, or a list, one job pinned to each host, or with ssh to each listed host, or locally to this host, as a run of the state directory's probe-hosts project, and print the run ID
+submit rotari probe to each usable host of Slurm partitions, PBS, LSF, or Grid Engine queues, or a list, one job pinned to each host, or with HTCondor or ssh to each listed host, or locally to this host, as a run of the state directory's probe-hosts project, and print the run ID
 
 Each job runs this rotari binary's probe by its absolute path, so rotari must be at the same path on the hosts, as for a job's --require-gpus check. Its report is saved in the attempt, where show, the Web run page, and host-report read it. The executor is --executor, else the configured one, else local. On Slurm, hosts sinfo reports down, drained, draining, failing, powered down, not responding, or unknown are skipped and listed. Each Slurm job asks for one task, one CPU, 1G of memory, and the GPUs --require-gpus requires (one for --require-cuda or --require-cuda-init alone), with a 5-minute time limit; --executor-option adds Slurm options or replaces these defaults, but not where the job runs or how long it may wait or run. A Slurm job not started within --pending-limit of its submission is removed by Slurm (--deadline) and fails with no host, so it counts against no host. On PBS, LSF, and Grid Engine, --queue lists a queue's hosts (pbsnodes, bqueues -l with bhosts and bmgroup, qstat -f) and skips those not taking jobs; each job is pinned to its host (PBS -l select=1:host=HOST:ncpus=1:mem=1gb, LSF -m HOST -n 1, Grid Engine -q QUEUE@HOST or -l hostname=HOST) with a 5-minute limit (walltime, -W, h_rt), asks PBS (ngpus) or LSF (-gpu) for the GPUs --require-gpus requires, and is added with add --pending-limit, so rotari cancels one still queued past it. With ssh, each --hosts host gets a job whose ssh target it is; no state is checked first, so an unreachable host fails its probe; --executor-option adds ssh options, and --require-gpus checks every GPU the host has. local probes this host alone and takes no hosts or options. An ssh or local job is stopped after 5 minutes (add --timeout), and --pending-limit is not for them. --probe-concurrency is the probe-hosts project's shared limit ([concurrency.project] total in its config.toml, which each round rewrites), so rounds started together share it; jobs past it wait in rotari, not in Slurm's queue. Each job is named probe-HOST; the run is named probe-hosts and its note lists the skipped hosts.
 
@@ -109,12 +109,12 @@ Each job runs this rotari binary's probe by its absolute path, so rotari must be
 | --- | --- | --- | --- |
 | `--config` | `FILE` | `CLI only` | config file to use |
 | `-b` / `--basedir` | `DIR` | `ROTARI_BASEDIR` | state directory whose probe-hosts project records the round |
-| `-e` / `--executor` | `EXECUTOR` | `ROTARI_EXECUTOR` | submit the probe jobs with this executor: slurm, pbs, lsf, sge, ssh, or local (default: the configured executor, else local) (choices: local, lsf, pbs, sge, slurm, ssh) |
-| `--hosts` | `HOST,... (repeatable)` | `CLI only` | probe these hosts; comma-separated, may be repeated; not with --partition or --queue; needed with ssh |
+| `-e` / `--executor` | `EXECUTOR` | `ROTARI_EXECUTOR` | submit the probe jobs with this executor: slurm, pbs, lsf, sge, condor, ssh, or local (default: the configured executor, else local) (choices: condor, local, lsf, pbs, sge, slurm, ssh) |
+| `--hosts` | `HOST,... (repeatable)` | `CLI only` | probe these hosts; comma-separated, may be repeated; not with --partition or --queue; needed with condor and ssh |
 | `--partition` | `PARTITION,...` | `CLI only` | probe every usable node of these Slurm partitions, as sinfo lists them; comma-separated, a node in several submitted to the first; not with --hosts |
 | `--queue` | `QUEUE,...` | `CLI only` | probe every usable host of these PBS, LSF, or Grid Engine queues, as pbsnodes, bqueues and bhosts, or qstat -f list them; comma-separated, a host in several submitted to the first; not with --hosts |
 | `--exclude-hosts` | `HOST,... (repeatable)` | `CLI only` | leave these hosts out of those --partition, --queue, or --hosts lists, listed as skipped; comma-separated, may be repeated; each must be listed |
-| `--executor-option` | `OPTION (repeatable)` | `CLI only` | add an option to every probe job: a Slurm option such as --account=NAME, or one replacing a default such as --mem=4G, a PBS, LSF, or Grid Engine option such as -A NAME or -l gpu=1, or an ssh option such as -oConnectTimeout=10; not where the job runs or how long; may be repeated |
+| `--executor-option` | `OPTION (repeatable)` | `CLI only` | add an option to every probe job: a Slurm option such as --account=NAME, or one replacing a default such as --mem=4G, a PBS, LSF, or Grid Engine option such as -A NAME or -l gpu=1, an HTCondor submit command such as +ProjectName="lab", or an ssh option such as -oConnectTimeout=10; not where the job runs or how long; may be repeated |
 | `--require-gpus` | `N` | `CLI only` | require at least N usable GPUs on each host; each job asks for N GPUs |
 | `--require-cuda` | `VERSION` | `CLI only` | require a driver that supports at least this CUDA version, such as 12.1; the job asks for a GPU |
 | `--require-cuda-init` | `` | `CLI only` | require that CUDA starts on each host with at least one device, which a GPU listed by nvidia-smi does not show; the job asks for a GPU |
@@ -351,7 +351,7 @@ Usage: `rotari change <command ...>`
 | `--stage` | `STAGE` | `ROTARI_CHANGE_STAGE` | change every job in a stage |
 | `--matrix` | `NAME` | `ROTARI_CHANGE_MATRIX` | change every job of a matrix, named by its base job name |
 | `--all` | `` | `CLI only` | change every job |
-| `-e` / `--executor` | `EXECUTOR` | `CLI only` | replace job executor (choices: local, lsf, pbs, sge, slurm, ssh) |
+| `-e` / `--executor` | `EXECUTOR` | `CLI only` | replace job executor (choices: condor, local, lsf, pbs, sge, slurm, ssh) |
 | `--executor-option` | `OPTION (repeatable)` | `CLI only` | replace the whole list of executor options (to change one, use --set-executor-option); each value is split into words by shell quoting rules; may be repeated |
 | `--set-executor-option` | `--NAME=VALUE (repeatable)` | `CLI only` | set one of the jobs' own executor options, given as one --NAME=VALUE word such as --mem=56G, keeping the others: each word giving --NAME a value with = is replaced, and the option is appended when none does; an error for a job without executor options of its own or with one giving --NAME without =; short forms such as -p are not matched; may be repeated; not with --executor-option, --clear-executor-options, or --profile |
 | `--clear-executor-options` | `` | `CLI only` | clear executor options |
@@ -765,8 +765,8 @@ Usage: `rotari add <command ...>`
 | `--config` | `FILE` | `CLI only` | config file to use |
 | `-b` / `--basedir` | `DIR` | `ROTARI_BASEDIR` | state directory |
 | `-p` / `--project-name` | `NAME` | `ROTARI_PROJECT_NAME` | project name |
-| `-e` / `--executor` | `EXECUTOR` | `ROTARI_EXECUTOR` | job executor (choices: local, lsf, pbs, sge, slurm, ssh) |
-| `--executor-option` | `OPTION (repeatable)` | `ROTARI_EXECUTOR_OPTIONS` | option passed to the executor (sbatch/qsub/bsub/ssh); each value is split into words by shell quoting rules; replaces the run's executor options for this job; may be repeated |
+| `-e` / `--executor` | `EXECUTOR` | `ROTARI_EXECUTOR` | job executor (choices: condor, local, lsf, pbs, sge, slurm, ssh) |
+| `--executor-option` | `OPTION (repeatable)` | `ROTARI_EXECUTOR_OPTIONS` | option passed to the executor (sbatch/qsub/bsub/condor_submit/ssh); each value is split into words by shell quoting rules; replaces the run's executor options for this job; may be repeated |
 | `--profile` | `NAME` | `ROTARI_ADD_PROFILE` | executor profile, a [profiles.NAME] config table: the jobs get its executor and executor options as if given with --executor and --executor-option, in place of configured ones, and --executor-option values are appended; not with --executor; an empty NAME uses no profile |
 | `--output` | `FILE (repeatable)` | `CLI only` | stdout destination; stderr also goes here unless --error is specified; may be repeated |
 | `--error` | `FILE (repeatable)` | `CLI only` | stderr destination; defaults to --output destinations; may be repeated |
@@ -790,7 +790,7 @@ Usage: `rotari add <command ...>`
 | `--depends-on-task` | `NAME (repeatable)` | `ROTARI_ADD_DEPENDS_ON_TASK` | name of an array or matrix: each task of this array, or member of this matrix, waits only for its counterparts there to succeed (the same task ID, the same values of shared matrix keys); may be repeated |
 | `--depends-on-task-finished` | `NAME (repeatable)` | `ROTARI_ADD_DEPENDS_ON_TASK_FINISHED` | like --depends-on-task, but the counterparts only need to finish, whatever their result; may be repeated |
 | `--timeout` | `DURATION` | `CLI only` | stop the job this long after it starts, such as 90m or 2h; it then fails with exit code 124 |
-| `--pending-limit` | `DURATION` | `CLI only` | cancel the job if the scheduler has not started it this long after rotari submitted it, such as 30m (1m to 720h); it then fails as not started, on no host; needs the job's own slurm, pbs, lsf, or sge executor (-e, a profile, or the configured one); time waiting in rotari, such as for a concurrency limit, does not count |
+| `--pending-limit` | `DURATION` | `CLI only` | cancel the job if the scheduler has not started it this long after rotari submitted it, such as 30m (1m to 720h); it then fails as not started, on no host; needs the job's own slurm, pbs, lsf, sge, or condor executor (-e, a profile, or the configured one); time waiting in rotari, such as for a concurrency limit, does not count |
 | `--retry` | `N` | `CLI only` | retry the job up to N times when it fails, instead of the run's --retry; 0 disables retries |
 | `--retry-delay` | `DURATION` | `ROTARI_ADD_RETRY_DELAY` | wait this long before the job's first retry, such as 30s; retries are immediate by default |
 | `--retry-backoff` | `FACTOR` | `ROTARI_ADD_RETRY_BACKOFF` | multiply the retry delay by this factor for each further retry, such as 2 |
@@ -875,7 +875,7 @@ Usage: `rotari run [RUN_ID]`
 | `--actor` | `LABEL` | `ROTARI_ACTOR` | who starts the run, such as an agent's name; recorded with the run and shown by show, runs, lineage, and the Web Activity page |
 | `--note` | `TEXT` | `CLI only` | why this run is made; recorded with the run and shown by show and lineage; add more later with rotari note |
 | `--local-concurrency` | `N` | `ROTARI_RUN_LOCAL_CONCURRENCY` | most local jobs running at once; 0 or unset: no limit |
-| `--batch-concurrency` | `N` | `ROTARI_RUN_BATCH_CONCURRENCY` | most jobs submitted at once to each other executor (SSH, Slurm, PBS, LSF, SGE) without its own --<executor>-concurrency; 0 or unset: no limit |
+| `--batch-concurrency` | `N` | `ROTARI_RUN_BATCH_CONCURRENCY` | most jobs submitted at once to each other executor (SSH, Slurm, PBS, LSF, SGE, HTCondor) without its own --<executor>-concurrency; 0 or unset: no limit |
 | `--total-concurrency` | `N` | `ROTARI_RUN_TOTAL_CONCURRENCY` | most of the run's jobs running or submitted at once, on every executor; 0 or unset: no limit; to count the jobs of every run of a project, basedir, or masterdir, set total in the config table [concurrency.project], [concurrency.basedir], or [concurrency.global] |
 | `--tag-concurrency` | `KEY=N (repeatable)` | `ROTARI_RUN_TAG_CONCURRENCY` | most of the run's jobs running or submitted at once with each value of tag KEY, such as idea=10; jobs without the tag are not limited; may be repeated; to count the jobs of every run of a project, basedir, or masterdir, set tag.KEY in the config table [concurrency.project], [concurrency.basedir], or [concurrency.global] |
 | `--retry` | `N` | `ROTARI_RUN_RETRY` | retry failed jobs up to N times; explicit cancellations are not retried |
@@ -893,11 +893,11 @@ Usage: `rotari run [RUN_ID]`
 | `--json` | `` | `CLI only` | print the run ID and attempt states, or the dry-run plan, as JSON |
 | `--disconnect-action` | `ACTION` | `ROTARI_DISCONNECT_ACTION` | when the client is killed or its terminal closes, detach or cancel (default detach); Ctrl-D or the end of terminal input always detaches (choices: detach, cancel) |
 | `--quiet` | `` | `ROTARI_RUN_QUIET` | suppress progress and completion output |
-| `-e` / `--executor` | `EXECUTOR` | `ROTARI_EXECUTOR` | execution executor override (choices: local, lsf, pbs, sge, slurm, ssh) |
+| `-e` / `--executor` | `EXECUTOR` | `ROTARI_EXECUTOR` | execution executor override (choices: condor, local, lsf, pbs, sge, slurm, ssh) |
 | `--env` | `ALL\|NONE` | `CLI only` | caller environment propagation mode (default ALL) (choices: ALL, NONE) |
 | `--save-env` | `` | `ROTARI_RUN_SAVE_ENV` | save the values of the environment the jobs inherit, secrets included, in a file only you can read, until the run finishes, so that rotari continue restores them if the run is interrupted |
 | `--match-by` | `MODE` | `CLI only` | job identity matching (choices: job-id, fingerprint, id-and-fingerprint) |
-| `--executor-option` | `OPTION (repeatable)` | `ROTARI_EXECUTOR_OPTIONS` | option passed to the executor (sbatch/qsub/bsub/ssh) of jobs without their own; each value is split into words by shell quoting rules; may be repeated |
+| `--executor-option` | `OPTION (repeatable)` | `ROTARI_EXECUTOR_OPTIONS` | option passed to the executor (sbatch/qsub/bsub/condor_submit/ssh) of jobs without their own; each value is split into words by shell quoting rules; may be repeated |
 | `--watch-dir` | `DIR (repeatable)` | `ROTARI_WATCH_DIR` | record which files under this directory, absolute or relative to each job's working directory, each attempt changed, and warn when another job also wrote one; not for SSH jobs; may be repeated |
 | `--expect-written` | `PATTERN (repeatable)` | `ROTARI_EXPECT_WRITTEN` | warn when a successful job wrote no file matching this pattern; relative to each job's working directory or absolute; requires --watch-dir, not supported for SSH; does not change success or retry selection; may be repeated |
 | `--smoke` | `` | `CLI only` | instead, try each job the run would execute once, changed as the [smoke] config section says (such as a shorter size and a time limit) and with ROTARI_SMOKE=1, in the project PROJECT.smoke, leaving this project's queue and history unchanged; reports whether each job passed: exited 0 and wrote each expect_written file |
@@ -923,6 +923,10 @@ Usage: `rotari run [RUN_ID]`
 | `--sge-options` | `OPTION (repeatable)` | `ROTARI_RUN_SGE_OPTIONS` | SGE executor dispatch options; may be repeated |
 | `--sge-submit-interval` | `DURATION` | `ROTARI_RUN_SGE_SUBMIT_INTERVAL` | minimum SGE submission interval |
 | `--sge-submit-retry-limit` | `N` | `ROTARI_RUN_SGE_SUBMIT_RETRY_LIMIT` | maximum retries for transient SGE submission failures |
+| `--condor-concurrency` | `N` | `ROTARI_RUN_CONDOR_CONCURRENCY` | HTCondor executor concurrency |
+| `--condor-options` | `OPTION (repeatable)` | `ROTARI_RUN_CONDOR_OPTIONS` | HTCondor submit commands as KEY=VALUE, such as request_gpus=1; may be repeated |
+| `--condor-submit-interval` | `DURATION` | `ROTARI_RUN_CONDOR_SUBMIT_INTERVAL` | minimum HTCondor submission interval |
+| `--condor-submit-retry-limit` | `N` | `ROTARI_RUN_CONDOR_SUBMIT_RETRY_LIMIT` | maximum retries for transient HTCondor submission failures |
 | `--filter-failed` | `` | `CLI only` | select jobs with a failed result |
 | `--filter-unfinished` | `` | `CLI only` | select jobs without a finished result |
 | `--filter-success` | `` | `CLI only` | select jobs with a successful result |
@@ -971,7 +975,7 @@ Usage: `rotari retry [RUN_ID]`
 | `--actor` | `LABEL` | `ROTARI_ACTOR` | who starts the run, such as an agent's name; recorded with the run and shown by show, runs, lineage, and the Web Activity page |
 | `--note` | `TEXT` | `CLI only` | why this run is made; recorded with the run and shown by show and lineage; add more later with rotari note |
 | `--local-concurrency` | `N` | `ROTARI_RUN_LOCAL_CONCURRENCY` | most local jobs running at once; 0 or unset: no limit |
-| `--batch-concurrency` | `N` | `ROTARI_RUN_BATCH_CONCURRENCY` | most jobs submitted at once to each other executor (SSH, Slurm, PBS, LSF, SGE) without its own --<executor>-concurrency; 0 or unset: no limit |
+| `--batch-concurrency` | `N` | `ROTARI_RUN_BATCH_CONCURRENCY` | most jobs submitted at once to each other executor (SSH, Slurm, PBS, LSF, SGE, HTCondor) without its own --<executor>-concurrency; 0 or unset: no limit |
 | `--total-concurrency` | `N` | `ROTARI_RUN_TOTAL_CONCURRENCY` | most of the run's jobs running or submitted at once, on every executor; 0 or unset: no limit; to count the jobs of every run of a project, basedir, or masterdir, set total in the config table [concurrency.project], [concurrency.basedir], or [concurrency.global] |
 | `--tag-concurrency` | `KEY=N (repeatable)` | `ROTARI_RUN_TAG_CONCURRENCY` | most of the run's jobs running or submitted at once with each value of tag KEY, such as idea=10; jobs without the tag are not limited; may be repeated; to count the jobs of every run of a project, basedir, or masterdir, set tag.KEY in the config table [concurrency.project], [concurrency.basedir], or [concurrency.global] |
 | `--retry` | `N` | `ROTARI_RUN_RETRY` | retry failed jobs up to N times; explicit cancellations are not retried |
@@ -989,11 +993,11 @@ Usage: `rotari retry [RUN_ID]`
 | `--json` | `` | `CLI only` | print the run ID and attempt states, or the dry-run plan, as JSON |
 | `--disconnect-action` | `ACTION` | `ROTARI_DISCONNECT_ACTION` | when the client is killed or its terminal closes, detach or cancel (default detach); Ctrl-D or the end of terminal input always detaches (choices: detach, cancel) |
 | `--quiet` | `` | `ROTARI_RUN_QUIET` | suppress progress and completion output |
-| `-e` / `--executor` | `EXECUTOR` | `ROTARI_EXECUTOR` | execution executor override (choices: local, lsf, pbs, sge, slurm, ssh) |
+| `-e` / `--executor` | `EXECUTOR` | `ROTARI_EXECUTOR` | execution executor override (choices: condor, local, lsf, pbs, sge, slurm, ssh) |
 | `--env` | `ALL\|NONE` | `CLI only` | caller environment propagation mode (default ALL) (choices: ALL, NONE) |
 | `--save-env` | `` | `ROTARI_RUN_SAVE_ENV` | save the values of the environment the jobs inherit, secrets included, in a file only you can read, until the run finishes, so that rotari continue restores them if the run is interrupted |
 | `--match-by` | `MODE` | `CLI only` | job identity matching (choices: job-id, fingerprint, id-and-fingerprint) |
-| `--executor-option` | `OPTION (repeatable)` | `ROTARI_EXECUTOR_OPTIONS` | option passed to the executor (sbatch/qsub/bsub/ssh) of jobs without their own; each value is split into words by shell quoting rules; may be repeated |
+| `--executor-option` | `OPTION (repeatable)` | `ROTARI_EXECUTOR_OPTIONS` | option passed to the executor (sbatch/qsub/bsub/condor_submit/ssh) of jobs without their own; each value is split into words by shell quoting rules; may be repeated |
 | `--watch-dir` | `DIR (repeatable)` | `ROTARI_WATCH_DIR` | record which files under this directory, absolute or relative to each job's working directory, each attempt changed, and warn when another job also wrote one; not for SSH jobs; may be repeated |
 | `--expect-written` | `PATTERN (repeatable)` | `ROTARI_EXPECT_WRITTEN` | warn when a successful job wrote no file matching this pattern; relative to each job's working directory or absolute; requires --watch-dir, not supported for SSH; does not change success or retry selection; may be repeated |
 | `--smoke` | `` | `CLI only` | instead, try each job the run would execute once, changed as the [smoke] config section says (such as a shorter size and a time limit) and with ROTARI_SMOKE=1, in the project PROJECT.smoke, leaving this project's queue and history unchanged; reports whether each job passed: exited 0 and wrote each expect_written file |
@@ -1019,6 +1023,10 @@ Usage: `rotari retry [RUN_ID]`
 | `--sge-options` | `OPTION (repeatable)` | `ROTARI_RUN_SGE_OPTIONS` | SGE executor dispatch options; may be repeated |
 | `--sge-submit-interval` | `DURATION` | `ROTARI_RUN_SGE_SUBMIT_INTERVAL` | minimum SGE submission interval |
 | `--sge-submit-retry-limit` | `N` | `ROTARI_RUN_SGE_SUBMIT_RETRY_LIMIT` | maximum retries for transient SGE submission failures |
+| `--condor-concurrency` | `N` | `ROTARI_RUN_CONDOR_CONCURRENCY` | HTCondor executor concurrency |
+| `--condor-options` | `OPTION (repeatable)` | `ROTARI_RUN_CONDOR_OPTIONS` | HTCondor submit commands as KEY=VALUE, such as request_gpus=1; may be repeated |
+| `--condor-submit-interval` | `DURATION` | `ROTARI_RUN_CONDOR_SUBMIT_INTERVAL` | minimum HTCondor submission interval |
+| `--condor-submit-retry-limit` | `N` | `ROTARI_RUN_CONDOR_SUBMIT_RETRY_LIMIT` | maximum retries for transient HTCondor submission failures |
 | `--filter-failed` | `` | `CLI only` | select jobs with a failed result |
 | `--filter-unfinished` | `` | `CLI only` | select jobs without a finished result |
 | `--filter-success` | `` | `CLI only` | select jobs with a successful result |

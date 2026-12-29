@@ -118,12 +118,13 @@ func validateLocalExecutionEnvironment(queue model.Queue) error {
 
 func validateExecutorCommand(executorName string) error {
 	command := map[string]string{
-		"local": "/bin/sh",
-		"ssh":   executor.SSHCommandPath,
-		"slurm": "sbatch",
-		"pbs":   "qsub",
-		"lsf":   "bsub",
-		"sge":   "qsub",
+		"local":  "/bin/sh",
+		"ssh":    executor.SSHCommandPath,
+		"slurm":  "sbatch",
+		"pbs":    "qsub",
+		"lsf":    "bsub",
+		"sge":    "qsub",
+		"condor": "condor_submit",
 	}[executorName]
 	if command == "" {
 		return fmt.Errorf("unsupported executor: %s", executorName)

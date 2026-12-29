@@ -268,7 +268,8 @@ Implementation: [wrapper.go](../internal/executor/wrapper.go),
 **RES-37** Each attempt's `status.json` records a verified CPU allocation as
 `cpus` with `cpus_source`, or neither when unknown. The wrapper totals
 `SLURM_JOB_CPUS_PER_NODE` (including compressed multi-node values) as
-`slurm`, then `LSB_DJOB_NUMPROC` as `lsf`; these take precedence over the
+`slurm`, then `LSB_DJOB_NUMPROC` as `lsf`, then `Cpus` of the slot ad
+`_CONDOR_MACHINE_AD` names as `condor`; these take precedence over the
 optional `add --assume-cpus N` fallback (1 to 100000, source `assumed`).
 Other scheduler, local, and SSH values are not guessed. The fallback is
 replaced by `change --assume-cpus`, removed by
@@ -289,14 +290,14 @@ Implementation: [wrapper.go](../internal/executor/wrapper.go),
 
 **RES-38** The local executor's wrapper does not read an enclosing scheduler
 allocation as the job's own counts. A local job started inside a Slurm, PBS,
-LSF, or SGE allocation inherits variables such as `SLURM_JOB_ID`,
+LSF, SGE, or HTCondor allocation inherits variables such as `SLURM_JOB_ID`,
 `SLURM_GPUS_ON_NODE`, `SLURM_JOB_CPUS_PER_NODE`, `PBS_GPUFILE`, and
-`LSB_DJOB_NUMPROC`, which describe the whole allocation; with several local
+`LSB_DJOB_NUMPROC`, and `_CONDOR_MACHINE_AD`, which describe the whole allocation; with several local
 jobs at once each would claim all of it. So the local wrapper reads no
 scheduler variable: its GPU count is `CUDA_VISIBLE_DEVICES` when the job's
 own environment (`--env` or an inherited run value the wrapper exports) sets
 it, or when no allocation encloses the job (no `SLURM_JOB_ID`, `PBS_JOBID`,
-`PBS_GPUFILE`, `LSB_JOBID`, or SGE `JOB_ID`), then the `--assume-gpus`
+`PBS_GPUFILE`, `LSB_JOBID`, `_CONDOR_JOB_AD`, or SGE `JOB_ID`), then the `--assume-gpus`
 fallback; its CPU count is only the `--assume-cpus` fallback. The job still
 sees the inherited variables. Scheduler executors' wrappers detect as RES-36
 and RES-37 describe.

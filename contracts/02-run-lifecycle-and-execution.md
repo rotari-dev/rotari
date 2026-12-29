@@ -848,7 +848,7 @@
   and part of the job's definition as `timeout` is; `change
   --pending-limit` replaces it and `--clear-pending-limit` removes it, and
   `show` of the job prints it. Only a job whose own executor (from `-e`,
-  a profile, or the configured executor) is slurm, pbs, lsf, or sge takes
+  a profile, or the configured executor) is slurm, pbs, lsf, sge, or condor takes
   it: queue validation refuses it otherwise, so `add` refuses it for a job
   with `local`, `ssh`, or no executor of its own, and `change` refuses to
   give such a job another executor.
@@ -856,7 +856,7 @@
   `job.json`. While the runner waits for the job, once the scheduler has
   reported it only as queued (pending, held, or waiting), its wrapper has
   written no status, and `submitted_at` plus the limit has passed, the
-  runner cancels it with `scancel`, `qdel`, or `bkill` and records a
+  runner cancels it with `scancel`, `qdel`, `bkill`, or `condor_rm` and records a
   `pending-limit` event; a cancel that fails is tried again at the next
   poll. The job's result, unless it started on a host, fails with exit 1
   and "the scheduler did not start the job within its pending limit of
@@ -871,6 +871,8 @@
   `TestPendingLimitCancelsAJobStillQueued` and
   `TestPendingLimitNeedsASchedulerAndCanBeChanged` in
   [`conformance/02-lifecycle/pending_limit_test.go`](../conformance/02-lifecycle/pending_limit_test.go),
+  by `TestCondorPendingLimitRemovesAnIdleJob` in
+  [condor_test.go](../conformance/02-lifecycle/condor_test.go),
   and by `TestWaitForSchedulerResultCancelsAJobPastItsPendingLimit`.
 - **RUN-56** Usage budgets (RES-43) bound the GPU-hours, CPU core-hours,
   wall hours, and attempts of the runs their level counts, in all since
@@ -915,6 +917,36 @@
   [internal/budget/record.go](../internal/budget/record.go); covered by
   `TestBudgetStopsNewStarts` and, for a failed deletion, by the unit test
   `TestDeletedAttemptsCountOnce`.
+- **RUN-58** HTCondor starts a job's command at most once per attempt, though
+  it would by itself start an evicted or released job again from the
+  beginning. The submit description keeps a job that has started from being
+  matched again (`requirements`) and has HTCondor remove it once it is idle
+  or held (`periodic_remove`), which also holds with no coordinator; the
+  wrapper claims its start by creating a directory and, started again, does
+  not run the command. The runner removes such a job and fails the attempt
+  with exit 1 and "HTCondor evicted the job after it started" or "HTCondor
+  held the job after it started", whichever of the two removed it, so that only rotari's own `--retry` runs
+  the command again, as a new attempt. The attempt fails only once HTCondor
+  has accepted the removal. A job held before it started waits when the
+  user held it (`condor_hold`, `hold = true`), and otherwise is removed and
+  fails with "HTCondor could not start the job and held it" and the reason.
+  Executor options are submit commands, `KEY=VALUE`; one that is not, and
+  one that rotari sets or that would break this rule (`max_retries`,
+  `on_exit_remove`, `periodic_release`, file transfer, and the like), stops
+  the run before anything is submitted. Queries, removal, suspension, and
+  resumption name the schedd recorded in the attempt's `job.json`, and an ad
+  counts only when it carries the attempt's ID.
+  Implemented in [internal/executor/condor.go](../internal/executor/condor.go),
+  `condorWrapperScript` in
+  [internal/executor/wrapper.go](../internal/executor/wrapper.go), and
+  `ValidateQueue` in
+  [internal/projectrun/validate.go](../internal/projectrun/validate.go).
+  Covered by `TestCondorAttemptRunsOnce`,
+  `TestCondorRefusesOptionsItCannotHonor`, and
+  `TestCondorCancelRemovesAQueuedJob` in
+  [conformance/02-lifecycle/condor_test.go](../conformance/02-lifecycle/condor_test.go),
+  by [unit tests](../internal/executor/condor_test.go), and against HTCondor
+  by `TestSchedulerContainerCondorRunsAnAttemptOnce`.
 - **RUN-35** A run that fails after the supervisor accepted it, before it
   could run its jobs or record their results, is finished, not left looking
   unfinished: `summary.json` records exit code 1, status `failed`, the
@@ -1105,7 +1137,7 @@
   count native scheduler arrays. It requires an array and a positive N. When
   the executor can limit a native array (`executor.ArrayThrottler`: Slurm
   `--array=...%N`, LSF `NAME[...]%N`), the tasks go to the scheduler as one
-  array with the limit; otherwise (local, SSH, SGE, PBS) they are submitted
+  array with the limit; otherwise (local, SSH, SGE, HTCondor, PBS) they are submitted
   one by one and the dispatcher's per-array gate holds each until the array
   has room, without holding back other jobs. Tasks submitted on their own
   while tasks of the same array are counted, such as retries, also go
@@ -1170,7 +1202,7 @@
   `TestRunUsesCallersDirectoryAndEnvironment` in
   [conformance/02-lifecycle/lifecycle_test.go](../conformance/02-lifecycle/lifecycle_test.go)
   checks local execution. `TestDeclaredEnvironmentOnSchedulers` runs Slurm,
-  PBS, LSF and SGE wrappers under fake schedulers; `TestSSHExecutorRunsRemoteCommandAndRecordsResult`
+  PBS, LSF, SGE and HTCondor wrappers under fake schedulers; `TestSSHExecutorRunsRemoteCommandAndRecordsResult`
   checks explicit variables on fake SSH. RUN-3 remains partial until executor-specific
   tests cover the common directory and explicit `--env` guarantees, including
   failure on an unavailable remote directory.
@@ -1271,7 +1303,7 @@
   comma-separated task list. Runtime expansion creates one `JobSpec` and
   persisted job directory per selected task. Local executors run those tasks as
   independent processes. Slurm, PBS, and LSF may submit a complete contiguous
-  range as one native array; SGE uses independent jobs. Sparse selections fall
+  range as one native array; SGE and HTCondor use independent jobs. Sparse selections fall
   back to independent submissions so scheduler support for sparse native
   arrays is not required. See the [SGE executor](../internal/executor/sge.go)
   and its [tests](../internal/executor/sge_test.go).
@@ -2181,7 +2213,7 @@ Covered by [conformance/02-lifecycle/cancel_test.go](../conformance/02-lifecycle
 - Against real schedulers, the `TestSchedulerContainer*` tests in
   [cmd/rotari/scheduler_container_run_test.go](../cmd/rotari/scheduler_container_run_test.go)
   build rotari into the state directory mounted at `/state` and run it inside
-  the Slurm, PBS, or SGE container of the scheduler integration workflow: an
+  the Slurm, PBS, SGE, or HTCondor container of the scheduler integration workflow: an
   immediate retry, refilled concurrency slots, a timeout, `--depends-on` and
   `--depends-on-finished` after a failure, a retry of one array task, and
   function jobs of the Python client.
@@ -2216,7 +2248,7 @@ Covered by [conformance/02-lifecycle/cancel_test.go](../conformance/02-lifecycle
   sharing the masterdir, `[concurrency.basedir]` those of one basedir,
   `[concurrency.project]` those of one project, and `[concurrency.run]`
   those of one run. `total` limits all jobs; `local`, `ssh`, `slurm`,
-  `pbs`, `lsf`, and `sge` the jobs of that executor kind; `batch` the jobs
+  `pbs`, `lsf`, `sge`, and `condor` the jobs of that executor kind; `batch` the jobs
   of each non-local kind without its own key, counted per kind; and
   `tag.KEY` the jobs with each value of tag KEY, so jobs without the tag are
   not limited by it. Values are positive integers; a level has no limit
