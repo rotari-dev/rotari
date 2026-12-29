@@ -482,7 +482,11 @@ Continuation keeps the same run and attempts, reattaches supported active
 local or scheduler work, and dispatches jobs that had not started. It refuses
 active SSH work and unknown execution evidence rather than risking duplicate
 submissions. Local work can only be reattached on the original host and PID
-namespace. A live coordinator always prevents takeover; unknown coordinator
+namespace. If the host rebooted, its running local jobs are recorded as
+`unknown` and neither `continue` nor a plain `retry` runs them again: use
+`rotari retry -j JOB_ID`, as in
+[Jobs that a reboot stopped](RECOVERING.md#jobs-that-a-reboot-stopped).
+A live coordinator always prevents takeover; unknown coordinator
 ownership requires `--assume-stopped` after independent confirmation.
 
 For older runs without saved recovery state, or when you want to release the

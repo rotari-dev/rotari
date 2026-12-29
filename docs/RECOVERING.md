@@ -26,7 +26,9 @@ rotari continue -p sweep --run-id RUN_ID
 ```
 
 For a registered run, the ID alone locates the project and state directory:
-`rotari continue RUN_ID --dry-run` also works. The read-only preview shows
+`rotari continue RUN_ID --dry-run` also works. After a reboot, local jobs that
+were running do not start again, with `continue` or with a plain `retry`: rerun
+them [by their job IDs](#jobs-that-a-reboot-stopped). The read-only preview shows
 results kept, completed attempts to import,
 active jobs to monitor without resubmitting, and never-submitted jobs to
 dispatch. A live coordinator always prevents takeover. If its state is

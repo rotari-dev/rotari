@@ -169,9 +169,13 @@ They are saved with the job on every executor, and kept when it is copied or
 retried. `change --env` replaces all of the job's variables, and
 `change --clear-env` removes them.
 
-`ROTARI_ADD_ENV` gives `add` a default for `--env`. It holds one variable:
-`ROTARI_ADD_ENV=A=1,B=2` sets `A` to `1,B=2`. Any `--env` on the command line
-replaces it.
+`ROTARI_ADD_ENV` gives `add` a default for `--env`. It holds only one variable,
+because a comma is part of the value; for more, repeat `--env`. Any `--env` on
+the command line replaces it:
+
+```sh
+export ROTARI_ADD_ENV=DATA=/data/v2
+```
 
 Jobs also get the environment of the shell that starts the run; see
 [Why does my job not use my conda environment or see my variables?](FAQ.md#why-does-my-job-not-use-my-conda-environment-or-see-my-variables)
