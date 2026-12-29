@@ -106,6 +106,10 @@ func ContinuationRefusal(assessment ContinuationAssessment) string {
 		return EnvironmentChangedRefusal(assessment.EnvironmentChanged, assessment.EnvironmentSaved)
 	case "execution_uncertain":
 		return fmt.Sprintf("run %s has executions that cannot be safely monitored; use rotari unlock and rotari retry --run-id instead", assessment.RunID)
+	case "cancelling":
+		return fmt.Sprintf("run %s was being cancelled when its supervisor stopped; finish it with rotari unlock, or continue it by its run ID", assessment.RunID)
+	case "continued_often":
+		return fmt.Sprintf("run %s was already continued %d times within the last hour; something keeps ending its supervisor. Continue it by its run ID once that is settled", assessment.RunID, UnattendedLimit)
 	default:
 		return fmt.Sprintf("run %s cannot be continued", assessment.RunID)
 	}

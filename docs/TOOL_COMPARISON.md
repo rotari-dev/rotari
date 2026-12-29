@@ -216,10 +216,10 @@ What separates rotari from all of them:
   conditional workflow logic, or general output passing between jobs.
 - **No workflow triggers** (the difference from the orchestrators). Rotari
   does not start your jobs on a cron schedule or an event; a person or an
-  agent starts them through the CLI, Python client, or API. The one thing it
-  runs on a schedule is its own check of hosts
-  ([scheduled probes](RUNNING.md#scheduled-probes)), from inside `rotari web`
-  and only when you add a schedule for it.
+  agent starts them through the CLI, Python client, or API. What it runs on a
+  schedule, from inside `rotari web` and only when you add it, is its own
+  check of hosts ([scheduled probes](RUNNING.md#scheduled-probes)) and the
+  [continuation of a cluster's interrupted runs](RECOVERING.md#continue-runs-of-a-cluster-automatically).
 - **No adaptive search.** Grid and random sweeps are a fixed set of jobs,
   which rotari's matrix and array jobs run. Searches such as Bayesian
   optimization, Hyperband, or early stopping decide the next trials from

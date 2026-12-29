@@ -1060,7 +1060,13 @@ type RunRecovery struct {
 	Action             string              `json:"action,omitempty"`
 	Executions         []RecoveryExecution `json:"executions,omitempty"`
 	EnvironmentChanged []string            `json:"environment_changed,omitempty"`
+	// ContinuedAt are when the run was last continued, oldest first, this
+	// time included; at most RunRecoveryTimesKept of them.
+	ContinuedAt []string `json:"continued_at,omitempty"`
 }
+
+// RunRecoveryTimesKept bounds RunRecovery.ContinuedAt.
+const RunRecoveryTimesKept = 10
 
 type RecoveryExecution struct {
 	RunID            string `json:"run_id"`

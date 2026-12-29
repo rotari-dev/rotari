@@ -448,9 +448,17 @@ func serveWeb(flags webCommandFlags, baseDir string, options webui.Options) int 
 	for _, scope := range registries {
 		go watchInterruptedRuns(scope.MasterDir, *scope.NotificationLog, scope.BaseDir, scope.ReloadBaseDirs)
 	}
+	clusters, err := newClusters()
+	if err != nil {
+		printError(err)
+		return 1
+	}
+	for index := range registries {
+		registries[index].Clusters = clusters
+	}
 	var scheduler *periodic.Scheduler
 	if flags.allowExec {
-		started, stop, err := startWebScheduler(registries)
+		started, stop, err := startWebScheduler(registries, clusters)
 		if err != nil {
 			printErrorf("cannot run scheduled tasks: %v%s", err, webDefaultOffHint(flags, "allow-exec"))
 			return 1

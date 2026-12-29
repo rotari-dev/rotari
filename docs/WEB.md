@@ -329,6 +329,10 @@ the [FAQ](FAQ.md#is-rotari-web-safe-to-expose-beyond-127001).
   executor, Slurm, PBS, LSF, Grid Engine, ssh, or local, and shows only
   the fields that executor takes, with a description under each. The sidebar
   marks the link with a warning sign while a schedule fails or is skipped.
+  Below them, **Interrupted runs on clusters** lists the clusters on which
+  the server [continues interrupted runs](RECOVERING.md#continue-runs-of-a-cluster-automatically)
+  over ssh, with the last check, the runs continued, and those left and why;
+  the mark counts a cluster that failed or left a run.
   Tasks run only while the server does: the page says when it last looked for
   due ones, and stopping the server says how many it leaves. `rotari web
   --detach` keeps it, and them, running. A server started with

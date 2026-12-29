@@ -1,8 +1,8 @@
 # Plan: Continue interrupted runs of a cluster from the local `rotari web`
 
 Created: 2026-12-29 (before implementation)
-Status: `--save-env` is implemented; the pass, targets, periodic task, and page
-are not. Depends on
+Status: implemented 2026-12-29, except the check by hand on a real cluster.
+See the [work log](work-log.md) and "Settled while building". Depends on
 [periodic tasks](../2026-12-29-periodic-tasks/plan.md), step 1.
 
 ## Purpose
@@ -76,7 +76,21 @@ already registered under its own; the pass must run with the run's master
 directory. The assessment runs the scheduler's commands in the saved
 environment, since an ssh command may not have `squeue` on its `PATH`.
 
-## Other proposed rules
+## Settled while building
+
+- The pass is `rotari continue --all`. It looks at the registered state
+  directories, not the coordinator list: that list drops a run once its
+  interruption has been reported.
+- The targets are `[[cluster]]`s of `clusters.toml` in the global config
+  directory. They also take `masterdir`, for runs that use another master
+  directory than the ssh session's.
+- A run the user was cancelling when its supervisor stopped is left alone too.
+- A run whose supervisor is on another host does not look interrupted from
+  here. The pass reports it, naming that host, once its heartbeat is stale.
+- A cluster that could not be checked is tried again after 10 minutes, as
+  other periodic tasks are, not after its own interval.
+
+## Other rules
 
 - **Repeated stops:** after 3 continuations of one run within an hour, stop
   trying and say so. This also covers a site that ends the new supervisor when

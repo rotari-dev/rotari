@@ -116,12 +116,15 @@ func (runner Runner) Takeover(paths state.ProjectPaths, options TakeoverOptions)
 		return runner, fmt.Errorf("read run context: %w", err)
 	}
 	previousContext := context
+	continuedAt := append(continuationTimes(context), now)
+	continuedAt = continuedAt[max(0, len(continuedAt)-model.RunRecoveryTimesKept):]
 	context.Recovery = &model.RunRecovery{
 		At: now, AssumeStopped: options.AssumeStopped,
 		CoordinatorState: string(coordinator.State), CoordinatorReason: coordinator.Reason,
 		Coordinator: coordinator.Identity, Action: model.RunRecoveryActionContinue,
 		Executions:         append([]model.RecoveryExecution(nil), options.Executions...),
 		EnvironmentChanged: append([]string(nil), options.EnvironmentChanged...),
+		ContinuedAt:        continuedAt,
 	}
 	context.Coordinator = newCoordinator
 	newOwner := model.RunCoordinatorOwnership{

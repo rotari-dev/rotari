@@ -141,7 +141,7 @@ function probeHostsDraw() {
     panel.innerHTML = html;
     return;
   }
-  scheduledMark(data);
+  scheduledMark("probes", scheduledFailing(data));
   if (!data.enabled)
     html +=
       '<div class="usage-notice probe-hosts-off">This server runs no scheduled tasks: start <code>rotari web</code> without <code>--allow-exec=false</code> or <code>--allow-control=false</code> to run them. The tasks below are kept as written.</div>';

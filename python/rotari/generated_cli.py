@@ -1408,6 +1408,17 @@ CLI_SCHEMA: dict[str, Any] = {
                     "environment": "ROTARI_RUN_ASYNC",
                     "name": "async",
                 },
+                {
+                    "command_line_only": True,
+                    "description": "continue, in the background, every "
+                    "interrupted run that needs no attestation, "
+                    "of every registered state directory or of "
+                    "--basedir, and say why the others are left; "
+                    "not with a run ID, --project-name, "
+                    "--assume-stopped, or "
+                    "--accept-environment-change",
+                    "name": "all",
+                },
             ],
             "name": "continue",
             "positional": "[RUN_ID]",
@@ -5391,8 +5402,10 @@ CLI_SCHEMA: dict[str, Any] = {
                     "artifacts, and submit, as you, the scheduled "
                     "host probes of each registered state "
                     "directory's probe-hosts.toml (rotari config "
-                    "--probe-hosts); on by default since v0.1.37 "
-                    "(--allow-exec=false turns it off; "
+                    "--probe-hosts), and continue the interrupted "
+                    "runs of the clusters in the global "
+                    "clusters.toml over ssh; on by default since "
+                    "v0.1.37 (--allow-exec=false turns it off; "
                     "--allow-control=false and --static-dir turn "
                     "it off unless it is set); requires job "
                     "control and a token (generated and printed "

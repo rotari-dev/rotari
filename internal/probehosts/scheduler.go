@@ -2,8 +2,6 @@ package probehosts
 
 import (
 	"bytes"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -17,6 +15,7 @@ import (
 	"github.com/rotari-dev/rotari/internal/lease"
 	"github.com/rotari-dev/rotari/internal/periodic"
 	"github.com/rotari-dev/rotari/internal/project"
+	"github.com/rotari-dev/rotari/internal/schedulefile"
 	"github.com/rotari-dev/rotari/internal/state"
 )
 
@@ -256,12 +255,6 @@ type Overview struct {
 	Schedules []Status `json:"schedules"`
 }
 
-// Revision is the content hash a save of data must name.
-func Revision(data []byte) string {
-	sum := sha256.Sum256(data)
-	return hex.EncodeToString(sum[:])
-}
-
 // Inspect reads baseDir's schedules file and its schedules' records at now.
 func Inspect(baseDir string, now time.Time) Overview {
 	overview := Overview{Path: Path(baseDir), Schedules: []Status{}}
@@ -274,7 +267,7 @@ func Inspect(baseDir string, now time.Time) Overview {
 		overview.Problem = err.Error()
 		return overview
 	}
-	overview.Revision = Revision(data)
+	overview.Revision = schedulefile.Revision(data)
 	schedules, err := Parse(data)
 	if err != nil {
 		overview.Problem = fmt.Sprintf("%s: %v", overview.Path, err)
@@ -323,7 +316,7 @@ func SaveSpecs(baseDir, revision string, specs []Spec, dropComments bool) error 
 		}
 	case err != nil:
 		return err
-	case Revision(data) != revision:
+	case schedulefile.Revision(data) != revision:
 		return ErrChanged
 	default:
 		if existing, parseErr := Parse(data); parseErr == nil && !dropComments && OwnComments(data, existing) {

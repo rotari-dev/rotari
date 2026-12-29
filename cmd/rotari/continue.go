@@ -26,8 +26,16 @@ func cmdContinue(args []string) int {
 	dryRun := cliBool(fs, "dry-run", false)
 	jsonOutput := cliBool(fs, "json", false)
 	async := cliBool(fs, "async", false)
+	all := cliBool(fs, "all", false)
 	if err := cliParse(fs, args); err != nil {
 		return usageCode(*jsonOutput)
+	}
+	if *all {
+		if *async && *dryRun {
+			printError("--async cannot be combined with --dry-run")
+			return usageCode(*jsonOutput)
+		}
+		return continueAll(fs, *basedir, *dryRun, *jsonOutput)
 	}
 	if len(fs.Args()) > 1 || len(fs.Args()) == 1 && *runIDOption != "" {
 		printError("usage: " + cliUsage("continue"))

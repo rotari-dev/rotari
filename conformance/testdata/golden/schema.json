@@ -798,6 +798,9 @@
         },
         {
           "name": "async"
+        },
+        {
+          "name": "all"
         }
       ],
       "name": "continue"

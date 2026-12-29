@@ -5,6 +5,7 @@ import (
 	"os"
 	"time"
 
+	"github.com/rotari-dev/rotari/internal/autocontinue"
 	"github.com/rotari-dev/rotari/internal/basedirregistry"
 	"github.com/rotari-dev/rotari/internal/jobcontrol"
 	"github.com/rotari-dev/rotari/internal/notificationlog"
@@ -68,8 +69,13 @@ type Options struct {
 	// Terminal is set when rotari web runs with --allow-terminal.
 	Terminal *terminal.Keeper
 	// Scheduler is set when rotari web runs with --allow-exec: it does the
-	// periodic work, the scheduled host probes of the listed state directories.
+	// periodic work, the scheduled host probes of the listed state directories
+	// and the checks of Clusters.
 	Scheduler *periodic.Scheduler
+	// Clusters are the clusters whose interrupted runs the scheduler
+	// continues; the Scheduled page shows and edits them. Nil for a static
+	// export.
+	Clusters *autocontinue.Kind
 	// RotariPath finds the rotari binary that probe jobs run, for POST
 	// /api/probe-hosts/round.
 	RotariPath func() (string, error)

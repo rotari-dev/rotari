@@ -50,6 +50,60 @@ must be on before the run starts. Variables of the login session, such as
 `SSH_CONNECTION`, are not restored; `HOME`, `XDG_STATE_HOME`, and
 `ROTARI_MASTERDIR` must still match.
 
+### Continue every interrupted run
+
+```sh
+rotari continue --all --dry-run
+rotari continue --all
+```
+
+`--all` looks at every state directory you have used on this host, continues
+in the background each interrupted run that needs neither `--assume-stopped`
+nor `--accept-environment-change`, and says why it leaves the others. A run it
+finds already continued three times within the last hour is left, since
+something keeps ending its supervisor; you can still continue it by its ID.
+
+### Continue runs of a cluster automatically
+
+Some clusters end long-lived processes on their login nodes, the supervisor of
+your run among them. The jobs keep running, but the next ones are not
+submitted until someone runs `rotari continue`. `rotari web` on your own
+machine can do that for you:
+
+1. On the cluster, start runs with `--save-env`, or put `save-env = true` in a
+   config there. Without it, a run whose environment differs from what ssh
+   gives is left alone.
+2. On your machine, check that `ssh HOST` logs in without asking anything.
+3. In `rotari web` on your machine, open **Scheduled**, choose **Add
+   cluster**, and give the host. If ssh does not find `rotari` there, give its
+   path, such as `~/.local/bin/rotari`.
+
+Every 5 minutes the server logs in, runs `rotari continue --all`, and logs
+out. The cluster needs neither `rotari web` nor cron. The page shows when it
+last looked, which runs it continued, and which it left and why. An
+unreachable cluster is shown as an error and tried again 10 minutes later.
+
+- It works only while `rotari web` runs and your machine is awake;
+  `rotari web --detach` keeps it running.
+- A supervisor can be judged only on its own host. If one name leads to
+  several login nodes, give a node's own name, and add each node you use.
+- Runs you cancelled are not continued. A supervisor you ended yourself is,
+  since it looks the same as one the site ended.
+- Do not use it where the site forbids long-lived processes.
+
+The clusters are kept in `clusters.toml` in the global config directory
+(`~/.config/rotari`), which you can also write by hand:
+
+```toml
+[[cluster]]
+name = "gpu-cluster"
+host = "login1"                   # what you type after ssh
+rotari = "~/.local/bin/rotari"    # default "rotari"
+interval = "5m"
+```
+
+### What continuing refuses
+
 Continuation refuses work whose status is unknown or whose executor cannot
 be safely reattached, including active SSH jobs. In that case, use
 `rotari unlock` and then `rotari retry --run-id RUN_ID` only after checking

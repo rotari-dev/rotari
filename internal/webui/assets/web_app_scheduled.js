@@ -1,5 +1,6 @@
 // The Scheduled page: every task this server runs periodically, in one list.
-// Scheduled node probes (web_app_probe_hosts.js) are its only kind so far.
+// Its kinds are scheduled node probes (web_app_probe_hosts.js) and clusters
+// whose interrupted runs are continued (web_app_clusters.js).
 
 // scheduledHref is the page's address within the masterdir shown.
 function scheduledHref() {
@@ -20,15 +21,24 @@ function renderScheduledPage() {
   app.innerHTML =
     '<div class="scheduled-page"><div class="usage-status"><span class="scheduled-looked" role="status"></span>' +
     '<button type="button" class="scheduled-refresh">Refresh</button></div>' +
-    '<section class="probe-hosts" aria-label="Scheduled tasks"></section></div>';
+    '<section class="probe-hosts" aria-label="Scheduled tasks"></section><section class="clusters" aria-label="Interrupted runs on clusters"></section></div>';
   const page = app.querySelector(".scheduled-page");
   probeHostsView.data = null;
   probeHostsView.error = "";
   probeHostsView.editing = null;
   probeHostsView.message = "";
   probeHostsBind(page);
-  page.querySelector(".scheduled-refresh").onclick = () => probeHostsLoad();
-  probeHostsLoad();
+  clustersView.data = null;
+  clustersView.error = "";
+  clustersView.editing = null;
+  clustersView.message = "";
+  clustersBind(page);
+  const load = () => {
+    probeHostsLoad();
+    clustersLoad();
+  };
+  page.querySelector(".scheduled-refresh").onclick = load;
+  load();
 }
 // scheduledDrawStatus says when the server last looked for due rounds, so a
 // server that was stopped or asleep is noticed.
@@ -56,11 +66,14 @@ function scheduledFailing(data) {
     0,
   );
 }
-// scheduledMark marks the sidebar's link while something fails.
-function scheduledMark(data) {
+// scheduledProblems counts, by kind of task, what needs a look.
+const scheduledProblems = { probes: 0, clusters: 0 };
+// scheduledMark marks the sidebar's link while a task of any kind fails.
+function scheduledMark(kind, problems) {
+  scheduledProblems[kind] = problems;
   const link = document.querySelector(".sidebar-scheduled-link");
   if (!link) return;
-  const failing = scheduledFailing(data);
+  const failing = scheduledProblems.probes + scheduledProblems.clusters;
   link.classList.toggle("scheduled-failing", failing > 0);
   link.title = failing
     ? failing + (failing === 1 ? " problem" : " problems") + " to look at"
@@ -72,7 +85,9 @@ async function scheduledCheck() {
   if (!hostsHasServer() || document.querySelector(".scheduled-page")) return;
   try {
     const response = await fetch("/api/probe-hosts");
-    if (response.ok) scheduledMark(await response.json());
+    if (response.ok)
+      scheduledMark("probes", scheduledFailing(await response.json()));
+    scheduledMark("clusters", clustersFailing(await clustersFetch()));
   } catch {
     // The page's own connection notice says that the server is gone.
   }
@@ -81,5 +96,8 @@ async function scheduledCheck() {
 // open form is left alone, since drawing again would take its focus.
 function scheduledTick() {
   if (!document.querySelector(".scheduled-page")) scheduledCheck();
-  else if (!probeHostsView.editing) probeHostsLoad();
+  else {
+    if (!probeHostsView.editing) probeHostsLoad();
+    clustersLoad();
+  }
 }

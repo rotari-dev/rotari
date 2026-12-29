@@ -30,7 +30,8 @@ Representative implementation and tests:
   inspect per-job status files and missing summaries to report an active or
   interrupted run. Recovery remains an explicit operator action; `continue`
   may hand the same run to a replacement coordinator without restarting active
-  jobs.
+  jobs. The one exception is a cluster the user turned on in `clusters.toml`,
+  whose interrupted runs `rotari web` continues under ADOPT-7 (WEB-100).
 - **DUR-5** Readers consume this state through one fallback chain: the attempt's
   `status`, then a terminal `status.json`, then a terminal
   `scheduler_status.json`, and finally the run's recorded result, which
@@ -265,6 +266,25 @@ Representative implementation and tests:
   `TestSavedEnvironmentIsOptionalAndRemovedByUnlock` in
   [saved_environment_test.go](../conformance/04-coordination/saved_environment_test.go),
   with [saved_environment_test.go](../internal/projectrun/saved_environment_test.go).
+- **ADOPT-7** `rotari continue --all` hands every interrupted run of every
+  registered state directory and the default one, or of an explicit
+  `--basedir`, to a new background coordinator when ADOPT-2, ADOPT-3, and
+  ADOPT-5 allow it without `--assume-stopped` or
+  `--accept-environment-change`, which it refuses, as it refuses a run ID and
+  `--project-name`. It also leaves a run that was being cancelled
+  (`cancelling`) and one already continued three times within the last hour,
+  by whomever (`continued_often`), which a site that keeps ending supervisors
+  would otherwise restart for ever; an explicit `continue RUN_ID` still may.
+  It reports each run as continued, refused with a code, the reason, and the
+  command that looks into it, or failed; a run whose coordinator is on another
+  host and has been silent past the heartbeat's limit is refused naming that
+  host, and a live run is not mentioned. It exits 1 when anything is left.
+  `--dry-run` changes nothing. Two passes at once continue a run once
+  (ADOPT-4). Implemented in
+  [`internal/autocontinue/pass.go`](../internal/autocontinue/pass.go) and
+  [`internal/projectrun/unattended.go`](../internal/projectrun/unattended.go);
+  covered by `TestContinueAllContinuesWhatNeedsNoAttestation` and
+  `TestContinueAllStopsAfterRepeatedStops`.
 
 Implementation and tests: the wrapper is built in
 [`internal/executor/wrapper.go`](../internal/executor/wrapper.go), with

@@ -209,7 +209,11 @@ the command opening it.
 `--allow-exec` also lets `rotari web` submit
 [scheduled probes](RUNNING.md#scheduled-probes) as you: only `rotari probe`
 with the checks in a state directory's `probe-hosts.toml`, which rotari reads
-only when you own it and no one else can write it.
+only when you own it and no one else can write it. It also logs in, with your
+own `ssh`, to the clusters in the global `clusters.toml`, read under the rule
+for `launchers.toml`, and runs `rotari continue --all` there
+([Continue runs of a cluster](RECOVERING.md#continue-runs-of-a-cluster-automatically)).
+Whoever holds the Web token of a server with job control can edit that list.
 
 Launching needs job control, so it always has a token. With launching enabled,
 `rotari web` applies the `Host` check to every request, `GET` included, and

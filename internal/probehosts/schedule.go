@@ -16,6 +16,7 @@ import (
 	"github.com/BurntSushi/toml"
 
 	"github.com/rotari-dev/rotari/internal/fileops"
+	"github.com/rotari-dev/rotari/internal/schedulefile"
 	"github.com/rotari-dev/rotari/internal/state"
 )
 
@@ -89,10 +90,10 @@ func (schedule Schedule) Spec() Spec {
 		Name: schedule.Name, Enabled: &enabled, Executor: schedule.Executor, Hosts: schedule.Hosts, Partition: schedule.Partition, Queue: schedule.Queue,
 		ExcludeHosts: schedule.ExcludeHosts, ExecutorOptions: schedule.ExecutorOptions, RequireCUDA: schedule.Checks.RequireCUDA, RequireCUDAInit: schedule.Checks.RequireCUDAInit, RequireFree: schedule.Checks.RequireFree,
 		RequireWritable: schedule.Checks.RequireWritable, RequireReadable: schedule.Checks.RequireReadable, Paths: schedule.Checks.Paths,
-		Interval: formatDuration(schedule.Interval), Concurrency: &concurrency,
+		Interval: schedulefile.FormatDuration(schedule.Interval), Concurrency: &concurrency,
 	}
 	if schedule.PendingLimit > 0 {
-		spec.PendingLimit = formatDuration(schedule.PendingLimit)
+		spec.PendingLimit = schedulefile.FormatDuration(schedule.PendingLimit)
 	}
 	if schedule.Checks.RequireGPUs != "" {
 		count, _ := strconv.Atoi(schedule.Checks.RequireGPUs)
@@ -135,10 +136,10 @@ func (schedule Schedule) Validate() error {
 		return err
 	}
 	if schedule.Interval < MinInterval {
-		return fmt.Errorf("invalid interval %s: want at least %s", formatDuration(schedule.Interval), formatDuration(MinInterval))
+		return fmt.Errorf("invalid interval %s: want at least %s", schedulefile.FormatDuration(schedule.Interval), schedulefile.FormatDuration(MinInterval))
 	}
 	if schedule.Interval < schedule.PendingLimit+TimeLimit {
-		return fmt.Errorf("interval %s is shorter than a round can take: the pending limit %s plus the %s time limit", formatDuration(schedule.Interval), formatDuration(schedule.PendingLimit), formatDuration(TimeLimit))
+		return fmt.Errorf("interval %s is shorter than a round can take: the pending limit %s plus the %s time limit", schedulefile.FormatDuration(schedule.Interval), schedulefile.FormatDuration(schedule.PendingLimit), schedulefile.FormatDuration(TimeLimit))
 	}
 	return nil
 }
@@ -220,43 +221,13 @@ func (entry Spec) schedule(index int) (Schedule, error) {
 		if duration.text == "" {
 			continue
 		}
-		parsed, err := parseDuration(duration.text)
+		parsed, err := schedulefile.ParseDuration(duration.text)
 		if err != nil {
 			return Schedule{}, fmt.Errorf("%s: invalid %s %q: want a duration such as 30m, 6h, or 1d", label, duration.key, duration.text)
 		}
 		*duration.value = parsed
 	}
 	return schedule, nil
-}
-
-// parseDuration reads a duration as the file writes it: Go's units, or a
-// whole number of days such as 1d.
-func parseDuration(text string) (time.Duration, error) {
-	if days, ok := strings.CutSuffix(text, "d"); ok {
-		count, err := strconv.Atoi(days)
-		if err != nil || count < 1 || count > 365 {
-			return 0, fmt.Errorf("invalid duration %q", text)
-		}
-		return time.Duration(count) * 24 * time.Hour, nil
-	}
-	parsed, err := time.ParseDuration(text)
-	if err != nil || parsed <= 0 {
-		return 0, fmt.Errorf("invalid duration %q", text)
-	}
-	return parsed, nil
-}
-
-// formatDuration writes a duration as the file takes it: 6h, 90m, 1d.
-func formatDuration(value time.Duration) string {
-	switch {
-	case value > 0 && value%(24*time.Hour) == 0:
-		return strconv.Itoa(int(value/(24*time.Hour))) + "d"
-	case value > 0 && value%time.Hour == 0:
-		return strconv.Itoa(int(value/time.Hour)) + "h"
-	case value > 0 && value%time.Minute == 0:
-		return strconv.Itoa(int(value/time.Minute)) + "m"
-	}
-	return value.String()
 }
 
 // header is the comment that opens every schedules file probe-hosts
@@ -361,10 +332,10 @@ func Marshal(schedules Schedules) []byte {
 			}
 		}
 		if schedule.Interval != DefaultInterval {
-			fmt.Fprintf(&out, "interval = %s\n", quote(formatDuration(schedule.Interval)))
+			fmt.Fprintf(&out, "interval = %s\n", quote(schedulefile.FormatDuration(schedule.Interval)))
 		}
 		if schedule.PendingLimit != DefaultPendingLimit {
-			fmt.Fprintf(&out, "pending_limit = %s\n", quote(formatDuration(schedule.PendingLimit)))
+			fmt.Fprintf(&out, "pending_limit = %s\n", quote(schedulefile.FormatDuration(schedule.PendingLimit)))
 		}
 		if schedule.Concurrency != DefaultConcurrency {
 			fmt.Fprintf(&out, "concurrency = %d\n", schedule.Concurrency)
@@ -373,50 +344,10 @@ func Marshal(schedules Schedules) []byte {
 	return []byte(out.String())
 }
 
-// OwnComments reports whether data holds a comment that neither the
-// template nor Marshal of its schedules writes: one a person added, which
-// saving through Marshal would drop.
+// OwnComments reports whether data holds a comment that saving schedules
+// would drop.
 func OwnComments(data []byte, schedules Schedules) bool {
-	known := map[string]bool{}
-	for _, text := range [][]byte{Template(), Marshal(schedules)} {
-		for _, line := range strings.Split(string(text), "\n") {
-			if comment := commentOf(line); comment != "" {
-				known[comment] = true
-			}
-		}
-	}
-	for _, line := range strings.Split(string(data), "\n") {
-		if comment := commentOf(line); comment != "" && !known[comment] {
-			return true
-		}
-	}
-	return false
-}
-
-// commentOf is a line's comment, trimmed, when the line is only a comment,
-// or what follows a value's # outside a string; "" otherwise.
-func commentOf(line string) string {
-	trimmed := strings.TrimSpace(line)
-	if strings.HasPrefix(trimmed, "#") {
-		if text := strings.TrimSpace(strings.TrimLeft(trimmed, "#")); text != "" {
-			return trimmed
-		}
-		return ""
-	}
-	inString := byte(0)
-	for index := 0; index < len(trimmed); index++ {
-		switch char := trimmed[index]; {
-		case inString != 0 && char == '\\' && inString == '"':
-			index++
-		case inString != 0 && char == inString:
-			inString = 0
-		case inString == 0 && (char == '"' || char == '\''):
-			inString = char
-		case inString == 0 && char == '#':
-			return strings.TrimSpace(trimmed[index:])
-		}
-	}
-	return ""
+	return schedulefile.OwnComments(data, Template(), Marshal(schedules))
 }
 
 // Path is the schedules file of baseDir.

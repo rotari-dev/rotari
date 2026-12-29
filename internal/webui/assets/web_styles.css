@@ -3852,6 +3852,12 @@ tr.artifact-row > td:first-child {
   margin-left: 6px;
   color: var(--s-warn);
 }
+.clusters > h3 {
+  margin: 0;
+}
+.clusters-command {
+  overflow-wrap: anywhere;
+}
 .probe-hosts-toggle[aria-checked="true"] {
   font-weight: 600;
 }

@@ -7,7 +7,9 @@ import (
 	"path/filepath"
 	"slices"
 
+	"github.com/rotari-dev/rotari/internal/autocontinue"
 	"github.com/rotari-dev/rotari/internal/basedirregistry"
+	"github.com/rotari-dev/rotari/internal/config"
 	"github.com/rotari-dev/rotari/internal/executor"
 	"github.com/rotari-dev/rotari/internal/periodic"
 	"github.com/rotari-dev/rotari/internal/probehosts"
@@ -21,21 +23,37 @@ import (
 const schedulerCommand = "__scheduler"
 
 // newScheduler returns the periodic work of the state directories baseDirs
-// lists at each pass.
-func newScheduler(baseDirs func() []string) (*periodic.Scheduler, error) {
+// lists at each pass, and of clusters.
+func newScheduler(baseDirs func() []string, clusters *autocontinue.Kind) (*periodic.Scheduler, error) {
 	rotariPath, err := probeHostsBinary()
 	if err != nil {
 		return nil, fmt.Errorf("cannot find the rotari binary the probe jobs run: %w", err)
 	}
 	probes := probehosts.NewKind(baseDirs, rotariPath, executor.ListNodes)
 	probes.Logf = func(format string, args ...any) { fmt.Printf("probe-hosts: "+format+"\n", args...) }
-	return periodic.New(probes), nil
+	clusters.Logf = func(format string, args ...any) { fmt.Printf("clusters: "+format+"\n", args...) }
+	// A cluster that does not answer takes a while, so the probes go first.
+	return periodic.New(probes, clusters), nil
+}
+
+// newClusters returns the clusters of the global config directory, whose
+// checks are recorded in the default master directory.
+func newClusters() (*autocontinue.Kind, error) {
+	home, err := config.HomeDir()
+	if err != nil {
+		return nil, fmt.Errorf("locate %s: %w", autocontinue.FileName, err)
+	}
+	masterDir, err := state.ResolveMasterDir("")
+	if err != nil {
+		return nil, fmt.Errorf("resolve the master directory: %w", err)
+	}
+	return autocontinue.NewKind(filepath.Join(home, autocontinue.FileName), masterDir), nil
 }
 
 // startWebScheduler runs the periodic work of every state directory the
 // registries list, and of their startup state directories, until the returned
 // stop is called; each registry's Web UI shows it.
-func startWebScheduler(registries []webui.Options) (*periodic.Scheduler, func(), error) {
+func startWebScheduler(registries []webui.Options, clusters *autocontinue.Kind) (*periodic.Scheduler, func(), error) {
 	scheduler, err := newScheduler(func() []string {
 		var all []string
 		for _, scope := range registries {
@@ -46,7 +64,7 @@ func startWebScheduler(registries []webui.Options) (*periodic.Scheduler, func(),
 			all = appendBaseDirs(all, scope.BaseDir, listed)
 		}
 		return all
-	})
+	}, clusters)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -110,6 +128,11 @@ func cmdScheduler(args []string) int {
 		printErrorf("failed to list registered base directories in %s: %v", masterDir, err)
 		return 1
 	}
+	clusters, err := newClusters()
+	if err != nil {
+		printErrorf("cannot start the scheduler: %v", err)
+		return 1
+	}
 	scheduler, err := newScheduler(func() []string {
 		listed, err := registry.BaseDirs()
 		if err != nil {
@@ -118,7 +141,7 @@ func cmdScheduler(args []string) int {
 			known = listed
 		}
 		return appendBaseDirs(nil, baseDir, known)
-	})
+	}, clusters)
 	if err != nil {
 		printErrorf("cannot start the scheduler: %v", err)
 		return 1

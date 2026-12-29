@@ -327,6 +327,33 @@ and [cmd/rotari/scheduler.go](../cmd/rotari/scheduler.go); covered by
 `TestWebSaysWhichSchedulesStopWithIt` in
 [conformance/05-web/probe_hosts_test.go](../conformance/05-web/probe_hosts_test.go).
 
+**WEB-100** `rotari web` with `--allow-exec` (as WEB-96 says) continues the
+interrupted runs of clusters. `clusters.toml` in the global config directory,
+read only when no other OS user can write or replace it, lists `[[cluster]]`s:
+a `name`, a `host` as given to ssh, the `rotari` command there (default
+`rotari`), `masterdir` (`ROTARI_MASTERDIR` there), `interval` (default 5m, at
+least 1m), and `enabled` (default true). A `host` that ssh could read as an
+option, an unknown key, or another invalid value makes the whole file unread,
+which the API reports. Each enabled cluster whose interval has passed is
+logged in to with the user's own `ssh` in batch mode, runs `rotari continue
+--all --json` (ADOPT-7), and logs out; nothing else is started or needed
+there. No answer within 2 minutes, a failed login, or an unreadable report is
+recorded as the cluster's error, never as having no interrupted runs, and is
+tried again 10 minutes later. Records are in `clusters.json` in the master
+directory, under a lock, so that one server checks at a time; a cluster whose
+host, command, or master directory changed starts anew. `GET /api/clusters`
+answers the clusters with their last report, the runs continued, and the next
+check; `POST`, which needs job control, saves the whole list as
+`POST /api/probe-hosts` does, by revision and asking before it drops comments.
+The Scheduled page shows and edits them, and the sidebar's mark (WEB-96)
+counts a cluster that failed or left a run. Implemented in
+[clusters.go](../internal/webui/clusters.go) and
+[internal/autocontinue](../internal/autocontinue/); covered by
+`TestWebContinuesInterruptedRunsOfClusters` in
+[clusters_test.go](../conformance/05-web/clusters_test.go) over a real ssh
+session, `TestScheduledClustersSection`, `TestPassChecksDueClusters`, and
+`TestCheckOverSSH`.
+
 **WEB-97** `POST /api/probe-hosts/round` with `basedir` (a registered
 basedir's ID), `executor`, `host`, and optionally `require_gpus`,
 `require_cuda`, `require_cuda_init`, `require_free`, `require_writable`, and
