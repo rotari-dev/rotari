@@ -54,7 +54,8 @@ and functions and commands in one run.
 ## Not included
 
 `submit()`, passing one job's value to another, checkpoint and requeue, tasks
-on several nodes, asyncio, and submitit compatibility.
+on several nodes, and asyncio. Code written for submitit is handled apart from
+this, in [the frameworks plan](../2026-12-29-python-frameworks/plan.md).
 
 A `concurrent.futures.Executor` whose `submit()` starts a run at once was
 considered and declined by the user on 2026-12-29.

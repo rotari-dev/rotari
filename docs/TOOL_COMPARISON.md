@@ -107,10 +107,14 @@ They differ in these ways:
 - One rotari job can make many short calls (`map_function()`), and a retry of
   it makes only those that have not succeeded.
 - submitit's jobs start when they are submitted; rotari's start with `run()`.
-- Rotari does not checkpoint or requeue preempted functions.
+- Rotari's own function jobs do not checkpoint.
+
+Existing submitit code can also
+[run through rotari](PYTHON_FRAMEWORKS.md#submitit) with one changed line,
+including checkpoints at a time limit.
 
 Choose submitit when the driver is a Python program, everything runs on Slurm,
-and functions need to checkpoint and resume after preemption.
+and you do not need a history of runs, or commands in the same queue.
 
 ### Dask
 

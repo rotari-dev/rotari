@@ -5,6 +5,59 @@ that stay up, or decide what to run next from earlier results. Rotari can start
 those processes as an array job on any executor, and the run keeps their logs,
 hosts, and results.
 
+## submitit
+
+Code written for [submitit](https://github.com/facebookincubator/submitit) can run
+through rotari with one changed line. The jobs then appear in rotari's history and
+Web UI, with their logs, hosts, and usage. It needs `pip install submitit`, for
+the jobs too:
+
+```python
+from rotari import submitit  # was: import submitit
+
+
+def add(a, b):
+    return a + b
+
+
+executor = submitit.AutoExecutor(folder="logs")
+executor.update_parameters(timeout_min=10, slurm_partition="gpu")
+job = executor.submit(add, 5, 7)
+print(job.result())  # 12
+```
+
+`AutoExecutor` is replaced, and everything else in `submitit` is the original:
+`Checkpointable`, `JobEnvironment`, `helpers`, and so on. As in submitit, jobs go to
+Slurm where it is installed and otherwise run locally, `cluster="local"` chooses,
+and `slurm_` parameters keep their meaning. The folder has the results and logs
+where submitit puts them.
+
+- `submit()` starts a run of its own, which takes a second or more. For many
+  calls, use `executor.batch()` or `map_array()`: they are one array job in one
+  run. Each unfinished run also keeps a `rotari` process on this host. `job.run_id`
+  names the run.
+- `job.job_id` is rotari's ID, not Slurm's, so `squeue`, `scancel`, and
+  `slurm_dependency` do not know it. `submitit.RotariJob(folder, job_id)` finds a job
+  again; `SlurmJob` and `LocalJob` do not.
+- The project is chosen as for other commands, or with
+  `AutoExecutor(folder="logs", rotari=Rotari(project="sweep"))`. Its queue must be
+  empty.
+- Options of `Rotari.add()` can be added with the prefix `rotari_`, as in
+  `update_parameters(rotari_tag=["idea=1"])`.
+- When a `Checkpointable` nears its time limit, rotari retries the job, and it goes
+  on from the checkpoint. In rotari's history these are attempts of one job, each
+  with its own log; `job.stdout()` gives the last one's.
+- `cluster="pbs"`, `"lsf"`, `"sge"`, `"condor"`, and `"ssh"` also work, with a folder
+  that the job's host shares. submitit has no translation of memory, CPUs, and GPUs
+  for them: give those with `rotari_executor_options`.
+- Only `AutoExecutor` is replaced: `submitit.SlurmExecutor` and `LocalExecutor` still
+  submit without rotari.
+
+Tried with submitit 1.5.4 on Slurm: arrays, two nodes with two tasks each, and
+checkpoints after a time limit with one and two tasks. For new code,
+[function jobs](PYTHON_CLIENT.md#python-functions-as-jobs) need no submitit and mix
+with commands in one run.
+
 ## Dask
 
 [Dask](https://distributed.dask.org/) sends Python function calls to workers that

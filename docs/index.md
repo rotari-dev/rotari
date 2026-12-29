@@ -28,7 +28,7 @@ the [Getting started](GETTING_STARTED.md) guide.
 - [CLI reference](CLI_REFERENCE.md): commands and common options.
 - [Python client](PYTHON_CLIENT.md): installation and a short usage guide.
 - [Python API](python-api.md)
-- [Other Python tools](PYTHON_FRAMEWORKS.md): Dask, Ray, Optuna, and W&B Sweeps on rotari.
+- [Other Python tools](PYTHON_FRAMEWORKS.md): submitit, Dask, Ray, Optuna, and W&B Sweeps on rotari.
 - [Go API](go-api.md)
 
 ## Asking an AI assistant about rotari

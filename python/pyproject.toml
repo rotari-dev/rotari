@@ -13,10 +13,15 @@ readme = "README.md"
 functions = ["cloudpickle>=3.0"]
 dask = ["distributed>=2024.8", "cryptography"]
 ray = ["ray[default]>=2.61"]
+submitit = ["submitit>=1.5"]
 docs = ["mkdocs-material>=9.5", "mkdocstrings[python]>=1.0.7"]
 
 [project.scripts]
 rotari = "rotari._cli:main"
+
+# Lets submitit.JobEnvironment() work in the jobs of rotari.submitit.
+[project.entry-points.submitit]
+job_environment = "rotari._submitit_job:RotariJobEnvironment"
 
 [tool.setuptools_scm]
 # python/ is a subdirectory of the repository; the git root is one level up.

@@ -25,6 +25,9 @@ security=True, **options)` returns a `DaskCluster`, a context manager with `run`
 host=None, **options)` returns a `RayCluster`, with the same members except
 `get_client()`. See [Ray](PYTHON_FRAMEWORKS.md#ray).
 
+`rotari.submitit` is submitit with an `AutoExecutor` that submits through rotari. See
+[submitit](PYTHON_FRAMEWORKS.md#submitit).
+
 `Rotari.list_runs()` and `Rotari.get_run(name=None)` return `Run` handles;
 `Rotari.list_jobs(run=None, failed=False)`, `Run.list_jobs(failed=False)`, and
 `Rotari.get_job(name, run=None)` return `Job` handles, with the `state` they had

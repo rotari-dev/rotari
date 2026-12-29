@@ -295,8 +295,9 @@ after a retry. `runs()` and `jobs()` are different: they return the rows of the
 
 ## Other Python tools
 
-[Using rotari with other Python tools](PYTHON_FRAMEWORKS.md) tells how to send
-many short calls to Dask or Ray workers that stay up, and search parameters with Optuna or W&B Sweeps.
+[Using rotari with other Python tools](PYTHON_FRAMEWORKS.md) tells how to run code
+written for submitit, send many short calls to Dask or Ray workers that stay up,
+and search parameters with Optuna or W&B Sweeps.
 
 ## Other operations
 

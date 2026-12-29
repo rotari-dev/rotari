@@ -111,6 +111,27 @@ Ray 2.61.0 fits the same form, so `Rotari.ray_cluster()` shares its base with
 - **The token is Ray's own**, on by default since 2.61, which is why older versions
   are refused. TLS is left to Ray's environment variables.
 
+## submitit
+
+Added on 2026-12-29 at the user's request, so that existing code need not be
+rewritten for function jobs:
+
+- **One changed line**, `from rotari import submitit`. submitit's plugin interface
+  with `cluster="rotari"` was considered, but `AutoExecutor` drops the `slurm_`
+  parameters of other clusters without a word. Only the job environment is
+  registered as a plugin.
+- **A subclass of `AutoExecutor`** that reuses submitit's checks, its translation to
+  `sbatch` flags, its saved calls, and its code in the job. This uses some private
+  names of submitit, whose last releases changed little.
+- **`submit()` starts a run**, as submitit's jobs start at once. A lock on the state
+  directory keeps submissions to one project's queue apart.
+- **A checkpoint exits with a code that rotari retries**, instead of `scontrol
+  requeue`, so it works on every executor. On Slurm the signal before the limit
+  comes from `sbatch --signal`, and elsewhere from the job's own runner.
+- **The job's runner ends the tasks** after a cancel, a time limit, or the first
+  task's checkpoint: submitit's tasks ignore SIGTERM, and the others do not know of
+  the checkpoint. On Slurm a cancel or time limit is left to Slurm.
+
 ## Tests
 
 The Python workflow installs `distributed` and Ray and tests the helpers with
