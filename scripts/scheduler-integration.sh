@@ -115,15 +115,27 @@ trap cleanup EXIT
 # The function job test needs a Python newer than the images have. This build
 # is pinned by digest and runs on the glibc 2.17 of the oldest image, CentOS 7.
 # The Python client goes into its site-packages, as an installation puts it.
-python_version=3.12.16
-python_release=20261215
-python_sha256=482ab7e324d42b0701f9ae88a8a86e9591b84a9a89d69e91d760796474609aad
-python_archive="$work/python.tar.gz"
-curl --fail --silent --show-error --location --retry 5 --output "$python_archive" \
-    "https://github.com/astral-sh/python-build-standalone/releases/download/${python_release}/cpython-${python_version}%2B${python_release}-x86_64-unknown-linux-gnu-install_only_stripped.tar.gz"
-echo "$python_sha256  $python_archive" | sha256sum --check --quiet
-tar -xzf "$python_archive" -C "$state_dir"
-cp -R "$workspace/python/rotari" "$state_dir/python/lib/python${python_version%.*}/site-packages/"
+install_python() {
+    local version=3.12.16 release=20261215
+    local sha256=482ab7e324d42b0701f9ae88a8a86e9591b84a9a89d69e91d760796474609aad
+    local archive="$work/python.tar.gz"
+    local url="https://github.com/astral-sh/python-build-standalone/releases/download/${release}/cpython-${version}%2B${release}-x86_64-unknown-linux-gnu-install_only_stripped.tar.gz"
+    curl --fail --silent --show-error --location --retry 5 --output "$archive" "$url" || return 1
+    if ! echo "$sha256  $archive" | sha256sum --check --status; then
+        echo "got something other than the Python archive from $url" >&2
+        echo "($(wc -c <"$archive") bytes; a proxy or a network's sign-in page may have answered). It starts with:" >&2
+        head -c 300 "$archive" | tr -cd '[:print:]\n' >&2
+        echo >&2
+        return 1
+    fi
+    tar -xzf "$archive" -C "$state_dir" || return 1
+    cp -R "$workspace/python/rotari" "$state_dir/python/lib/python${version%.*}/site-packages/"
+}
+# The other tests run without it; the function job test then fails.
+if ! install_python; then
+    echo "continuing without Python: TestSchedulerContainerRunsPythonFunctions will fail" >&2
+    rm -rf "$state_dir/python"
+fi
 
 scheduler_setup=
 version=

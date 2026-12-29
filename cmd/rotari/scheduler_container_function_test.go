@@ -79,6 +79,9 @@ func TestSchedulerContainerRunsPythonFunctions(t *testing.T) {
 	if variable == "" {
 		t.Fatalf("no job ID variable for executor %q", project.config.executor)
 	}
+	if output, code := project.shell(30*time.Second, containerPython+" -c 'import rotari'"); code != 0 {
+		t.Fatalf("no usable Python at %s; see what scripts/scheduler-integration.sh said about it\n%s", containerPython, output)
+	}
 	for name, content := range map[string]string{"jobcode.py": functionJobModule, "driver.py": functionJobDriver} {
 		script := fmt.Sprintf("printf %%s %s > %s", executor.ShellQuote(content), executor.ShellQuote(project.file(name)))
 		if output, code := project.shell(30*time.Second, script); code != 0 {
