@@ -33,6 +33,8 @@ type staticArtifactData struct {
 	Meta  map[string]staticArtifactMeta `json:"meta,omitempty"`
 	// Tables maps an entry a demo shows in the Table viewer to its snapshot.
 	Tables map[string]string `json:"tables,omitempty"`
+	// Apps maps an entry to the recorded apps a demo opens on it.
+	Apps map[string][]staticArtifactApp `json:"apps,omitempty"`
 }
 
 type staticArtifactMeta struct {
@@ -60,11 +62,13 @@ type staticArtifactCollector struct {
 	bytes  int64
 	// tables maps a table file to its snapshot's directory in the export.
 	tables map[string]string
+	// apps are a demo's recorded apps.
+	apps []*staticDemoApp
 }
 
 func newStaticArtifactCollector(s site, baseDir string) *staticArtifactCollector {
 	return &staticArtifactCollector{site: s, baseDir: baseDir, copies: map[string]servedArtifact{}, byPath: map[string]string{}, tables: map[string]string{},
-		data: staticArtifactData{Pages: map[string]json.RawMessage{}, Files: map[string]string{}, Meta: map[string]staticArtifactMeta{}, Tables: map[string]string{}}}
+		data: staticArtifactData{Pages: map[string]json.RawMessage{}, Files: map[string]string{}, Meta: map[string]staticArtifactMeta{}, Tables: map[string]string{}, Apps: map[string][]staticArtifactApp{}}}
 }
 
 // collect embeds what previews of one attempt's listing need and marks
@@ -95,6 +99,12 @@ func (c *staticArtifactCollector) collectEntry(key string, served servedArtifact
 	info, err := file.Stat()
 	if err != nil {
 		return false
+	}
+	for index, app := range c.apps {
+		if os.SameFile(info, app.artifact) {
+			app.listed = true
+			c.data.Apps[key] = append(c.data.Apps[key], staticArtifactApp{Name: app.Name, Path: staticDemoAppPath(index)})
+		}
 	}
 	if info.IsDir() {
 		page, err := readDirectoryPage(file, 0)
@@ -184,6 +194,11 @@ func (c *staticArtifactCollector) write(outputDir string) (int, int64, error) {
 	for source, directory := range c.tables {
 		if _, err := GenerateStaticTableView(source, filepath.Join(outputDir, filepath.FromSlash(directory))); err != nil {
 			return 0, 0, err
+		}
+	}
+	for index, app := range c.apps {
+		if err := os.CopyFS(filepath.Join(outputDir, filepath.FromSlash(staticDemoAppPath(index))), os.DirFS(app.Directory)); err != nil {
+			return 0, 0, fmt.Errorf("static demo app %q: %w", app.Name, err)
 		}
 	}
 	return len(c.copies), total, nil

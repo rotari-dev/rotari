@@ -3,8 +3,9 @@
 // reload anything inside it, so the rotari page is a tab like the others.
 //
 // The address's fragment names the rotari page, and, only when arriving, a view to open
-// (web_views.js writes it). With show=page the view's tab waits behind the page, for a
-// link that offers both. The tabs are kept in session storage, for a reload.
+// (web_views.js writes it), or several, each open with its name in the same place. With
+// show=page the views' tabs wait behind the page, for a link that offers them all. The
+// tabs are kept in session storage, for a reload.
 (() => {
   "use strict";
   const storageKey = "rotari-views";
@@ -743,10 +744,11 @@
     }
     arrived = true;
     load(tabs[0]);
-    const opened = tabFor({
-      address: asked.get("open"),
-      name: asked.get("name") || "",
-    });
+    const names = asked.getAll("name");
+    const [opened] = asked
+      .getAll("open")
+      .map((address, index) => tabFor({ address, name: names[index] || "" }))
+      .filter(Boolean);
     if (asked.has("open"))
       select((asked.get("show") !== "page" && opened) || tabs[0]);
     else select(tabs[kept.selected] || tabs[0]);

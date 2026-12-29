@@ -127,17 +127,14 @@ async function fillArtifactLaunchButtons(container) {
     const child = holder.dataset.child;
     const match = targets[position] || { commands: [] };
     const params = artifactParams(selectedArtifacts, { entry: index, child });
-    // A static demo has a snapshot of the viewer for each table instead.
-    const snapshot =
-      typeof staticTableViewURL === "function"
-        ? staticTableViewURL(params)
-        : "";
-    const viewers = snapshot
-      ? [{ name: "Table viewer", href: snapshot }]
-      : (match.viewers || []).map((viewer) => ({
-          name: viewer.name,
-          href: appURL(viewer.path) + "?" + params,
-        }));
+    // A static demo has snapshots of the Table viewer and of apps instead.
+    const viewers =
+      typeof staticArtifactViews === "function"
+        ? staticArtifactViews(params)
+        : (match.viewers || []).map((viewer) => ({
+            name: viewer.name,
+            href: appURL(viewer.path) + "?" + params,
+          }));
     holder.innerHTML =
       viewers
         .map(

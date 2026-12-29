@@ -17,7 +17,9 @@ are not part of the `rotari` command-line interface. Runnable samples are in
   in a master directory of its own, exported with the hidden
   `rotari web --static-demo`, which also records the live server's answers
   for Home, Usage, Scheduled, duration estimates, stickies, and the inbox, and, with
-  `--static-demo-searches`, the script's example History searches. Every
+  `--static-demo-searches`, the script's example History searches, and, with
+  `--static-demo-apps`, a recorded TensorBoard. Needs a Python with the
+  `tensorboard` package (`TENSORBOARD_PYTHON`, by default `python3`). Every
   page of the demo opens with a "Static demo" banner.
 - `screenshot-web.sh`: screenshot every page of the static web demo at desktop
   and phone widths in light and dark, for reviewing Web UI changes; needs
@@ -27,6 +29,8 @@ are not part of the `rotari` command-line interface. Runnable samples are in
   builds to see what a Web UI change did to the pages. `DEMO_WORK_DIR=DIR
   generate-static-web.sh DIR/static` keeps a demo state in `DIR/state` for it.
   `web-browser.mjs` is the headless Chrome helper both scripts share.
+- `demo_tensorboard.py`: write the static web demo's TensorBoard logs, and
+  record TensorBoard's page and answers on them, so it works without a server.
 - `demo_artifacts.py`: write the static web demo's sample artifact files
   (images, audio, video, tables, text, NumPy arrays) with the standard
   library; the demo's video clip is `templates/demo/clip.mp4`.

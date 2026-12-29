@@ -631,6 +631,13 @@ const open = (file, url, more) => new JSDOM(fs.readFileSync(output + file, 'utf8
   assert.deepEqual([...both.document.querySelectorAll('iframe')].map((frame) => frame.src), ['http://export.local/site/']);
   both.document.querySelectorAll('.views-tab [role=tab]')[1].click();
   assert.equal(both.document.querySelectorAll('iframe')[1].src, 'http://export.local/site/tableview/0/');
+
+  // It may offer several.
+  const several = open('/_views/index.html', '/_views/#page=../&open=../tableview/0/&name=Table%20viewer&open=../apps/0/&name=TensorBoard&show=page');
+  several.eval(fs.readFileSync(output + '/_views/view_tabs.js', 'utf8'));
+  assert.deepEqual([...several.document.querySelectorAll('.views-tab [role=tab]')].map((tab) => [tab.textContent, tab.getAttribute('aria-selected')]), [['rotari', 'true'], ['Table viewer', 'false'], ['TensorBoard', 'false']]);
+  several.document.querySelectorAll('.views-tab [role=tab]')[2].click();
+  assert.equal(several.document.querySelectorAll('iframe')[1].src, 'http://export.local/site/apps/0/');
   process.exit(0);
 })().catch((error) => { console.error(error); process.exit(1); });
 `

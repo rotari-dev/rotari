@@ -32,17 +32,21 @@ jobs:
           go-version-file: go.mod
           cache: true
 
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+
+      # scripts/demo_tensorboard.py records what this version's page asks for.
+      - name: Install TensorBoard for the static web demo
+        run: python -m pip install tensorboard==2.21.0
+
       - name: Generate static web demo
         run: |
           GO_BINARY="$(command -v go)" scripts/generate-static-web.sh
 
       - name: Install graphviz
         run: sudo apt-get update && sudo apt-get install -y graphviz
-
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.x"
 
       - name: Test dependency graph bootstrap
         run: python3 -m unittest discover -s scripts -p test_generate_dep_graph.py -v

@@ -331,6 +331,6 @@ rotari web
 ssh -L 8787:127.0.0.1:8787 user@remote
 ```
 
-See the [web demo](https://rotari-dev.github.io/rotari/_views/#page=../&open=../tableview/0/&name=Table%20viewer&show=page) for a read-only UI
+See the [web demo](https://rotari-dev.github.io/rotari/_views/#page=../&open=../tableview/0/&name=Table%20viewer&open=../apps/0/&name=TensorBoard&show=page) for a read-only UI
 using generated example data. For remote access, authentication, and read-only
 mode, see the [Web UI guide](WEB.md), the [FAQ](FAQ.md#web-ui), and [Security model](SECURITY.md).

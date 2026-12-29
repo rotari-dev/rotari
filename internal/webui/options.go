@@ -55,6 +55,9 @@ type Options struct {
 	// StaticDemoSearches is a JSON file of example History searches a demo
 	// records and offers (staticDemoSearch); empty records none.
 	StaticDemoSearches string
+	// StaticDemoApps is a JSON file of recorded apps a demo opens where a live
+	// server launches them (staticDemoApp); empty has none.
+	StaticDemoApps string
 	// StaticArtifactContents makes a static export copy the contents of
 	// previewable artifact candidates, so previews work without a server.
 	StaticArtifactContents bool

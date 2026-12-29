@@ -2075,6 +2075,11 @@ func (s site) generateStaticWeb(outputDir string) error {
 	var contents *staticArtifactCollector
 	if s.StaticArtifactContents {
 		contents = newStaticArtifactCollector(s, baseDir)
+		apps, err := readStaticDemoApps(s.StaticDemoApps)
+		if err != nil {
+			return err
+		}
+		contents.apps = apps
 	}
 	reports := map[string]staticReportVariants{}
 	wordClouds := map[string]outputWordCloud{}
@@ -2242,6 +2247,11 @@ func (s site) generateStaticWeb(outputDir string) error {
 	if s.StaticDemo {
 		// Recorded before the old export is removed, so a failure leaves it.
 		if recordings, err = s.recordStaticDemo(state); err != nil {
+			return err
+		}
+	}
+	if contents != nil {
+		if err := checkStaticDemoApps(contents.apps); err != nil {
 			return err
 		}
 	}

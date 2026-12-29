@@ -47,6 +47,17 @@ in a tab behind it (`show=page`). Both are for the demo only: an ordinary export
 unchanged, and views opened from disk (`file:`) stay browser tabs, as a page there may not
 look into another.
 
+The demo also has TensorBoard in a tab, asked for by the user on 2026-12-29.
+`scripts/demo_tensorboard.py` runs the real one on sample logs and saves its page and its
+answers. A static server gives the `GET` answers from files; a script added to the page
+turns its few `POST` requests into `GET`s of recorded files. Only the Time Series page is
+recorded, so TensorBoard is started with that plugin alone. The hidden
+`--static-demo-apps` copies the recording to `apps/N/` and puts its link on the artifact
+it is for, and the README's link opens it as a third tab, so `/_views/` takes several
+`open` and `name` pairs. The TensorBoard version is pinned in `pages.yml`, since another
+may ask for other data. A drawing of our own in TensorBoard's place was not considered
+further: it would not show what launching it gives.
+
 ## Validation
 
 Handler and jsdom tests, and `TestViewTabsInBrowser` in headless Chrome. Which of the

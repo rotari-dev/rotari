@@ -62,6 +62,13 @@ if [[ ! -x "${go_binary}" ]]; then
     exit 1
 fi
 
+# TensorBoard's page is recorded for the demo with a Python that has it.
+tensorboard_python=${TENSORBOARD_PYTHON:-python3}
+if ! "${tensorboard_python}" -c 'import tensorboard' 2>/dev/null; then
+    echo "${tensorboard_python} has no tensorboard package; install the version .github/workflows/pages.yml names, or set TENSORBOARD_PYTHON to a Python that has it" >&2
+    exit 1
+fi
+
 echo "building rotari..."
 (cd "${repo_dir}" && "${go_binary}" build -o "${binary}" ./cmd/rotari)
 
@@ -179,6 +186,10 @@ mkdir -p "${workspace}/conf"
 python3 "${script_dir}/demo_artifacts.py" "${workspace}"
 # An evaluation table whose cells name WAV files, for the Table viewer.
 python3 "${script_dir}/demo_tableview.py" "${workspace}/evaluation"
+# Event files of three learning rates, and TensorBoard's page showing them.
+"${tensorboard_python}" "${script_dir}/demo_tensorboard.py" logs "${workspace}/results/tb"
+"${tensorboard_python}" "${script_dir}/demo_tensorboard.py" record \
+    "${workspace}/results/tb" "${work_dir}/tensorboard"
 cat >"${workspace}/conf/train.yaml" <<'YAML'
 data_path: data/train.csv
 output_dir: results
@@ -196,7 +207,7 @@ cat >"${workspace}/train.sh" <<'SCRIPT'
 echo "epoch 3: loss 0.41" >> results/train.log
 cat results/metrics.csv results/predictions.tsv results/notes.txt > /dev/null
 ls results/plot.png results/loss.svg results/tone.wav results/clip.mp4 > /dev/null
-ls results/weights.npy results/arrays.npz results/model.pt results/checkpoints/ > /dev/null
+ls results/weights.npy results/arrays.npz results/model.pt results/checkpoints/ results/tb/ > /dev/null
 test -f results/eval.csv || echo "no evaluation table yet"
 python3 evaluate.py
 SCRIPT
@@ -405,14 +416,22 @@ cat >"${searches}" <<'JSON'
 ]
 JSON
 
+# The recorded TensorBoard, which the Artifacts row of its logs opens.
+apps="${work_dir}/apps.json"
+cat >"${apps}" <<JSON
+[{"name": "TensorBoard", "artifact": "${workspace}/results/tb", "directory": "${work_dir}/tensorboard"}]
+JSON
+
 echo "generating static pages in ${output_dir}..."
 # Export every project, not only the one ROTARI_PROJECT_NAME selects.
 # --static-demo, which only this demo uses, also records the read-only live
 # server's answers for Home, Usage, Scheduled, duration estimates, stickies, the inbox,
 # and the example searches, so those pages show in the export.
 env -u ROTARI_PROJECT_NAME "${binary}" web --static-dir "${output_dir}" \
-    --static-artifact-contents --static-demo --static-demo-searches "${searches}"
-# The README and the guides link to the demo with this table in a second tab.
+    --static-artifact-contents --static-demo --static-demo-searches "${searches}" \
+    --static-demo-apps "${apps}"
+# The README and the guides link to the demo with this table in a second tab,
+# and with the only app, apps/0/, in a third.
 if ! grep -q '"info":{"name":"utterances.csv"' "${output_dir}/tableview/0/index.html"; then
     echo "tableview/0/ is not utterances.csv, which the README's web demo link opens" >&2
     exit 1

@@ -334,11 +334,19 @@ function staticArtifactFileURL(params) {
   return copy ? staticRootPath() + "/" + copy : "";
 }
 
-// staticTableViewURL is the Table viewer's snapshot of a listed table in a demo, or "".
-function staticTableViewURL(params) {
-  const tables = window.__ROTARI_STATIC_ARTIFACT_CONTENTS__.tables || {};
-  const snapshot = tables[staticArtifactEntryKey(params)];
-  return snapshot ? staticRootPath() + "/" + snapshot + "/" : "";
+// staticArtifactViews are what a demo opens a listed entry in: the Table viewer's
+// snapshot of a table, and recorded apps.
+function staticArtifactViews(params) {
+  const contents = window.__ROTARI_STATIC_ARTIFACT_CONTENTS__;
+  const key = staticArtifactEntryKey(params);
+  const table = (contents.tables || {})[key];
+  return [
+    ...(table ? [{ name: "Table viewer", path: table }] : []),
+    ...((contents.apps || {})[key] || []),
+  ].map(({ name, path }) => ({
+    name,
+    href: staticRootPath() + "/" + path + "/",
+  }));
 }
 
 function staticReportKey(project, run, job) {
