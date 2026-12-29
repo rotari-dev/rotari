@@ -1,11 +1,19 @@
 # Using rotari with other Python tools
 
-Rotari runs a fixed set of jobs. Some tools instead hand out work to processes
-that stay up, or decide what to run next from earlier results. Rotari can start
-those processes as an array job on any executor, and the run keeps their logs,
-hosts, and results.
+Rotari works with other tools in two ways:
 
-## submitit
+| Tool | What rotari provides |
+| --- | --- |
+| [submitit](#submitit) | An integration: `from rotari import submitit` |
+| [Dask](#dask) | An integration: `Rotari.dask_cluster()` |
+| [Ray](#ray) | An integration: `Rotari.ray_cluster()` |
+| Optuna, Weights & Biases Sweeps | No integration: [examples](#examples-without-an-integration) with ordinary array jobs |
+
+## Integrations
+
+These are part of rotari's Python client. Each needs the tool's own package too.
+
+### submitit
 
 Code written for [submitit](https://github.com/facebookincubator/submitit) can run
 through rotari with one changed line. The jobs then appear in rotari's history and
@@ -58,7 +66,7 @@ checkpoints after a time limit with one and two tasks. For new code,
 [function jobs](PYTHON_CLIENT.md#python-functions-as-jobs) need no submitit and mix
 with commands in one run.
 
-## Dask
+### Dask
 
 [Dask](https://distributed.dask.org/) sends Python function calls to workers that
 stay up. Use it for many short calls, or calls that use each other's results. For
@@ -115,7 +123,7 @@ for all four.
 Tried with Dask 2026.11.0 on Slurm, with the script on another host than the
 workers.
 
-## Ray
+### Ray
 
 [Ray](https://docs.ray.io/) also sends calls to workers that stay up, and keeps
 objects with state, called actors, on them. Libraries such as Ray Tune and Ray
@@ -168,7 +176,14 @@ failed to start.
 
 Tried with Ray 2.61.0 on Slurm. Ray has no package for Python 3.15 yet.
 
-## Optuna
+## Examples without an integration
+
+Rotari has no code for these tools, and needs none: their workers are ordinary
+commands that share the search among themselves. Rotari starts the workers as an
+array job, and knows nothing of the trials they run. Other tools whose workers
+find each other through a file, a database, or a server can be run the same way.
+
+### Optuna
 
 [Optuna](https://optuna.org/) searches for good parameters. Its workers share a
 study in a file or database, so that each trial uses the results of the others.
@@ -226,7 +241,7 @@ print(study.best_value, study.best_params)'
 
 Tried with Optuna 5.1.0 on four Slurm nodes and a file on NFS.
 
-## Weights & Biases Sweeps
+### Weights & Biases Sweeps
 
 In a [sweep](https://docs.wandb.ai/guides/sweeps), the W&B server chooses the
 parameters, and agents ask it for the next trial. Create the sweep once, then run
