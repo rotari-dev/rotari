@@ -1,8 +1,9 @@
 # Python client
 
 The Python client is a thin wrapper around the `rotari` executable. It submits
-argument lists to the CLI and decodes machine-readable results; it does not
-serialize Python functions or closures.
+argument lists to the CLI and decodes machine-readable results. It can also
+save calls of Python functions and queue them as jobs; see
+[Python functions as jobs](#python-functions-as-jobs).
 
 ## Installation
 
@@ -88,6 +89,8 @@ they do not raise `RotariError` or make a successful job retryable.
 | Method | Purpose |
 | --- | --- |
 | `add(command, **options)` | Add a command with an optional name, dependencies, array or matrix, and executor settings; return a `Job`. |
+| `add_function(function, args=(), kwargs=None, **options)` | Experimental: add one call of a Python function; return a `FunctionJob`, whose `result()` gives its value. |
+| `map_function(function, items, *, num_jobs, num_workers=1, **options)` | Experimental: add a call for every item, split over at most `num_jobs` jobs; return `FunctionJobs`, whose `results()` gives the values. |
 | `change(target=None, *, command=None, **options)` | Edit queued jobs. A replacement argument list or `set_job_name` requires one job. |
 | `remove(target=None, **options)` | Remove a job, a list of jobs, or a CLI selection from the queue. |
 | `copy(target=None, **options)` | Copy jobs from a saved run into the queue. For a nonempty destination, choose `append=True` or `overwrite=True`; Python does not prompt. |
@@ -356,3 +359,124 @@ rotari schema --json
 
 See the [Python API reference](python-api.md) for every client command and its
 schema-generated options.
+
+## Python functions as jobs
+
+This feature is experimental: its methods and saved files may change.
+
+`add_function()` queues one call of a function, beside ordinary commands:
+
+```python
+from rotari import Rotari
+from train import train
+
+rotari = Rotari(project="experiment")
+rotari.add(["./prepare.sh"], job_name="prep")
+job = rotari.add_function(
+    train, kwargs={"lr": 0.1}, depends_on="prep", executor="slurm"
+)
+rotari.run(async_=True)
+print(job.result())  # the value that train() returned
+```
+
+The function's arguments go in `args` and `kwargs`; the other keywords are the
+options of `add()`, except arrays and matrices. Without `job_name`, the job is
+named after the function, as in `train-3f9a1c`. The job's command shows the
+function's name and its plain arguments, so do not pass a secret as one.
+
+`map_function()` calls a function for each item. `num_jobs` says how many jobs
+share the items, so that many short calls start Python only a few times:
+
+```python
+jobs = rotari.map_function(evaluate, files, num_jobs=8, executor="slurm")
+rotari.run(async_=True)
+scores = jobs.results()  # one for each file, in the same order
+```
+
+The jobs run side by side, as far as the executor and the run's concurrency
+limits allow. Each job makes its calls one after another, or `num_workers` at a
+time:
+
+```python
+jobs = rotari.map_function(
+    evaluate, files, num_jobs=2, num_workers=8,
+    executor="slurm", executor_options=["--cpus-per-task=8"],
+)
+```
+
+Here up to 16 calls run at once. The workers are processes of the job, and one
+that is free takes the job's next item. Rotari does not request CPUs for them,
+and warns in the log if it knows that the job has fewer. All workers of a job
+see the same GPUs: to use several, give each job one, as with `num_jobs=4` and
+`executor_options=["--gres=gpu:1"]`.
+
+A job goes on after a call fails, and then fails itself. If a worker process
+dies, for example out of memory, the job stops. A retry of the job makes only the calls that have not
+succeeded. State, logs, and usage are those of the job, not of each call.
+
+### Getting the values
+
+A job runs in another process, often on another host. It saves what the function
+returned in its attempt's directory, and `result()` reads it from there.
+`result()` gives the value of one `add_function()` job, and `results()` the list
+of values of all jobs of one `map_function()`.
+
+Both find the last run that has the job, such as a retry, and wait for that
+whole run to end. To read an earlier run instead, pass it: `job.result(run)`.
+
+They raise what the function raised, with the job's traceback as its cause, or
+`FunctionJobError` when there is no result, such as after a timeout.
+`results(return_exceptions=True)` puts exceptions in the list instead.
+
+### What the log shows
+
+Besides the function's own output, the job's log says which function ran, from
+which file and line, and for each call its arguments and what it returned:
+
+```text
+===== rotari: function train.train, /work/train.py:12 (imported) =====
+===== rotari: item 0: train({'lr': 0.1}) =====
+training
+===== rotari: returned dict: {'loss': 0.21} =====
+```
+
+`item` numbers are positions in the items of `map_function()`. A value is shown
+if it is small and built of basic types; others get their type and length or
+shape. These lines stay in the log, so do not pass or return a secret.
+
+With `num_workers`, an item's lines are added to the log when its call ends, so
+that they stay together. Until then they are in `items/` in the attempt's
+directory, where they remain if the job is killed.
+
+As for commands, the log holds stdout and stderr together; pass
+`log_mode="separate"` to keep them in two files.
+
+### Which code a job runs
+
+| The function is | Saved | After you edit it |
+| --- | --- | --- |
+| in a module the job can import | its name | the job runs the new code, as a script would |
+| in the running script or a notebook, a lambda, or nested | its code | the job runs the code as it was when added |
+
+Put a function you may fix and retry in a module. The second kind needs
+[cloudpickle](https://github.com/cloudpipe/cloudpickle), for example from
+`pip install "rotari[functions]"`; without it, adding such a function is an
+error.
+
+The job's log says when the function's file has changed since the job was
+added. When a later run, such as a retry, would rerun saved code whose file
+has changed, the job fails instead: add the function again. To rerun the saved
+code anyway, set `ROTARI_FUNCTION_ALLOW_STALE=1` where you start the retry.
+Only the function's own file is compared, not the modules it uses, and code
+from a notebook cannot be compared.
+
+### Requirements
+
+- Jobs run the Python that added them, by its path, and need the `rotari`
+  package there.
+- The state directory must be on a filesystem shared with the job's host. An
+  SSH job without it fails and says so.
+- Calls are saved in `functions/` in the state directory and stay there, since
+  a later retry needs them.
+- Results are pickles, and loading a pickle can run code. Read results only
+  from a state directory that people you do not trust cannot write to.

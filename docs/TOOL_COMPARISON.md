@@ -91,10 +91,11 @@ checkpointing. Commands need wrapping in `CommandFunction`, and rerunning
 failures is up to the calling Python code.
 
 Choose it when the experiment driver is a Python program and the jobs are
-functions in it. Rotari's Python client is different: it controls the
-`rotari` executable and submits command argument lists, so it preserves the
-same command-based model as the CLI rather than serializing Python functions
-or closures.
+functions in it. Rotari's Python client can also
+[run functions as jobs](PYTHON_CLIENT.md#python-functions-as-jobs)
+(experimental): each becomes a command in the same queue as other commands,
+with the same history, logs, and retries, on any executor that shares the
+state directory. It does not checkpoint or requeue preempted functions.
 
 ### Hand-written scheduler submissions
 

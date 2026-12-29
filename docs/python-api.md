@@ -9,6 +9,11 @@ and `command`; `Run` has `id` and `name`. For a matrix addition, `Job.id` and
 return `CommandResult` unless otherwise noted. Command options are generated
 from the rotari CLI schema.
 
+`Rotari.add_function()` returns a `FunctionJob`, a `Job` with
+`result(run=None)`; `Rotari.map_function()` returns `FunctionJobs`, with `jobs`
+and `results(run=None, return_exceptions=False)`. See
+[Python functions as jobs](PYTHON_CLIENT.md#python-functions-as-jobs).
+
 `Rotari.check(**options)` returns a JSON readiness dict even when the project
 is not runnable. `Rotari.wait(run)` and `Rotari.show(run_or_job)` return a JSON
 dict; a list of runs or jobs returns a list of dicts in input order. A project

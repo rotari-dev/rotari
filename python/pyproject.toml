@@ -10,6 +10,7 @@ requires-python = ">=3.10"
 readme = "README.md"
 
 [project.optional-dependencies]
+functions = ["cloudpickle>=3.0"]
 docs = ["mkdocs-material>=9.5", "mkdocstrings[python]>=1.0.7"]
 
 [project.scripts]

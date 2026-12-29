@@ -1,0 +1,454 @@
+"""Python functions as rotari jobs (experimental)."""
+
+from __future__ import annotations
+
+import functools
+import hashlib
+import inspect
+import io
+import os
+import pathlib
+import pickle
+import shutil
+import sys
+import time
+import types
+import uuid
+from collections.abc import Callable, Iterable, Mapping, Sequence
+from dataclasses import dataclass, field, fields
+
+from .client import Job, Rotari, Run
+
+CALL_FILE = "call.pkl"
+RESULT_FILE = "function-result.pkl"
+
+# These start several tasks from one command, or add nothing to run.
+_REFUSED_OPTIONS = (
+    "array",
+    "array_concurrency",
+    "matrix",
+    "matrix_exclude",
+    "dry_run",
+)
+_NEEDS_CLOUDPICKLE = (
+    "without cloudpickle, only functions and classes that the job can import can be "
+    "saved, not those of the running script or notebook, lambdas, or nested "
+    "functions; move it to a module, or: pip install cloudpickle"
+)
+
+Call = tuple[Sequence[object], Mapping[str, object]]
+
+
+class FunctionJobError(RuntimeError):
+    """A function job left no result, or an exception that cannot be loaded."""
+
+
+@dataclass(frozen=True)
+class FunctionJob(Job):
+    """A queued function call returned by add_function."""
+
+    def result(self, run: Run | str | None = None) -> object:
+        """Wait for the run to end; return the function's value or raise its exception.
+
+        That is the last run with this job, such as a retry; ``run`` names an
+        earlier one. Loading a result unpickles it, which can run code: use only
+        state directories you trust.
+        """
+
+        return _outcomes(self._project(), [(self, 1)], run, False)[0]
+
+
+@dataclass(frozen=True)
+class FunctionJobs:
+    """The jobs of one map_function call, in the order of its items."""
+
+    jobs: tuple[Job, ...]
+    _counts: tuple[int, ...] = field(repr=False)
+    _client: Rotari = field(repr=False, compare=False)
+
+    def results(
+        self, run: Run | str | None = None, *, return_exceptions: bool = False
+    ) -> list[object]:
+        """Wait for the run to end; return every item's value, in order.
+
+        The first failure is raised, unless ``return_exceptions=True`` puts
+        each exception in its item's place.
+        """
+
+        parts = list(zip(self.jobs, self._counts, strict=True))
+        return _outcomes(self._client, parts, run, return_exceptions)
+
+
+def file_digest(path: str) -> str | None:
+    try:
+        return hashlib.sha256(pathlib.Path(path).read_bytes()).hexdigest()
+    except OSError:
+        return None
+
+
+def dumps(value: object) -> bytes:
+    try:
+        import cloudpickle
+    except ImportError:
+        return pickle.dumps(value)
+    return cloudpickle.dumps(value)
+
+
+def write_file(path: pathlib.Path, data: bytes) -> None:
+    """Write through a temporary file, so that a reader never sees a part."""
+
+    temporary = path.with_name(f".{path.name}.{os.getpid()}")
+    temporary.write_bytes(data)
+    temporary.replace(path)
+
+
+def add_function(
+    client: Rotari,
+    function: Callable[..., object],
+    args: Sequence[object],
+    kwargs: Mapping[str, object] | None,
+    options: Mapping[str, object],
+) -> FunctionJob:
+    if isinstance(args, (str, bytes)) or not isinstance(args, Sequence):
+        raise TypeError("args must be a sequence of arguments, such as (value,)")
+    job_id = uuid.uuid4().hex
+    name = _function_name(function)
+    keywords = dict(kwargs or {})
+    values = [short(value) for value in args]
+    values += [f"{key}={short(value)}" for key, value in keywords.items()]
+    label = f"{name}({', '.join(values)})"
+    options = {"job_name": f"{_job_name(name)}-{job_id[:6]}", **options}
+    job = _add(client, function, [(tuple(args), keywords)], label, job_id, options)
+    return FunctionJob(**{item.name: getattr(job, item.name) for item in fields(job)})
+
+
+def map_function(
+    client: Rotari,
+    function: Callable[..., object],
+    items: Iterable[object],
+    num_jobs: int,
+    num_workers: int,
+    options: Mapping[str, object],
+) -> FunctionJobs:
+    for option, number in (("num_jobs", num_jobs), ("num_workers", num_workers)):
+        if isinstance(number, bool) or not isinstance(number, int):
+            raise TypeError(f"{option} must be an integer")
+        if number < 1:
+            raise ValueError(f"{option} must be at least 1")
+    items = list(items)
+    if not items:
+        raise ValueError("map_function requires at least one item")
+    name = _function_name(function)
+    prefix = options.get("job_name") or f"{_job_name(name)}-{uuid.uuid4().hex[:6]}"
+    num_jobs = min(num_jobs, len(items))
+    jobs: list[Job] = []
+    counts: list[int] = []
+    try:
+        for index in range(num_jobs):
+            start = len(items) * index // num_jobs
+            end = len(items) * (index + 1) // num_jobs
+            label = f"{name}(items {start}-{end - 1} of {len(items)})"
+            calls = [((item,), {}) for item in items[start:end]]
+            job_options = {**options, "job_name": f"{prefix}-{index}"}
+            job_id = uuid.uuid4().hex
+            jobs.append(
+                _add(
+                    client,
+                    function,
+                    calls,
+                    label,
+                    job_id,
+                    job_options,
+                    start,
+                    num_workers,
+                )
+            )
+            counts.append(end - start)
+    except BaseException:
+        if jobs:
+            client.remove(jobs)
+            for job in jobs:
+                shutil.rmtree(job.command[3])
+        raise
+    return FunctionJobs(tuple(jobs), tuple(counts), client)
+
+
+def _add(
+    client: Rotari,
+    function: Callable[..., object],
+    calls: Sequence[Call],
+    label: str,
+    job_id: str,
+    options: Mapping[str, object],
+    first_item: int | None = None,
+    num_workers: int = 1,
+) -> Job:
+    refused = [name for name in _REFUSED_OPTIONS if options.get(name)]
+    if refused:
+        raise TypeError(f"function jobs do not support: {', '.join(refused)}")
+    if not callable(function):
+        raise TypeError("function must be callable")
+    target = _underlying(function)
+    by_value = not _importable(target)
+    try:
+        file = inspect.getsourcefile(_defined(function))  # type: ignore[arg-type]
+    except TypeError:
+        file = None
+    file = os.path.abspath(file) if file and os.path.isfile(file) else None
+    saved = {
+        "calls": _dumps((function, list(calls))),
+        "num_workers": num_workers,
+        "mapped": first_item is not None,
+        "first_item": first_item or 0,
+        "by_value": by_value,
+        "origin": origin(function),
+        "source_file": file,
+        "source_digest": file_digest(file) if file else None,
+        "sys_path": [os.path.abspath(path) for path in sys.path],
+    }
+    basedir = pathlib.Path(client.cwd or ".", str(client.info()["basedir"]))
+    directory = basedir.absolute() / "functions" / job_id
+    directory.mkdir(parents=True)
+    try:
+        write_file(directory / CALL_FILE, pickle.dumps(saved))
+        command = [sys.executable, "-m", "rotari._function_job", str(directory), label]
+        return client.add(command, **options)
+    except BaseException:
+        shutil.rmtree(directory)
+        raise
+
+
+def _underlying(function: Callable[..., object]) -> object:
+    """Return the function or class whose code runs."""
+
+    while isinstance(function, functools.partial):
+        function = function.func
+    function = getattr(function, "__func__", function)
+    named = isinstance(function, (type, types.FunctionType, types.BuiltinFunctionType))
+    return function if named else type(function)
+
+
+def _defined(function: Callable[..., object]) -> object:
+    """Return what the user wrote, under decorators that keep a reference to it."""
+
+    target = _underlying(function)
+    return inspect.unwrap(target) if callable(target) else target
+
+
+def _importable(target: object) -> bool:
+    """Report whether pickling saves only the target's name, not its code."""
+
+    module = getattr(target, "__module__", None)
+    if module == "__main__":
+        return False
+    found: object = sys.modules.get(module or "")
+    for part in getattr(target, "__qualname__", "").split("."):
+        found = getattr(found, part, None)
+    found = getattr(found, "__func__", found)
+    # A C function may name no module, and is always saved by name.
+    return found is target or isinstance(target, types.BuiltinFunctionType)
+
+
+class _ImportablePickler(pickle.Pickler):
+    """Refuse what pickle would save by a name the job cannot import."""
+
+    def persistent_id(self, value: object) -> None:
+        if (
+            isinstance(value, (type, types.FunctionType))
+            and value.__module__ == "__main__"
+        ):
+            raise TypeError(f"cannot save {value.__qualname__}: {_NEEDS_CLOUDPICKLE}")
+
+
+def _dumps(value: object) -> bytes:
+    try:
+        import cloudpickle
+    except ImportError:
+        buffer = io.BytesIO()
+        try:
+            _ImportablePickler(buffer).dump(value)
+        except (pickle.PicklingError, AttributeError) as error:
+            raise TypeError(f"{error}: {_NEEDS_CLOUDPICKLE}") from error
+        return buffer.getvalue()
+    return cloudpickle.dumps(value)
+
+
+def _function_name(function: Callable[..., object]) -> str:
+    return str(getattr(_underlying(function), "__qualname__", "function"))
+
+
+def _job_name(name: str) -> str:
+    last = name.rsplit(".", 1)[-1]
+    return last.strip("<>")
+
+
+def short(value: object) -> str:
+    """Show plain values; others by type, as a repr can be long or odd."""
+
+    if value is None or isinstance(value, (bool, int, float, str)):
+        text = repr(value)
+        return text if len(text) <= 40 else f"{text[:37]}..."
+    return f"<{type(value).__name__}>"
+
+
+def describe(value: object) -> str:
+    """Give a value's type, and the value itself if it is small and plain."""
+
+    name = type(value).__name__
+    if value is None:
+        return "None"
+    text = _small_text(value)
+    if text is not None:
+        return f"{name}: {text}"
+    try:
+        shape = getattr(value, "shape", None)
+        if shape is not None and tuple(shape) == ():
+            return f"{name}: {short(value.item())}"  # type: ignore[attr-defined]
+        if shape is not None:
+            dtype = getattr(value, "dtype", None)
+            return f"{name} (shape {tuple(shape)}{f', {dtype}' if dtype else ''})"
+        return f"{name} (length {len(value)})"  # type: ignore[arg-type]
+    except Exception:
+        # Any object may come here; describing it must not fail its call.
+        return name
+
+
+def _small_text(value: object) -> str | None:
+    text = repr(value) if _is_plain(value, 50) else None
+    return text if text is not None and len(text) <= 200 else None
+
+
+def call_text(
+    function: Callable[..., object],
+    args: Sequence[object],
+    kwargs: Mapping[str, object],
+) -> str:
+    """Show a call as it would be written, with large arguments described."""
+
+    def text(value: object) -> str:
+        return _small_text(value) or f"<{describe(value)}>"
+
+    values = [text(value) for value in args]
+    values += [f"{key}={text(value)}" for key, value in kwargs.items()]
+    return f"{_function_name(function)}({', '.join(values)})"
+
+
+def origin(function: Callable[..., object]) -> str:
+    """Name a function with its module and the file and line that define it."""
+
+    target = _defined(function)
+    module = getattr(target, "__module__", None)
+    name = getattr(target, "__qualname__", "function")
+    text = f"{module}.{name}" if module else name
+    if isinstance(target, types.FunctionType):
+        code = target.__code__
+        return f"{text}, {code.co_filename}:{code.co_firstlineno}"
+    try:
+        return f"{text}, {inspect.getsourcefile(target)}"  # type: ignore[arg-type]
+    except (TypeError, OSError):
+        return text
+
+
+def _is_plain(value: object, limit: int) -> bool:
+    """Report whether value is built of a few basic values, so its repr is safe."""
+
+    if type(value) in (type(None), bool, int, float, complex):
+        return True
+    if type(value) in (str, bytes):
+        return len(value) <= 200  # type: ignore[arg-type]
+    if type(value) not in (list, tuple, set, frozenset, dict):
+        return False
+    if len(value) > limit:  # type: ignore[arg-type]
+        return False
+    items = [*value, *value.values()] if isinstance(value, dict) else list(value)  # type: ignore[call-overload]
+    return limit > 1 and all(_is_plain(item, limit // 2) for item in items)
+
+
+def _outcomes(
+    client: Rotari,
+    parts: Sequence[tuple[Job, int]],
+    run: Run | str | None,
+    return_exceptions: bool,
+) -> list[object]:
+    jobs = [job for job, _ in parts]
+    run_id = _latest_run(client, jobs) if run is None else client._run_id("result", run)
+    client.wait([run_id])
+    shown = client._json_object("show", {"run_id": run_id})
+    items = {item["job_id"]: item for item in shown["jobs"]}
+    values: list[object] = []
+    for job, count in parts:
+        if job.id not in items:
+            raise ValueError(f"job {job.name} is not in run {run_id}")
+        for value, error in _job_outcomes(client, shown, items[job.id], count):
+            if error is not None and not return_exceptions:
+                raise error
+            values.append(value if error is None else error)
+    return values
+
+
+def _latest_run(client: Rotari, jobs: Sequence[Job]) -> str:
+    """Find the last started run that has the jobs, whoever started it."""
+
+    def order(row: Mapping[str, object]) -> tuple[str, int]:
+        started = client._started_runs
+        run_id = str(row["run_id"])
+        return str(row["started_at"]), (
+            started.index(run_id) if run_id in started else -1
+        )
+
+    wanted = {job.id for job in jobs}
+    # Runs from before the job was added cannot have it; allow for clocks that differ.
+    saved_at = os.stat(pathlib.Path(jobs[0].command[3], CALL_FILE)).st_mtime
+    added = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(saved_at - 3600))
+    for row in sorted(client.runs(), key=order, reverse=True):
+        if str(row["started_at"]) < added:
+            break
+        run_id = str(row["run_id"])
+        shown = client._json_object("show", {"run_id": run_id})
+        if wanted <= {item["job_id"] for item in shown.get("jobs", ())}:
+            return run_id
+    raise ValueError(f"job {jobs[0].name} has not been run; start it with run()")
+
+
+def _job_outcomes(
+    client: Rotari, shown: Mapping, item: Mapping, count: int
+) -> list[tuple[object, BaseException | None]]:
+    path = _result_path(client, shown, item)
+    results = pickle.loads(path.read_bytes()) if path and path.is_file() else None
+    succeeded = item["state"] == "succeeded"
+    if results is None or (not succeeded and all(result[0] for result in results)):
+        # Killed, never started, or failed by a check outside the function.
+        reason = f": {item['message']}" if item.get("message") else ""
+        text = f"job {item['job_id']} has no result ({item['status']}{reason}); see its log"
+        return [(None, FunctionJobError(text))] * count
+    return [_load(*result) for result in results]
+
+
+def _result_path(client: Rotari, shown: Mapping, item: Mapping) -> pathlib.Path | None:
+    attempt = item.get("attempt_id")
+    if not attempt:
+        return None
+    relative = pathlib.Path(item["job_id"], "attempts", attempt)
+    directory = pathlib.Path(shown["run_dir"]) / relative
+    if not directory.is_dir():
+        # A carried job's attempt is in the run that executed it.
+        origin = client.command("show", attempt, "--json").json()
+        run = client.command("show", "--run-id", origin["run_id"], "--json").json()
+        directory = pathlib.Path(run["run_dir"], origin["job_id"], "attempts") / attempt
+    return directory / RESULT_FILE
+
+
+def _load(
+    succeeded: bool, data: bytes | None, text: str | None
+) -> tuple[object, BaseException | None]:
+    if succeeded:
+        return pickle.loads(data or b""), None
+    remote = FunctionJobError(f"the function failed in its job:\n{text}")
+    try:
+        error = pickle.loads(data) if data is not None else None
+    except Exception:
+        error = None
+    if not isinstance(error, BaseException):
+        return None, remote
+    error.__cause__ = remote
+    return None, error

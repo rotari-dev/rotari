@@ -5,11 +5,14 @@ import json
 import os
 import re
 import subprocess
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import overload
+from typing import TYPE_CHECKING, overload
 
 from .generated_cli import CLI_SCHEMA
+
+if TYPE_CHECKING:
+    from .functions import FunctionJob, FunctionJobs
 
 _REQUIRE_OUTPUT = "--quiet=false"
 _JSON_COMMANDS = {
@@ -271,9 +274,9 @@ class Rotari:
     """Thin, process-based client for the rotari executable.
 
     The Go CLI remains the source of truth. This class only constructs argv,
-    starts the process, and decodes the CLI's machine-readable JSON modes. It
-    accepts executable argument lists, not Python functions or closures to
-    serialize and submit.
+    starts the process, and decodes the CLI's machine-readable JSON modes.
+    add_function() and map_function() save Python calls and queue commands that
+    run them.
     """
 
     def __init__(
@@ -290,6 +293,8 @@ class Rotari:
         self.project = project
         self.cwd = os.fspath(cwd) if cwd is not None else None
         self.env = dict(env) if env is not None else None
+        # Run times have whole seconds; this orders the runs started here.
+        self._started_runs: list[str] = []
 
     def command(
         self,
@@ -346,6 +351,41 @@ class Rotari:
             _client=self,
         )
 
+    def add_function(
+        self,
+        function: Callable[..., object],
+        args: Sequence[object] = (),
+        kwargs: Mapping[str, object] | None = None,
+        **options: object,
+    ) -> FunctionJob:
+        """Add one function call to the queue (experimental).
+
+        ``options`` are those of ``add()``, without arrays and matrices.
+        """
+
+        from .functions import add_function
+
+        return add_function(self, function, args, kwargs, options)
+
+    def map_function(
+        self,
+        function: Callable[..., object],
+        items: Iterable[object],
+        *,
+        num_jobs: int,
+        num_workers: int = 1,
+        **options: object,
+    ) -> FunctionJobs:
+        """Add ``function(item)`` for every item, as at most ``num_jobs`` jobs.
+
+        Jobs run side by side. Each calls the function for its share of the
+        items, ``num_workers`` at a time, in that many processes. Experimental; ``options`` are those of ``add_function()``.
+        """
+
+        from .functions import map_function
+
+        return map_function(self, function, items, num_jobs, num_workers, options)
+
     def run(self, **options: object) -> Run:
         """Run the queue, or build from ``run_id`` without changing the next queue."""
 
@@ -359,6 +399,7 @@ class Rotari:
         run_id = result.run_id
         if run_id is None:
             raise ValueError("rotari run did not report a run ID")
+        self._started_runs.append(run_id)
         name = options.get("run_name")
         return Run(
             result.args,
@@ -383,6 +424,7 @@ class Rotari:
         run_id = result.run_id
         if run_id is None:
             raise ValueError("rotari retry did not report a run ID")
+        self._started_runs.append(run_id)
         name = options.get("run_name")
         return Run(
             result.args,
