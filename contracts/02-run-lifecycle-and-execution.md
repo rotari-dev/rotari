@@ -2183,7 +2183,8 @@ Covered by [conformance/02-lifecycle/cancel_test.go](../conformance/02-lifecycle
   build rotari into the state directory mounted at `/state` and run it inside
   the Slurm, PBS, or SGE container of the scheduler integration workflow: an
   immediate retry, refilled concurrency slots, a timeout, `--depends-on` and
-  `--depends-on-finished` after a failure, and a retry of one array task.
+  `--depends-on-finished` after a failure, a retry of one array task, and
+  function jobs of the Python client.
   They skip unless `ROTARI_SCHEDULER_CONTAINER_TEST=1`; running them also
   needs `ROTARI_SCHEDULER_EXECUTOR`, `SCHEDULER_CONTAINER`, `SCHEDULER_USER`,
   and `SCHEDULER_STATE_DIR` (the host directory mounted at `/state`), which

@@ -130,11 +130,20 @@ func (project containerProject) add(args ...string) {
 func (project containerProject) run(args ...string) int {
 	project.t.Helper()
 	full := append([]string{"run", "-p", "p"}, args...)
+	output, code := project.shellWithReport(project.rotariShell(full...))
+	project.t.Logf("rotari %v exit = %d\n%s", full, code, output)
+	return code
+}
+
+// shellWithReport runs a command that waits for jobs and returns its output
+// and exit code, with a bug-report of the jobs if it fails or takes too long.
+func (project containerProject) shellWithReport(command string) (string, int) {
+	project.t.Helper()
 	// KILL detaches the client without cancelling the jobs, so the report shows them as they were.
-	script := "timeout -s KILL 210 env " + project.rotariShell(full...) + `
+	script := "timeout -s KILL 210 env " + command + `
 code=$?
 if [ "$code" -eq 137 ]; then
-    echo "== rotari run did not finish in 210s"
+    echo "== the command did not finish in 210s"
 fi
 if [ "$code" -ne 0 ]; then
     echo "== rotari bug-report"
@@ -148,9 +157,7 @@ if [ "$code" -ne 0 ]; then
     done
 fi
 exit "$code"`
-	output, code := project.shell(4*time.Minute, script)
-	project.t.Logf("rotari %v exit = %d\n%s", full, code, output)
-	return code
+	return project.shell(4*time.Minute, script)
 }
 
 // results returns the latest run's results by job name, or by job ID for

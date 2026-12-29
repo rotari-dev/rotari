@@ -48,7 +48,7 @@ if [[ "$runner" != go && "$runner" != gotestsum ]]; then
     usage
     exit 2
 fi
-for command in docker go "$runner"; do
+for command in docker go curl sha256sum "$runner"; do
     if ! command -v "$command" >/dev/null 2>&1; then
         echo "$command not found" >&2
         exit 1
@@ -111,6 +111,19 @@ cleanup() {
     exit "$status"
 }
 trap cleanup EXIT
+
+# The function job test needs a Python newer than the images have. This build
+# is pinned by digest and runs on the glibc 2.17 of the oldest image, CentOS 7.
+# The Python client goes into its site-packages, as an installation puts it.
+python_version=3.12.16
+python_release=20261215
+python_sha256=482ab7e324d42b0701f9ae88a8a86e9591b84a9a89d69e91d760796474609aad
+python_archive="$work/python.tar.gz"
+curl --fail --silent --show-error --location --retry 5 --output "$python_archive" \
+    "https://github.com/astral-sh/python-build-standalone/releases/download/${python_release}/cpython-${python_version}%2B${python_release}-x86_64-unknown-linux-gnu-install_only_stripped.tar.gz"
+echo "$python_sha256  $python_archive" | sha256sum --check --quiet
+tar -xzf "$python_archive" -C "$state_dir"
+cp -R "$workspace/python/rotari" "$state_dir/python/lib/python${python_version%.*}/site-packages/"
 
 scheduler_setup=
 version=
