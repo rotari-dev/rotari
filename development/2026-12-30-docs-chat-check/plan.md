@@ -1,7 +1,7 @@
 # Plan: check the documentation by asking AI chats about it
 
 Created: 2026-12-30
-Status: Two rounds done on 2026-12-30. Whether to repeat it is undecided.
+Status: Three rounds done on 2026-12-30. Whether to repeat it is undecided.
 
 ## Purpose
 
@@ -86,7 +86,6 @@ blocked, and `retry` carried the `unknown` job instead of running it.
 
 ## Remaining
 
-- Ask the two questions that were still answered badly in the second round, and
-  record whether the answers changed.
-- Then decide whether to repeat this, for example before a release, or to
-  compare `--help` with the guides instead.
+Decide whether to repeat this, for example before a release, or to compare
+`--help` with the guides instead. The results of the later rounds are in the
+[work log](work-log.md).

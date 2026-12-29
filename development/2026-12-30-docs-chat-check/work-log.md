@@ -71,3 +71,17 @@
   names, and `run --env FOO=1` were tried in a throwaway state directory. The
   `internal/doclinks` tests and the strict MkDocs build passed.
 - **Remaining:** the gap stays open on Context7 until it is scored again.
+
+## Third round, 2026-12-30: no documentation change
+
+- **Change:** none. The two questions left from the second round were asked
+  again on Context7's chat, each twice in the same words and once in another
+  language, after it had read `093c58cc` and `f32df154`.
+- **Result:** all three answers about a reboot say that the stopped local jobs
+  do not rerun and need `retry -j`. All three about `ROTARI_ADD_ENV` say that it
+  holds one variable, with a right example. One of the reboot answers also says
+  that `continue` reruns failed jobs, which it does not, and which no page says.
+- **Plan impact:** pointing to the new section from the pages read first made
+  the answers use it. Asking twice showed an error that one answer would have
+  hidden. Context7 read this push after about 20 minutes, not six.
+- **Remaining:** whether to repeat this check is still undecided.
