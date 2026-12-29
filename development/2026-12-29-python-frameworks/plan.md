@@ -1,8 +1,7 @@
 # Plan: Dask, Ray, and other Python frameworks on rotari
 
 Created: 2026-12-29
-Status: Phase 1 done on 2026-12-29. Phase 2 has the Optuna and W&B Sweeps
-examples; the Dask one waits for the decision on phase 3.
+Status: Phases 1 to 3 done on 2026-12-29. Phase 4 (Ray) is open.
 
 ## Purpose
 
@@ -78,8 +77,23 @@ The example thus needs certificates, a wait that works on NFS, an idle timeout,
 and a shutdown: about 30 lines that each user would repeat, which favors the
 helper of phase 3.
 
+## Results of phase 3
+
+`Rotari.dask_cluster()` differs from the phase 1 trial:
+
+- **The scheduler runs in the driver process**, not in a job. No scheduler file is
+  needed, so NFS does not matter, and no idle timeout: the scheduler ends with the
+  driver, and the workers with it.
+- **Workers run without Dask's nanny**, the parent process that restarts a worker.
+  With it, Dask 2026.11.0 lost healthy TLS connections
+  (`scheduler-connection-lost`) on Pythons with OpenSSL 3.5: with Python 3.12.15 and
+  workers started from the command line on one host, 0 of 7 clusters worked, and 58
+  of 58 did without the nanny. It did not appear with Python 3.10.12 and OpenSSL
+  3.0.2, without TLS, or in a reproduction with only Python's `ssl`. The cause is
+  not known. A nanny that was closed while starting also failed the job.
+- **`security=False`** turns TLS off, for networks where everyone is trusted.
+
 ## Tests
 
-The helper needs a test with local jobs in the Python workflow, which would
-install `distributed`, and, if its size allows, one in the scheduler container
-tests. The documentation examples are run by hand and the versions noted.
+The Python workflow installs `distributed` and tests the helper with local jobs.
+The scheduler container tests do not cover it. The documentation examples are run by hand and the versions noted.

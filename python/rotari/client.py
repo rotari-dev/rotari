@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING, TypeVar, overload
 from .generated_cli import CLI_SCHEMA
 
 if TYPE_CHECKING:
+    from .dask_cluster import DaskCluster
     from .functions import FunctionJob, FunctionJobs
 
 JobT = TypeVar("JobT", bound="Job")
@@ -521,6 +522,35 @@ class Rotari:
         from .functions import map_function
 
         return map_function(self, function, items, num_jobs, num_workers, options)
+
+    def dask_cluster(
+        self,
+        *,
+        num_workers: int,
+        num_threads: int = 1,
+        worker_args: Sequence[str] = (),
+        host: str | None = None,
+        security: bool = True,
+        **options: object,
+    ) -> DaskCluster:
+        """Start Dask workers as jobs, in a run of their own.
+
+        Use it in a ``with`` statement, which ends the workers. Dask's scheduler
+        runs in this process, so the jobs must be able to connect to this host;
+        ``host`` is the address to listen on if the default does not suit.
+        ``num_threads`` is how many calls a worker makes at once, and
+        ``worker_args`` are further arguments of ``dask worker``. Connections are
+        encrypted and need a key that only you can read. ``security=False`` turns
+        this off: anyone who can connect to this host can then run code as you.
+        ``options`` are those of ``add()``, for each worker. Needs ``distributed`` and
+        ``cryptography``.
+        """
+
+        from .dask_cluster import DaskCluster
+
+        return DaskCluster(
+            self, num_workers, num_threads, worker_args, host, security, options
+        )
 
     def run(self, **options: object) -> Run:
         """Run the queue, or build from ``run_id`` without changing the next queue."""

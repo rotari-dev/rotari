@@ -16,6 +16,11 @@ function's value. `Rotari.map_function()` and
 `results(timeout=None, run=None, return_exceptions=False)`. See
 [Python functions as jobs](PYTHON_CLIENT.md#python-functions-as-jobs).
 
+`Rotari.dask_cluster(num_workers=N, num_threads=1, worker_args=(), host=None,
+security=True, **options)` returns a `DaskCluster`, a context manager with `run`,
+`dashboard_link`, `get_client()`, `wait_for_workers(count=1, timeout=None)`, and
+`close()`. See [Dask](PYTHON_FRAMEWORKS.md#dask).
+
 `Rotari.list_runs()` and `Rotari.get_run(name=None)` return `Run` handles;
 `Rotari.list_jobs(run=None, failed=False)`, `Run.list_jobs(failed=False)`, and
 `Rotari.get_job(name, run=None)` return `Job` handles, with the `state` they had

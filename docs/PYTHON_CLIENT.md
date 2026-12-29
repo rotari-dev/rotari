@@ -262,7 +262,8 @@ in a run, keeps to that run: its `show()` and `result()` are of that run even
 after a retry. `runs()` and `jobs()` are different: they return the rows of the
 `rotari runs` and `rotari jobs` commands, which cover recent work only.
 
-To search parameters with Optuna or W&B Sweeps, see
+To send many short calls to Dask workers that stay up, or to search parameters
+with Optuna or W&B Sweeps, see
 [Using rotari with other Python tools](PYTHON_FRAMEWORKS.md).
 
 ## Other operations
