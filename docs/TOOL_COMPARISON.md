@@ -1,7 +1,7 @@
 # Comparison with other tools
 
 This note compares rotari first with the tools it most directly replaces:
-shell background jobs, GNU Parallel, pueue, task-spooler, submitit, and
+shell background jobs, GNU Parallel, pueue, task-spooler, submitit, Dask, and
 hand-written scheduler submissions. It then compares it with workflow
 engines, which are often mentioned alongside it but do a different job, and
 with experiment trackers, which complement it. The
@@ -10,13 +10,17 @@ first part is based on clones of
 [task-spooler](https://github.com/justanhduc/task-spooler) (the GPU fork,
 2024-01-19), and [submitit](https://github.com/facebookincubator/submitit)
 (2026-01-14), taken on 2026-09-27, and on the
-[GNU Parallel manual](https://www.gnu.org/software/parallel/man.html).
+[GNU Parallel manual](https://www.gnu.org/software/parallel/man.html). The
+notes on Dask are based on the documentation of
+[Dask.distributed](https://distributed.dask.org/) and
+[Dask-Jobqueue](https://jobqueue.dask.org/), read on 2026-12-29.
 
 ## Batch job tools
 
 Rotari belongs with these tools, while also offering a small manifest format
 and a Python client for constructing and inspecting batches. Like them, it
-runs commands you already have, in the environment you already have. What it
+runs commands you already have, in the environment you already have; the
+Python client can also queue calls of Python functions. What it
 adds is a history: each run keeps its commands, every job's status, and its
 logs, on whichever backend it ran. A batch can be built from shell commands,
 a YAML/JSON/TOML manifest, or Python, then retried, edited, or reconciled
@@ -29,8 +33,9 @@ without turning rotari into a workflow engine.
 | pueue | a task in a daemon's queue | one machine | `restart --all-failed`, optionally `--edit` | task list until cleaned |
 | task-spooler | a task in a per-user server's queue | one machine, GPU-aware | add the command again | finished-task list, capped |
 | submitit | a Python function call | Slurm, local | resubmit from Python | job folders |
+| Dask | a Python function call, sent to running workers | local, or workers started on Slurm, PBS, LSF, SGE, and others | submit again from Python | none after the cluster stops |
 | `sbatch --array`, `queue.pl` | a script and an index | one scheduler | resubmit chosen indices | scheduler accounting |
-| rotari | a job in a queue, run as a batch | local, SSH, Slurm, PBS, LSF, SGE | `run --retry`, `retry`, or manifest/fingerprint matching can reuse or rerun selected work | every run, with lineage across related runs |
+| rotari | a command or Python function call in a queue, run as a batch | local, SSH, Slurm, PBS, LSF, SGE | `run --retry`, `retry`, or manifest/fingerprint matching can reuse or rerun selected work | every run, with lineage across related runs |
 
 ### Shell background jobs
 
@@ -90,12 +95,36 @@ results and exceptions to the caller. It handles preemption and
 checkpointing. Commands need wrapping in `CommandFunction`, and rerunning
 failures is up to the calling Python code.
 
-Choose it when the experiment driver is a Python program and the jobs are
-functions in it. Rotari's Python client can also
+Rotari's Python client can also
 [run functions as jobs](PYTHON_CLIENT.md#python-functions-as-jobs)
-(experimental): each becomes a command in the same queue as other commands,
-with the same history, logs, and retries, on any executor that shares the
-state directory. It does not checkpoint or requeue preempted functions.
+(experimental), with a similar interface: `result()`, `exception()`, and
+`done()` on each job. They differ in these ways:
+
+- Rotari's function jobs run on any executor that shares the state directory,
+  in the same queue as commands, which they can depend on. Their history,
+  logs, and retries are those of other jobs, and a later process can find them
+  by name.
+- One rotari job can make many short calls (`map_function()`), and a retry of
+  it makes only those that have not succeeded.
+- submitit's jobs start when they are submitted; rotari's start with `run()`.
+- Rotari does not checkpoint or requeue preempted functions.
+
+Choose submitit when the driver is a Python program, everything runs on Slurm,
+and functions need to checkpoint and resume after preemption.
+
+### Dask
+
+Dask runs Python function calls on workers that stay up between calls, with a
+`concurrent.futures`-style interface (`client.submit`, `client.map`) and
+parallel arrays and dataframes on top. Dask-Jobqueue starts those workers as
+jobs of Slurm, PBS, LSF, SGE, and other schedulers. The scheduler sees the
+workers, not the calls. A call can take another call's result as its input,
+and results stay in the workers' memory until they are collected.
+
+Choose it for many short calls, calls that pass data to each other, or data
+too large for one machine's memory. Rotari starts a process for each job and
+keeps its command, log, and result in files, which suits fewer, longer calls
+that you want to look up or retry later.
 
 ### Hand-written scheduler submissions
 
@@ -176,7 +205,7 @@ The table lists them in that order.
 | [Nextflow](https://www.nextflow.io/) | processes and channels (Groovy-based DSL) | the CLI | local, Slurm, PBS, LSF, SGE, and other HPC schedulers, Kubernetes, and cloud batch services | per-process containers or conda environments | `-resume` reuses cached task results |
 | [Dagu](https://dagu.sh/) | a YAML DAG | the CLI, Web UI, API, cron, and event triggers | local, SSH, containers, Kubernetes, distributed workers | the working directory, variables, and container in the YAML | step retry policies and `dagu retry` of a run |
 | [Airflow](https://airflow.apache.org/), [Prefect](https://www.prefect.io/), [Dagster](https://dagster.io/) | Python code | a scheduler, sensors, the UI, or the API | workers on the configured infrastructure | each task's operator or deployment settings | task retries and rerunning from the failed task |
-| rotari | shell commands, YAML/JSON/TOML manifests, or Python command lists | the user, from the CLI, Python, or API | local, SSH, Slurm, PBS, LSF, SGE | the shell that runs `rotari run`, or explicit job/run settings | `run --retry`, `retry`, fingerprint matching, and manifest reconciliation |
+| rotari | shell commands, YAML/JSON/TOML manifests, or Python (commands or function calls) | the user, from the CLI, Python, or API | local, SSH, Slurm, PBS, LSF, SGE | the shell that runs `rotari run`, or explicit job/run settings | `run --retry`, `retry`, fingerprint matching, and manifest reconciliation |
 
 What separates rotari from all of them:
 

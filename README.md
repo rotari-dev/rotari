@@ -125,7 +125,7 @@ in sequence:
 | --- | --- | --- |
 | **Shell (recommended starting point)** | [Shell quick start](#quick-start-shell) | Adding commands interactively or keeping a batch in a shell script. No new workflow format needed. |
 | **Manifest** | [Manifest quick start](#quick-start-manifest) | Keeping a batch in an editable YAML file, or exporting a run to revise and import later. |
-| **Python** | [Python quick start](#quick-start-python) | Submitting jobs from Python code and reading results as Python objects. Jobs still run as commands, not Python functions. |
+| **Python** | [Python quick start](#quick-start-python) | Submitting commands or Python functions from Python code and reading results as Python objects. |
 
 You can switch approaches later: for example, export a run created from shell
 commands as a manifest, or import a manifest with the Python client.
@@ -280,8 +280,7 @@ export, import options, and result reuse.
 ## Quick start: Python
 
 Install the [Python client](docs/PYTHON_CLIENT.md#installation), which includes the
-rotari executable on supported platforms. It submits command argument lists
-through the CLI:
+rotari executable on supported platforms. Queue commands as argument lists:
 
 ```python
 from rotari import Rotari
@@ -291,6 +290,24 @@ rotari.add(["python", "train.py", "--lr", "0.1"])
 rotari.run()
 result = rotari.show()
 ```
+
+To run a Python function as a job and get the value it returns (experimental),
+put the function in a module, here `evaluate.py`:
+
+```python
+from evaluate import evaluate
+from rotari import Rotari
+
+rotari = Rotari(project="evaluate")
+job = rotari.add_function(evaluate, args=("model.pt",), executor="local")
+rotari.run()
+print(job.result())
+```
+
+Use `executor="slurm"` or another scheduler to run it on a cluster. See
+[Python functions as jobs](docs/PYTHON_CLIENT.md#python-functions-as-jobs) for
+calling a function on many items, waiting for results, and functions defined
+in a script or notebook.
 
 The client can also [exchange manifests as dictionaries](docs/PYTHON_CLIENT.md#usage).
 See the [Python API reference](docs/python-api.md) for available methods and options.

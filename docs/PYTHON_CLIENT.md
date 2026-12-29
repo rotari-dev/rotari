@@ -445,8 +445,9 @@ see the same GPUs: to use several, give each job one, as with `num_jobs=4` and
 `executor_options=["--gres=gpu:1"]`.
 
 A job goes on after a call fails, and then fails itself. If a worker process
-dies, for example out of memory, the job stops. A retry of the job makes only the calls that have not
-succeeded. State, logs, and usage are those of the job, not of each call.
+dies, for example out of memory, the job stops. A retry of the job makes only
+the calls that have not succeeded. State, logs, and usage are those of the
+job, not of each call.
 
 ### Getting the values
 
