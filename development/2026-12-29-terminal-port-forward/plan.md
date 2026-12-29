@@ -21,9 +21,11 @@ without a hand-written `ssh -L`.
 - **A name, not a path** such as `/_launch/ID/`: a program the user started
   does not know it is served under a path, and one on the Web UI's own origin
   could call the rotari API as the signed-in user.
-- **Only ports of programs started from the user's own shells**, checked on
-  the host. Terminal output is not trusted text, so a printed address alone
-  relays nothing.
+- **Only ports that a process of the same user listens on**, checked on the
+  host. Terminal output is not trusted text, so a printed address alone
+  relays nothing. The process need not descend from a shell of this server: a
+  program kept running apart from the terminal (`nohup`, tmux, a local rotari
+  job) must open again after `rotari web` restarts.
 - **Only the signed-in user** opens a relayed port.
 - **First version: programs on the Web server's own host.** One on a compute
   node (`http://gpu01:8888`) needs another way to tell that the port is the
@@ -32,7 +34,8 @@ without a hand-written `ssh -L`.
 What it does not do, unlike a port opened on the user's machine as VS Code
 does: carry anything but HTTP and WebSocket, or serve an application that has
 `localhost:8000` fixed in it, such as a page calling an API on another port.
-It ends with `rotari web`, as the shells and what runs in them do.
+The relay ends with `rotari web`. A program still tied to one of its shells
+ends too; any other keeps running and opens again once the server is back.
 
 ## To decide
 
