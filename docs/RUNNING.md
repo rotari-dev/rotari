@@ -179,6 +179,10 @@ where native arrays are not applicable. Array tasks receive:
 - `ROTARI_ARRAY_LAST`: last task number
 - `ROTARI_ARRAY_SIZE`: total task count
 
+Only array tasks have them. If a task itself runs `rotari run`, the jobs of that
+run do not see the task's number; give it to them with
+`--env SHARD=$ROTARI_ARRAY_TASK_ID`.
+
 Native scheduler arrays map their index variables into these values, such as
 `SLURM_ARRAY_TASK_ID`, `PBS_ARRAY_INDEX`, or `LSB_JOBINDEX`.
 

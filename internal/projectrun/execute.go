@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
@@ -766,6 +767,9 @@ func (runner Runner) PrepareJobEnvironments(paths state.ProjectPaths, options Op
 	if err != nil {
 		return fmt.Errorf("read the run's context: %w", err)
 	}
+	if err := dropSurroundingArrayTask(options); err != nil {
+		return err
+	}
 	cwd := context.CWD
 	bin, _ := os.Executable()
 	inherited := make(map[string]string)
@@ -801,6 +805,24 @@ func (runner Runner) PrepareJobEnvironments(paths state.ProjectPaths, options Op
 			return state.SafeJoin(runDir, job.ID)
 		},
 	})
+	return nil
+}
+
+// dropSurroundingArrayTask removes, from this process and so from what local
+// jobs and submit commands inherit, the variables of an array task that the
+// run was started from. A variable that the declared environment passes stays.
+func dropSurroundingArrayTask(options Options) error {
+	if effectiveEnvironmentMode(options.EnvMode) != model.EnvModeAll {
+		return nil
+	}
+	for _, name := range []string{model.EnvArrayTaskID, model.EnvArrayFirst, model.EnvArrayLast, model.EnvArraySize} {
+		if slices.Contains(options.EnvPass, name) {
+			continue
+		}
+		if err := os.Unsetenv(name); err != nil {
+			return fmt.Errorf("unset the surrounding array task's %s: %w", name, err)
+		}
+	}
 	return nil
 }
 

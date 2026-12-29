@@ -57,7 +57,10 @@
   `--env=NONE` suppresses ordinary caller variables. Both modes preserve
   rotari-managed job metadata and the job's own `--env` values; job values
   override caller values, and rotari metadata is authoritative on name
-  collisions. Rotari uses each executor's native environment transfer option
+  collisions. A run started from within an array task does not pass that task's
+  `ROTARI_ARRAY_*` variables on under `ALL`, unless `pass` names them: only the
+  run's own array tasks have them (`TestSurroundingArrayTaskIsNotInherited`).
+  Rotari uses each executor's native environment transfer option
   where available and compensates for documented executor differences. The
   Scheduler-generated variables may be present when a scheduler supplies them;
   rotari guarantees propagation of caller values, not an identical set of

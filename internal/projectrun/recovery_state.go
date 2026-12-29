@@ -229,8 +229,8 @@ func collectEnvironmentFingerprints(mode string, passed []string, key []byte) ma
 }
 
 // inheritedEnvironment returns the variables of this process that a run's
-// jobs take from it: every one but the login session's in mode ALL, else the
-// passed ones, nil for one that is not set.
+// jobs take from it: in mode ALL every one but the login session's and those of
+// a surrounding array task, else the passed ones, nil for one that is not set.
 func inheritedEnvironment(mode string, passed []string) map[string]*string {
 	values := make(map[string]*string)
 	if mode == model.EnvModeAll {
@@ -270,8 +270,10 @@ func environmentDigests(values map[string]*string, key []byte) map[string]string
 	return digests
 }
 
+// volatileEnvironmentName reports a variable that may differ when a run is
+// continued: the login session's, or a surrounding array task's.
 func volatileEnvironmentName(name string) bool {
-	if name == "TERM" || name == "SHLVL" || name == "PWD" || name == "OLDPWD" ||
+	if model.IsArrayTaskVariable(name) || name == "TERM" || name == "SHLVL" || name == "PWD" || name == "OLDPWD" ||
 		name == "_" || name == "DISPLAY" {
 		return true
 	}

@@ -1308,6 +1308,43 @@ echo 123
 	}
 }
 
+func TestSurroundingArrayTaskIsNotInherited(t *testing.T) {
+	covers(t, "RUN-3")
+	e := support.NewEnv(t)
+	// A fake sbatch that exports the caller's variables, as the real one does.
+	const submit = `#!/bin/sh
+for arg; do last=$arg; done
+sh "$last" || exit 1
+echo 123
+`
+	if err := os.WriteFile(filepath.Join(e.Root, "sbatch"), []byte(submit), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	e.Setenv("PATH", e.Root+":/usr/bin:/bin")
+	for _, name := range []string{"TASK_ID", "FIRST", "LAST", "SIZE"} {
+		e.Setenv("ROTARI_ARRAY_"+name, "7")
+	}
+	add := func(out, value string, options ...string) {
+		arguments := append([]string{"add", "-p", "inner"}, options...)
+		e.MustRotari(append(arguments, "--", "sh", "-c", `echo "`+value+`" > "$1"`, "job", filepath.Join(e.Root, out))...)
+	}
+	const all = "${ROTARI_ARRAY_TASK_ID-unset} ${ROTARI_ARRAY_FIRST-unset} ${ROTARI_ARRAY_LAST-unset} ${ROTARI_ARRAY_SIZE-unset}"
+	add("local", all)
+	add("slurm", all, "-e", "slurm")
+	add("array", all, "--array", "3")
+	add("explicit", "$ROTARI_ARRAY_TASK_ID", "--env", "ROTARI_ARRAY_TASK_ID=5")
+	e.MustRotari("run", "-p", "inner", "--quiet")
+	for out, want := range map[string]string{
+		"local": "unset unset unset unset\n", "slurm": "unset unset unset unset\n",
+		"array": "3 3 3 1\n", "explicit": "5\n",
+	} {
+		got, err := os.ReadFile(filepath.Join(e.Root, out))
+		if err != nil || string(got) != want {
+			t.Errorf("%s job's array variables = %q, %v; want %q", out, got, err, want)
+		}
+	}
+}
+
 func TestRunUsesCallersDirectoryAndEnvironment(t *testing.T) {
 	covers(t, "RUN-3")
 	e := support.NewEnv(t)

@@ -82,9 +82,9 @@ const (
 	envJobDir                    = model.EnvJobDir
 	envCWD                       = "ROTARI_CWD"
 	envArrayTaskID               = model.EnvArrayTaskID
-	envArrayFirst                = "ROTARI_ARRAY_FIRST"
-	envArrayLast                 = "ROTARI_ARRAY_LAST"
-	envArraySize                 = "ROTARI_ARRAY_SIZE"
+	envArrayFirst                = model.EnvArrayFirst
+	envArrayLast                 = model.EnvArrayLast
+	envArraySize                 = model.EnvArraySize
 )
 
 var propagatedEnvironmentVariables = []string{

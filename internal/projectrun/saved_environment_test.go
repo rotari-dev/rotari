@@ -95,3 +95,18 @@ func TestSavedEnvironmentThatWasEditedIsRefused(t *testing.T) {
 		}
 	}
 }
+
+func TestSurroundingArrayTaskDoesNotBlockContinuation(t *testing.T) {
+	t.Setenv(model.EnvArrayTaskID, "7")
+	runDir, options := beginSaved(t, Options{EnvMode: model.EnvModeAll})
+	if err := os.Unsetenv(model.EnvArrayTaskID); err != nil {
+		t.Fatal(err)
+	}
+	saved, changed, err := ContinuationEnvironment(runDir, options)
+	if err != nil || len(changed) != 0 {
+		t.Fatalf("changed = %v, err = %v", changed, err)
+	}
+	if slices.Contains(saved.Environ(), model.EnvArrayTaskID+"=7") {
+		t.Fatal("the saved environment has the surrounding array task")
+	}
+}

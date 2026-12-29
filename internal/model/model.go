@@ -626,6 +626,23 @@ const EnvJobDir = "ROTARI_JOB_DIR"
 // cmd/rotari's envArrayTaskID constant.
 const EnvArrayTaskID = "ROTARI_ARRAY_TASK_ID"
 
+// These describe an array task's array to it.
+const (
+	EnvArrayFirst = "ROTARI_ARRAY_FIRST"
+	EnvArrayLast  = "ROTARI_ARRAY_LAST"
+	EnvArraySize  = "ROTARI_ARRAY_SIZE"
+)
+
+// IsArrayTaskVariable reports a variable that only an array task has. A run
+// started from within a task does not pass that task's on to its own jobs.
+func IsArrayTaskVariable(name string) bool {
+	switch name {
+	case EnvArrayTaskID, EnvArrayFirst, EnvArrayLast, EnvArraySize:
+		return true
+	}
+	return false
+}
+
 // EnvLabelFile names the file, in each attempt's directory, that the job
 // may write one line to; rotari shows it as the attempt's label.
 const EnvLabelFile = "ROTARI_LABEL_FILE"
