@@ -134,6 +134,10 @@ apply when you have not read it.
   unknown coordinator ownership only after independently confirming it has
   stopped. If continuation refuses unsupported recovery state, preview
   `rotari unlock -r RUN_ID --dry-run` and follow its recovery guidance instead.
+- If this guide and `rotari COMMAND --help` do not answer a question, find the
+  page to read in https://rotari-dev.github.io/rotari/docs/llms.txt. It
+  describes the newest version, so an option may be missing here: `--help`
+  decides.
 
 ## Typical loop
 
