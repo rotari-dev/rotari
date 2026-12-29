@@ -2,6 +2,7 @@ package webui
 
 import (
 	"encoding/json"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -31,13 +32,33 @@ func TestStaticDemoRecordsShells(t *testing.T) {
 	t.Setenv("NOT_FOR_THE_DEMO", "leaked")
 	baseDir, dir := t.TempDir(), t.TempDir()
 	day := time.Now().Add(-2 * time.Hour)
+	const run = "20261230-010203-0123abcd"
 	writeActivityRun(t, baseDir, "train", "run-1", "", day, day.Add(time.Hour))
+	writeActivityRun(t, baseDir, "train", run, "", day, day.Add(time.Hour))
+	outside := filepath.Join(t.TempDir(), "outside.txt")
+	for path, content := range map[string]string{
+		filepath.Join(dir, "out", "scores.csv"): "a,b\n1,2\n",
+		filepath.Join(dir, "train.sh"):          "echo hello\n",
+		filepath.Join(dir, "my notes.txt"):      "one\ntwo\n",
+		filepath.Join(dir, "raw.bin"):           "\x00\x01",
+		outside:                                 "outside\n",
+	} {
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Symlink(outside, filepath.Join(dir, "linked.txt")); err != nil {
+		t.Fatal(err)
+	}
 	spec, err := json.Marshal(staticDemoTerminal{
 		Shell: bash,
 		Env:   map[string]string{"HOME": dir, "PATH": os.Getenv("PATH"), "HOSTNAME": "demo"},
 		Shells: []staticDemoTerminalShell{
 			{Name: "first", Dir: dir, Commands: []string{"echo six-$((2*3))[$NOT_FOR_THE_DEMO]", "false"}},
-			{Name: "second", Dir: dir, Commands: []string{"echo '</script>'"}},
+			{Name: "second", Dir: dir, Commands: []string{"echo '</script>'", "echo " + run + " 20261230-010203-ffffffff ./out out/scores.csv, train.sh:1: raw.bin:1 " + outside, `echo 'File "my notes.txt", line 2'`}},
 		},
 	})
 	if err != nil {
@@ -82,6 +103,33 @@ func TestStaticDemoRecordsShells(t *testing.T) {
 	for _, key := range []string{"/_terminal/here?basedir=", "/_terminal/here?project=train", terminalShellsPath + "/" + listed.Shells[0].ID + "/commands"} {
 		if recorded.Answers[key].Status != 200 {
 			t.Errorf("%s was not recorded", key)
+		}
+	}
+	texts := map[string]string{}
+	for _, link := range recorded.Links[listed.Shells[1].ID][dir] {
+		texts[link.Text] = link.Kind
+	}
+	// Neither a run that is not there, nor a file the demo has nothing to show for.
+	if want := map[string]string{run: "run", "./out": "dir", "out/scores.csv": "file", "train.sh:1": "file", "my notes.txt:2": "file"}; !maps.Equal(texts, want) {
+		t.Errorf("links %v, want %v", texts, want)
+	}
+	for _, folder := range []string{dir, filepath.Join(dir, "out")} {
+		if recorded.Answers[terminalFilesPath+"?path="+folder].Status != 200 {
+			t.Errorf("the files of %s were not recorded", folder)
+		}
+	}
+	for path, want := range map[string]string{"out/scores.csv": "index.html", "train.sh": ""} {
+		view := recorded.Views[filepath.Join(dir, path)]
+		if view.Table != (want != "") {
+			t.Errorf("%s has view %+v", path, view)
+		}
+		if _, err := os.Stat(filepath.Join(outputDir, view.Path, want)); err != nil {
+			t.Error(err)
+		}
+	}
+	for _, path := range []string{"raw.bin", "linked.txt"} {
+		if view, ok := recorded.Views[filepath.Join(dir, path)]; ok {
+			t.Errorf("%s has view %+v, want none", path, view)
 		}
 	}
 	for page, source := range map[string]string{

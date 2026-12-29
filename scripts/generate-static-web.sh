@@ -448,8 +448,9 @@ cat >"${terminal}" <<JSON
      "commands": ["rotari projects", "rotari show -p nightly",
                   "rotari show -p shards --failed-logs"]},
     {"name": "training", "dir": "${shell_home}/experiment",
-     "commands": ["ls --color=always", "cat conf/train.yaml", "sh train.sh --config conf/train.yaml",
-                  "grep -n accuracy results/eval.csv", "head -n 5 results/metrics.csv"]}
+     "commands": ["ls --color=always", "sh train.sh --config conf/train.yaml",
+                  "grep -n accuracy results/eval.csv", "ls results/*.csv evaluation/*.csv",
+                  "head -n 5 results/metrics.csv", "grep -n results train.sh conf/train.yaml"]}
   ]
 }
 JSON

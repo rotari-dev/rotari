@@ -44,6 +44,33 @@ await withPage(cdp, input.base, { width: 1400, height: 900, settleMs: 200 }, asy
   await until('Commands to offer the fold', 'Boolean(' + fold + ')');
   await page.evaluate(fold + '.click()');
   await until('the fold', shows('lines folded'));
+  // The Explorer lists what was recorded, and opens a file.
+  const row = (name) => '[...document.querySelectorAll(".terminal-explorer-row")].find((row) => row.querySelector(".terminal-explorer-name")?.textContent === ' + JSON.stringify(name) + ')';
+  const opened = (part) => 'window.openedPages.some((url) => url.includes(' + JSON.stringify(part) + '))';
+  await page.evaluate('window.openedPages = []; window.open = (url) => { window.openedPages.push(url); return null; }; 0');
+  await until('the folder', 'Boolean(' + row('notes') + ')');
+  await page.evaluate(row('notes') + '.click()');
+  await until('the file', 'Boolean(' + row('todo.py') + ')');
+  await page.evaluate(row('todo.py') + '.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }))');
+  await until('the file to open', opened('/demo/terminal/files/'));
+  const file = await fetch(await page.evaluate('window.openedPages[0]')).then((answer) => answer.text());
+  if (!file.includes('buy milk')) throw new Error('the file shows something else: ' + file);
+  await page.evaluate(row('notes') + '.click()');
+  await until('the folder to close', '!' + row('todo.py'));
+  // Links in the output lead to the Explorer and to the demo's own pages.
+  const follow = async (text, done) => {
+    const at = await page.evaluate('(() => { const walker = [...document.querySelectorAll(".terminal-pane .xterm-rows > div")].filter((line) => line.textContent.startsWith(' + JSON.stringify(text) + ')).pop(); const box = walker.getBoundingClientRect(); return { x: box.left + 30, y: box.top + box.height / 2 }; })()');
+    for (let i = 0; i < 50; i++) {
+      await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: at.x + (i % 2), y: at.y });
+      await sleep(100);
+      if (!(await page.evaluate('Boolean(document.querySelector(".terminal-pane .xterm-cursor-pointer"))'))) continue;
+      for (const type of ['mousePressed', 'mouseReleased']) await page.send('Input.dispatchMouseEvent', { type, x: at.x, y: at.y, button: 'left', clickCount: 1 });
+      break;
+    }
+    await until(text + ' to lead somewhere', done);
+  };
+  await follow('./notes', 'Boolean(' + row('todo.py') + ') && !' + row('notes'));
+  await follow(input.run, 'location.pathname.endsWith("/run/" + ' + JSON.stringify(input.run) + ' + "/") && location.pathname.startsWith("/demo/project/")');
   // The panel stays open on the next page, one written by the server.
   await page.send('Page.navigate', { url: input.base + 'jobs/' });
   await until('the shells on Recent jobs', 'location.pathname.endsWith("/jobs/") && ' + shows('second-shell'));
@@ -54,8 +81,9 @@ process.exit(0);
 `
 
 // TestStaticDemoTerminalInBrowser opens the terminal of a demo served below a path, as
-// GitHub Pages serves the published one: its recorded shells show, split, and fold, and
-// typing says that nothing runs.
+// GitHub Pages serves the published one: its recorded shells show, split, and fold, its
+// Explorer and the links in its output open what was recorded, and typing says that
+// nothing runs.
 func TestStaticDemoTerminalInBrowser(t *testing.T) {
 	chrome, node, helper := browserCheckTools(t)
 	bash, err := exec.LookPath("bash")
@@ -63,13 +91,19 @@ func TestStaticDemoTerminalInBrowser(t *testing.T) {
 		t.Skip("no bash here")
 	}
 	e := support.NewEnv(t)
-	e.CreateFinishedRun()
+	run := e.CreateFinishedRun().RunID
+	if err := os.MkdirAll(filepath.Join(e.Root, "work", "notes"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(e.Root, "work", "notes", "todo.py"), []byte("# buy milk\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	spec, err := json.Marshal(map[string]any{
 		"shell": bash,
 		"env":   map[string]string{"HOME": e.Root, "PATH": os.Getenv("PATH"), "PS1": "$ "},
 		"shells": []map[string]any{
-			{"name": "first", "dir": e.Root, "commands": []string{"seq 101 140"}},
-			{"name": "second", "dir": e.Root, "commands": []string{"echo second-shell"}},
+			{"name": "first", "dir": filepath.Join(e.Root, "work"), "commands": []string{"seq 101 140"}},
+			{"name": "second", "dir": filepath.Join(e.Root, "work"), "commands": []string{"echo second-shell", "echo ./notes", "echo " + run}},
 		},
 	})
 	if err != nil {
@@ -83,7 +117,7 @@ func TestStaticDemoTerminalInBrowser(t *testing.T) {
 	e.MustRotari("web", "--static-dir", site, "--static-demo", "--static-demo-terminal", specPath)
 	server := httptest.NewServer(http.StripPrefix("/demo/", http.FileServer(http.Dir(site))))
 	defer server.Close()
-	input, err := json.Marshal(map[string]string{"chrome": chrome, "base": server.URL + "/demo/"})
+	input, err := json.Marshal(map[string]string{"chrome": chrome, "base": server.URL + "/demo/", "run": run})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -13,10 +13,11 @@ panes, and the panel's positions. Nothing can be run, and typing says so.
 ## Scope
 
 The first version, agreed with the user on 2026-12-30: two recorded shells,
-splitting, and folding. Left out, and hidden rather than shown broken: starting,
-ending, renaming, and moving shells, the project list and link, All shells,
-Explorer, Table viewer, launching, recent directories, Ports, transcripts, Clear,
-and the panel's own window. Paths and IDs in output are not links.
+splitting, and folding. The second, agreed the same day: Explorer, and the links in
+output. Left out, and hidden rather than shown broken: starting, ending, renaming,
+and moving shells, the project list and link, All shells, launching, recent
+directories, Ports, transcripts, Clear, the panel's own window, and every change,
+upload, and download in the Explorer.
 
 ## Decisions
 
@@ -37,6 +38,18 @@ and the panel's own window. Paths and IDs in output are not links.
   every page before `web_shell.js`, which looks for `window.staticTerminal` there.
   It stands in for `fetch` and the WebSocket. xterm.js is copied to `terminal/` and
   loaded only when the panel opens, as on the live server.
+- **Explorer and links are recorded answers too.** The export asks the live handler
+  for the files of every folder below the shells' directories, and about every word of
+  the output that the page could take for a link; the page's own questions are then
+  answered from those. The words are found once more in Go, which may ask about more
+  than the page does, but must not ask about less.
+- **A file opens in what a static page can show**: a table in a Table viewer snapshot,
+  an image, audio, or video as it is, and other text as a `.txt` copy, all in
+  `terminal/files/`. A file with none of these has no Open and is no link. Copies stop
+  at the size the artifact pages' text does. Symbolic links are not followed, and a
+  directory with over 500 files and folders fails the export, so that one given by
+  mistake is not published.
+- **A folder in the output opens in the Explorer**, where the live page starts a shell.
 - **What the demo cannot do is refused with a reason**, never answered as if done.
 
 ## Validation
@@ -44,10 +57,10 @@ and the panel's own window. Paths and IDs in output are not links.
 - Go: an export records the shells with their marks, loads the script on every page
   by a relative path, and fails for a bad file or a command that does not end. An
   export without the option has no terminal.
-- In a browser: open, both tabs, split, fold, typing's message, another page.
+- In a browser: open, both tabs, split, fold, typing's message, a file from the
+  Explorer, a folder's and a run's link in output, another page.
 - `scripts/generate-static-web.sh`, looked at in a browser.
 
 ## Status
 
-The first version is implemented. Explorer and links in output could follow, from
-recorded answers, if the user wants them.
+Both versions are implemented.

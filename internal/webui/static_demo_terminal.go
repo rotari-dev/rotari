@@ -5,16 +5,21 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
+	"github.com/rotari-dev/rotari/internal/tableview"
 	"github.com/rotari-dev/rotari/internal/terminal"
 	webprojection "github.com/rotari-dev/rotari/internal/web"
 )
@@ -37,6 +42,8 @@ const (
 	staticTerminalCols = 80
 	// staticTerminalWait is how long a shell may take to its next prompt.
 	staticTerminalWait = 30 * time.Second
+	// staticTerminalFilesLimit is the most files and folders the Explorer may record.
+	staticTerminalFilesLimit = 500
 	// staticTerminalPrompt is the mark at a prompt's end (OSC 133;B), where a shell
 	// with rotari's integration reads its next command.
 	staticTerminalPrompt = "\x1b]133;B\a"
@@ -64,6 +71,19 @@ type staticTerminalRecording struct {
 	Answers map[string]staticRecording `json:"answers"`
 	// Output is what each shell printed, by its ID.
 	Output map[string][]byte `json:"output"`
+	// Links are the words of each shell's output that are links, by its ID and the
+	// directory that the command which printed them ran in.
+	Links map[string]map[string][]terminalLink `json:"links"`
+	// Views are what the demo opens the files below the shells' directories in, by
+	// their paths; it has none for a file that neither the Table viewer nor a browser
+	// shows.
+	Views map[string]staticTerminalView `json:"views"`
+}
+
+// staticTerminalView is a page or a copy of a file, by its path from the export's root.
+type staticTerminalView struct {
+	Path  string `json:"path"`
+	Table bool   `json:"table"`
 }
 
 func readStaticDemoTerminal(name string) (staticDemoTerminal, error) {
@@ -128,8 +148,9 @@ func (s site) recordStaticTerminal(state webprojection.State) (recording *static
 	options.StaticDemo = false
 	options.Terminal = keeper
 	handler := newSite(options).handler()
-	ask := func(method, target string) (staticRecording, error) {
-		request := httptest.NewRequest(method, target, nil)
+	ask := func(method, target, body string) (staticRecording, error) {
+		request := httptest.NewRequest(method, target, strings.NewReader(body))
+		request.Header.Set(headerContentType, "application/json")
 		// The terminal answers a direct connection to localhost.
 		request.Host, request.RemoteAddr = "localhost", "127.0.0.1:1"
 		response := httptest.NewRecorder()
@@ -140,12 +161,12 @@ func (s site) recordStaticTerminal(state webprojection.State) (recording *static
 		return staticRecording{Status: response.Code, ContentType: response.Header().Get(headerContentType), Body: response.Body.String()}, nil
 	}
 
-	recording = &staticTerminalRecording{Answers: map[string]staticRecording{}, Output: map[string][]byte{}}
+	recording = &staticTerminalRecording{Answers: map[string]staticRecording{}, Output: map[string][]byte{}, Links: map[string]map[string][]terminalLink{}, Views: map[string]staticTerminalView{}}
 	// Keyed by the target, with a project's name as it is.
 	targets := map[string]string{}
 	for _, shell := range demo.Shells {
 		query := url.Values{"basedir": {""}, "dir": {shell.Dir}, "rows": {fmt.Sprint(staticTerminalRows)}, "cols": {fmt.Sprint(staticTerminalCols)}}
-		answer, err := ask(http.MethodPost, terminalShellsPath+"?"+query.Encode())
+		answer, err := ask(http.MethodPost, terminalShellsPath+"?"+query.Encode(), "")
 		if err != nil {
 			return nil, err
 		}
@@ -161,8 +182,21 @@ func (s site) recordStaticTerminal(state webprojection.State) (recording *static
 			return nil, fmt.Errorf("static demo terminal: shell %q: %w", shell.Name, err)
 		}
 		recording.Output[started.ID] = output
-		commands := terminalShellsPath + "/" + started.ID + "/" + terminalCommandsName
-		targets[commands] = commands
+		for _, name := range []string{terminalCommandsName, terminalPreviewName} {
+			target := terminalShellsPath + "/" + started.ID + "/" + name
+			targets[target] = target
+		}
+		files := terminalFilesPath + "?shell=" + started.ID
+		targets[files] = files
+	}
+	folders := map[string]bool{}
+	for _, shell := range demo.Shells {
+		if err := recording.addFiles(shell.Dir, folders); err != nil {
+			return nil, fmt.Errorf("static demo terminal: shell %q: %w", shell.Name, err)
+		}
+	}
+	for folder := range folders {
+		targets[terminalFilesPath+"?path="+folder] = terminalFilesPath + "?" + url.Values{"path": {folder}}.Encode()
 	}
 	targets[terminalShellsPath] = terminalShellsPath
 	targets[terminalHerePath+"?basedir="] = terminalHerePath + "?basedir="
@@ -170,11 +204,129 @@ func (s site) recordStaticTerminal(state webprojection.State) (recording *static
 		targets[terminalHerePath+"?project="+queue.QueueName] = terminalHerePath + "?" + url.Values{"project": {queue.QueueName}}.Encode()
 	}
 	for key, target := range targets {
-		if recording.Answers[key], err = ask(http.MethodGet, target); err != nil {
+		if recording.Answers[key], err = ask(http.MethodGet, target, ""); err != nil {
 			return nil, err
 		}
 	}
+	for id, output := range recording.Output {
+		recording.Links[id] = map[string][]terminalLink{}
+		dirs, words := staticTerminalWords(output)
+		for _, dir := range dirs {
+			links := []terminalLink{}
+			for asked := range slices.Chunk(words, linkCandidatesLimit) {
+				body, err := json.Marshal(terminalLinksRequest{Candidates: asked, Dir: dir})
+				if err != nil {
+					return nil, err
+				}
+				answer, err := ask(http.MethodPost, terminalShellsPath+"/"+id+"/"+terminalLinksName, string(body))
+				if err != nil {
+					return nil, err
+				}
+				var found terminalLinksResponse
+				if err := json.Unmarshal([]byte(answer.Body), &found); err != nil {
+					return nil, fmt.Errorf("static demo terminal: %w", err)
+				}
+				for _, link := range found.Links {
+					// A path is a link where the demo has something to show for it.
+					if link.Link != "" || folders[link.Path] || recording.Views[link.Path].Path != "" {
+						links = append(links, link)
+					}
+				}
+			}
+			recording.Links[id][dir] = links
+		}
+	}
 	return recording, nil
+}
+
+// addFiles finds the folders below dir, and what the demo opens each file there in.
+// Symbolic links are listed but not followed, so nothing from elsewhere is copied.
+func (recording *staticTerminalRecording) addFiles(dir string, folders map[string]bool) error {
+	return filepath.WalkDir(dir, func(name string, entry fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if entry.IsDir() {
+			folders[name] = true
+			return nil
+		}
+		if !entry.Type().IsRegular() || recording.Views[name].Path != "" {
+			return nil
+		}
+		// A directory given by mistake, such as a home, must not be published.
+		if len(recording.Views)+len(folders) >= staticTerminalFilesLimit {
+			return fmt.Errorf("%s holds over %d files and folders", dir, staticTerminalFilesLimit)
+		}
+		at := fmt.Sprintf("%s/files/%d", staticTerminalDirectory, len(recording.Views))
+		if staticTableViewAccepts(name) {
+			recording.Views[name] = staticTerminalView{Path: at + "/", Table: true}
+			return nil
+		}
+		info, err := entry.Info()
+		if err != nil {
+			return err
+		}
+		if info.Size() > staticArtifactTextLimit {
+			return nil
+		}
+		if tableview.IsMediaFile(name) {
+			recording.Views[name] = staticTerminalView{Path: at + strings.ToLower(filepath.Ext(name))}
+			return nil
+		}
+		content, err := os.ReadFile(name)
+		if err != nil {
+			return err
+		}
+		if utf8.Valid(content) && !bytes.ContainsRune(content, 0) {
+			// Browsers show this as text, and download many other extensions.
+			recording.Views[name] = staticTerminalView{Path: at + ".txt"}
+		}
+		return nil
+	})
+}
+
+var (
+	staticTerminalEscape = regexp.MustCompile("\x1b(?:\\][^\x07\x1b]*(?:\x07|\x1b\\\\)|\\[[0-?]*[ -/]*[@-~]|[=>])")
+	staticTerminalDir    = regexp.MustCompile("\x1b\\]7;file://[^/\x07]*(/[^\x07]*)\x07")
+	staticTerminalWord   = regexp.MustCompile("[^\\s\"'`<>()\\[\\]{},;|]+")
+	staticTerminalID     = regexp.MustCompile(`\b(?:[0-9]{8}-[0-9]{6}-[0-9a-f]{8}|[0-9a-f]{9}(?:-[0-9]+)?)\b`)
+	staticTerminalAt     = regexp.MustCompile(`^[^:]+:[0-9]+(?::[0-9]+)?`)
+	// A path as a Python traceback says it.
+	staticTerminalTraceback = regexp.MustCompile(`\bFile "([^"\r\n]+)", line ([0-9]+)`)
+)
+
+// staticTerminalWords are the directories an output says its commands ran in, and every
+// word of it that the page may ask about (linkCandidates in web_shell.js): run and job
+// IDs, paths, names with a line, and a traceback's files. It may give more than the page asks.
+func staticTerminalWords(output []byte) (dirs, words []string) {
+	seen := map[string]bool{}
+	for _, match := range staticTerminalDir.FindAllSubmatch(output, -1) {
+		if dir, err := url.PathUnescape(string(match[1])); err == nil && !seen[dir] {
+			seen[dir] = true
+			dirs = append(dirs, dir)
+		}
+	}
+	seen = map[string]bool{}
+	add := func(word string) {
+		if word != "" && len(word) <= linkCandidateLimit && utf8.ValidString(word) && !seen[word] {
+			seen[word] = true
+			words = append(words, word)
+		}
+	}
+	text := string(staticTerminalEscape.ReplaceAll(output, nil))
+	for _, id := range staticTerminalID.FindAllString(text, -1) {
+		add(id)
+	}
+	for _, traced := range staticTerminalTraceback.FindAllStringSubmatch(text, -1) {
+		add(traced[1] + ":" + traced[2])
+	}
+	for _, word := range staticTerminalWord.FindAllString(text, -1) {
+		add(staticTerminalAt.FindString(word))
+		if strings.Contains(word, "/") {
+			add(strings.TrimRight(word, ".,:;!?"))
+		}
+	}
+	return dirs, words
 }
 
 // runStaticTerminalShell types each command at a prompt of the shell and returns
@@ -261,6 +413,22 @@ func writeStaticTerminal(outputDir string, recording *staticTerminalRecording) e
 			continue
 		}
 		if err := os.WriteFile(filepath.Join(directory, path.Base(name)), []byte(asset.content), 0o644); err != nil {
+			return err
+		}
+	}
+	for name, view := range recording.Views {
+		target := filepath.Join(outputDir, filepath.FromSlash(view.Path))
+		if view.Table {
+			if _, err := GenerateStaticTableView(name, target); err != nil {
+				return err
+			}
+			continue
+		}
+		content, err := os.ReadFile(name)
+		if err != nil {
+			return err
+		}
+		if err := writeStaticWebPage(target, string(content)); err != nil {
 			return err
 		}
 	}

@@ -20,7 +20,8 @@ are not part of the `rotari` command-line interface. Runnable samples are in
   `--static-demo-searches`, the script's example History searches, and, with
   `--static-demo-apps`, a recorded TensorBoard, and, with
   `--static-demo-terminal`, two shells for the terminal panel, which run the
-  script's commands as the demo is exported. Needs a Python with the
+  script's commands as the demo is exported, and copies of the files below their
+  directories for its Explorer. Needs a Python with the
   `tensorboard` package (`TENSORBOARD_PYTHON`, by default `python3`). Every
   page of the demo opens with a "Static demo" banner.
 - `screenshot-web.sh`: screenshot every page of the static web demo at desktop

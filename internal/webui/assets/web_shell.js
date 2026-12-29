@@ -2667,6 +2667,10 @@ function shellWord(value) {
   // goToPage takes the page to a path of this server. A window of the panel's own takes
   // the page it belongs to there too, and follows it.
   const goToPage = (path) => {
+    if (demo) {
+      location.assign(demo.href(path));
+      return;
+    }
     if (inWindow) {
       if (window.opener && !window.opener.closed) {
         // Navigate the opener before replacing this document. A posted message
@@ -4655,9 +4659,9 @@ function shellWord(value) {
     hoverPath: "", // A closed folder held over while dragging.
   };
   try {
-    explorer.open = !demo && localStorage.getItem(explorerOpenKey) !== "0";
+    explorer.open = localStorage.getItem(explorerOpenKey) !== "0";
   } catch {
-    explorer.open = !demo;
+    explorer.open = true;
   }
   const explorerIcons = {
     explorer: ["M1.5 3.5h4.5l1.5 1.5h6.5v8h-12.5z", "M1.5 6.5h12.5"],
@@ -4875,7 +4879,13 @@ function shellWord(value) {
   };
   const openShellInViewer = (shell) =>
     openTableViewer({ shell: shell.id }, shellName(shell));
-  const openInViewer = (path) => openTableViewer({ path }, path);
+  const openInViewer = (path) => {
+    if (!demo) return openTableViewer({ path }, path);
+    const view = demo.view(path);
+    if (!view) showNote(path + " was not recorded in this demo.", 6000);
+    else if (!view.table || !window.openViewTab(view.href, "Table viewer"))
+      window.open(view.href, "_blank", "noopener");
+  };
   // openShellInEditor opens the directory a shell is in now.
   const openShellInEditor = async (id) => {
     const { cwd, cwd_error, error } = await fetchShellJSON(id, "preview");
@@ -5510,7 +5520,6 @@ function shellWord(value) {
   // said it (OSC 7): relative paths are resolved there, none at all when it could not be
   // read, and where the shell is now when no shell said.
   const askLinks = async (id, asked, place = null) => {
-    if (demo) return null;
     const texts = place?.unknown
       ? asked.filter((text) => !relativePath(text))
       : asked;
@@ -5642,15 +5651,26 @@ function shellWord(value) {
         "Open this job of " +
         link.project +
         "; Ctrl- or Cmd-click opens a new tab",
-      dir: "Open a new terminal tab in " + link.path + "; right-click for more",
-      file: "Open " + link.path + " in the Table viewer; right-click for more",
+      dir: demo
+        ? "Show " + link.path + " in the Explorer; right-click for more"
+        : "Open a new terminal tab in " + link.path + "; right-click for more",
+      file:
+        "Open " +
+        link.path +
+        (demo ? "" : " in the Table viewer") +
+        "; right-click for more",
     })[link.kind] || "";
   const followOutputLink = (link, event) => {
     // A directory opens a shell there, which leaves the Explorer following the shell.
-    if (link.kind === "dir") newShell(focused, link.path);
+    if (link.kind === "dir" && demo) showDirInExplorer(link.path);
+    else if (link.kind === "dir") newShell(focused, link.path);
     else if (link.kind === "file") openInViewer(link.path);
     else if (event?.ctrlKey || event?.metaKey)
-      window.open(link.link, "_blank", "noopener");
+      window.open(
+        demo ? demo.href(link.link) : link.link,
+        "_blank",
+        "noopener",
+      );
     else goToPage(link.link);
   };
   // Ports: a program on the server's host that listens on a port opens through rotari
@@ -6310,8 +6330,9 @@ function shellWord(value) {
         event.stopPropagation();
         openPathLaunchDialog(path, folder);
       });
-      const buttons = [send, view];
-      if (window.editorAvailable()) {
+      const buttons = demo ? (demo.view(path) ? [view] : []) : [send, view];
+      if (demo) view.title = "Open";
+      else if (window.editorAvailable()) {
         const edit = explorerIconButton(
           "Open in editor",
           explorerIcons.editor,
@@ -6324,11 +6345,11 @@ function shellWord(value) {
         window.labelEditorAction(edit, { label: "Open", title: "Open" });
         buttons.push(edit);
       }
-      buttons.push(launch);
+      if (!demo) buttons.push(launch);
       for (const button of buttons) button.tabIndex = -1;
       actions.append(...buttons);
       row.append(actions);
-      row.draggable = true;
+      row.draggable = !demo;
       row.ondragstart = (event) => {
         event.dataTransfer.setData(explorerPathType, path);
         event.dataTransfer.setData("text/plain", path);
@@ -6526,6 +6547,7 @@ function shellWord(value) {
     !explorer.dragging &&
     [...(event.dataTransfer?.types || [])].includes("Files");
   const takesDrops = (element, folder, closedFolder) => {
+    if (demo) return;
     // The tree's own folder is its top, which moves with the shell.
     const target = () => (typeof folder === "function" ? folder() : folder);
     const fromTree = (event) =>
@@ -6722,52 +6744,60 @@ function shellWord(value) {
   };
   // pathChoices is the menu of a file or folder, an Explorer row's or a link's in a shell's
   // output, which adds Show in the Explorer.
-  const pathChoices = (path, folder, fromLink = null) => [
-    ["Open in the Table viewer", () => openInViewer(path), true],
-    ...(window.editorOffered()
-      ? [
-          [
-            "Open in " +
-              window.editorName() +
-              (fromLink?.line ? " at line " + fromLink.line : ""),
-            () =>
-              window.openInEditor({
-                path,
-                folder,
-                line: fromLink?.line,
-                column: fromLink?.column,
-              }),
-            true,
-          ],
-        ]
-      : []),
-    ["Launch...", () => openPathLaunchDialog(path, folder), true],
-    // A file's folder, as editors open a terminal for a file.
-    [
-      "Open in a new terminal tab",
-      () => newShell(focused, folder ? path : parentOf(path)),
+  const pathChoices = (path, folder, fromLink = null) => {
+    const show = [
+      "Show in the Explorer",
+      () => showDirInExplorer(folder ? path : parentOf(path)),
       true,
-    ],
-    ...(fromLink
-      ? [
-          [
-            "Show in the Explorer",
-            () => showDirInExplorer(folder ? path : parentOf(path)),
-            true,
-          ],
-        ]
-      : []),
-    ["Send the path to the terminal", () => sendExplorerPath(path), true],
-    ["Download", () => downloadExplorerItem(path), true],
-    ["Upload...", () => chooseUploads(folder ? path : parentOf(path)), true],
-    ...explorerChangeChoices(path, folder),
-    ["Copy the path", () => copyText(path), true],
-    [
-      "Copy the path from here",
-      () => copyText(pathFromShell(path)),
-      Boolean(explorer.shellDir) && under(path, explorer.shellDir),
-    ],
-  ];
+    ];
+    const copies = [
+      ["Copy the path", () => copyText(path), true],
+      [
+        "Copy the path from here",
+        () => copyText(pathFromShell(path)),
+        Boolean(explorer.shellDir) && under(path, explorer.shellDir),
+      ],
+    ];
+    if (demo)
+      return [
+        ["Open", () => openInViewer(path), Boolean(demo.view(path))],
+        ...(fromLink ? [show] : []),
+        ...copies,
+      ];
+    return [
+      ["Open in the Table viewer", () => openInViewer(path), true],
+      ...(window.editorOffered()
+        ? [
+            [
+              "Open in " +
+                window.editorName() +
+                (fromLink?.line ? " at line " + fromLink.line : ""),
+              () =>
+                window.openInEditor({
+                  path,
+                  folder,
+                  line: fromLink?.line,
+                  column: fromLink?.column,
+                }),
+              true,
+            ],
+          ]
+        : []),
+      ["Launch...", () => openPathLaunchDialog(path, folder), true],
+      // A file's folder, as editors open a terminal for a file.
+      [
+        "Open in a new terminal tab",
+        () => newShell(focused, folder ? path : parentOf(path)),
+        true,
+      ],
+      ...(fromLink ? [show] : []),
+      ["Send the path to the terminal", () => sendExplorerPath(path), true],
+      ["Download", () => downloadExplorerItem(path), true],
+      ["Upload...", () => chooseUploads(folder ? path : parentOf(path)), true],
+      ...explorerChangeChoices(path, folder),
+      ...copies,
+    ];
+  };
   // The menu of a row's changes, after its other choices.
   const explorerChangeChoices = (path, folder) => [
     [
@@ -6927,6 +6957,9 @@ function shellWord(value) {
         else if (current.folder) toggleFolder(current.path);
         else openInViewer(current.path);
         return;
+    }
+    if (demo) return;
+    switch (event.key) {
       case "F2":
         if (!current?.named) return;
         event.preventDefault();
@@ -7048,16 +7081,25 @@ function shellWord(value) {
     explorer.followButton.title =
       "Follow the shell: the tree moves when this pane's shell changes directory";
     explorer.followButton.setAttribute("aria-pressed", String(explorer.follow));
-    head.append(
-      explorer.title,
-      explorerIconButton("Up one directory", explorerIcons.up, explorerUp),
-      explorer.followButton,
+    // A demo recorded only what is below its shells' directories.
+    const up = explorerIconButton(
+      "Up one directory",
+      explorerIcons.up,
+      explorerUp,
+    );
+    const makers = [
       explorerIconButton("New File", explorerIcons.newFile, () =>
         newExplorerItem("create"),
       ),
       explorerIconButton("New Folder", explorerIcons.newFolder, () =>
         newExplorerItem("mkdir"),
       ),
+    ];
+    head.append(
+      explorer.title,
+      ...(demo ? [] : [up]),
+      explorer.followButton,
+      ...(demo ? [] : makers),
       explorerIconButton("Refresh", explorerIcons.refresh, () =>
         refreshExplorer(),
       ),
@@ -7069,14 +7111,16 @@ function shellWord(value) {
     explorer.where = document.createElement("div");
     explorer.where.className = "terminal-explorer-where";
     // The path at the top offers the shell's recent directories, as the bar's button does.
-    explorer.where.setAttribute("role", "button");
-    explorer.where.tabIndex = 0;
-    explorer.where.onclick = () => openDirs(explorer.where);
-    explorer.where.onkeydown = (event) => {
-      if (event.key !== "Enter" && event.key !== " ") return;
-      event.preventDefault();
-      openDirs(explorer.where);
-    };
+    if (!demo) {
+      explorer.where.setAttribute("role", "button");
+      explorer.where.tabIndex = 0;
+      explorer.where.onclick = () => openDirs(explorer.where);
+      explorer.where.onkeydown = (event) => {
+        if (event.key !== "Enter" && event.key !== " ") return;
+        event.preventDefault();
+        openDirs(explorer.where);
+      };
+    }
     explorer.tree = document.createElement("div");
     explorer.tree.className = "terminal-explorer-tree";
     explorer.tree.setAttribute("role", "tree");
@@ -7086,7 +7130,7 @@ function shellWord(value) {
     // The tree's empty part stands for the top of the tree.
     takesDrops(explorer.tree, () => explorer.root, false);
     explorer.tree.oncontextmenu = (event) => {
-      if (event.target !== explorer.tree || !explorer.root) return;
+      if (demo || event.target !== explorer.tree || !explorer.root) return;
       openPanelMenu(event, [
         ["New File...", () => newExplorerItem("create", explorer.root), true],
         ["New Folder...", () => newExplorerItem("mkdir", explorer.root), true],
@@ -7118,7 +7162,11 @@ function shellWord(value) {
     explorer.body.addEventListener("drop", (event) => {
       if (!carriesFiles(event)) return;
       event.preventDefault();
-      showNote("Drop files on a folder in the Explorer to upload them.", 4000);
+      showNote(
+        demo?.refusal ||
+          "Drop files on a folder in the Explorer to upload them.",
+        4000,
+      );
     });
     new ResizeObserver(() => applyExplorer()).observe(explorer.body);
     return explorer.body;
@@ -7433,7 +7481,6 @@ function shellWord(value) {
     buildPane(focused);
     if (demo)
       for (const item of [
-        explorer.toggle,
         groups,
         projectLinkButton,
         ownLabel,
