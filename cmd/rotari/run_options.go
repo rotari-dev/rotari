@@ -24,6 +24,7 @@ func (d optionDefaults) runOptions(fs *flag.FlagSet) func() serverinternal.Reque
 	retry := d.intFlag(fs, "retry", 0)
 	partial := d.boolFlag(fs, "partial-array", true)
 	executor := d.stringFlag(fs, "executor", "")
+	saveEnv := d.boolFlag(fs, "save-env", false)
 	var options, watch, expect stringSliceFlag
 	d.valueFlag(fs, &options, "executor-option")
 	d.valueFlag(fs, &watch, "watch-dir")
@@ -36,7 +37,7 @@ func (d optionDefaults) runOptions(fs *flag.FlagSet) func() serverinternal.Reque
 			LocalConcurrency: *local, BatchMaxActive: *batch, TotalConcurrency: *total,
 			TagConcurrency: tags.limits, ConcurrencySources: sources,
 			Executor: *executor, ExecutorOptions: options, ExecutorSettings: settings(),
-			WatchDirs: watch, ExpectWritten: expect,
+			WatchDirs: watch, ExpectWritten: expect, SaveEnvironment: *saveEnv,
 		}
 	}
 }

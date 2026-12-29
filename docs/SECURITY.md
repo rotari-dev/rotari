@@ -63,6 +63,11 @@ request that is not `GET` or `HEAD` must, whatever the flags:
 
 These checks come before the token and before any handler reads the body.
 
+`rotari run --save-env` writes the values of the run's environment, secrets
+included, to `saved_environment.json` in the run's directory until the run
+finishes or is unlocked. Only its owner can read it (`0600`), but a backup or
+an administrator can hold a copy. It is off by default.
+
 Environment variable values are never exposed over HTTP. Project and run
 pages do show raw global/workspace/basedir/project config sources and saved
 merged run file-config snapshots, which may contain secrets. Static exports

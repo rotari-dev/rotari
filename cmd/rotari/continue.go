@@ -75,6 +75,9 @@ func cmdContinue(args []string) int {
 		fmt.Printf("keep %d; import %d; monitor %d; dispatch %d; uncertain %d\n",
 			preview.Actions.Keep, preview.Actions.Import, preview.Actions.Monitor,
 			preview.Actions.Dispatch, preview.Actions.Uncertain)
+		if preview.EnvironmentSaved {
+			fmt.Println("environment: restored from the values --save-env saved")
+		}
 		if len(preview.EnvironmentChanged) > 0 {
 			fmt.Printf("environment differs for: %s\n", strings.Join(preview.EnvironmentChanged, ", "))
 		}

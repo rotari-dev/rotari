@@ -40,7 +40,10 @@ type Options struct {
 	ExecutorOptions []string
 	EnvMode         string
 	EnvPass         []string
-	EnvSet          []string
+	// SaveEnv keeps the inherited environment's values until the run is
+	// finished, for continuing it.
+	SaveEnv bool
+	EnvSet  []string
 	// WatchDirs are the directories, absolute or under each job's working
 	// directory, whose files an attempt changed are listed in the attempt's
 	// executor.WrittenFileName.

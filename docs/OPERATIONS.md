@@ -273,7 +273,9 @@ Active SSH work and other uncertain executions are refused rather than
 resubmitted. A live coordinator always prevents takeover; unknown coordinator
 ownership needs `--assume-stopped` after independent confirmation. Continuation
 uses the run's saved options and refuses changed environment variables unless
-their names are explicitly accepted with `--accept-environment-change`.
+their names are explicitly accepted with `--accept-environment-change`; a run
+started with `--save-env` has its environment
+[restored instead](RECOVERING.md).
 
 If a run lacks saved recovery options or has unsupported active work, use the
 `unlock` and `retry --run-id` path above instead. The Web **Recover…** dialog,

@@ -16,6 +16,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/rotari-dev/rotari/internal/state"
 	"github.com/rotari-dev/rotari/internal/tableview"
 )
 
@@ -420,6 +421,9 @@ func serveTableViewDownload(writer http.ResponseWriter, request *http.Request, s
 // openTableViewFile opens a resolved path under the source's roots, if it is a
 // regular file.
 func openTableViewFile(source tableViewSource, path, ref string) (*os.File, os.FileInfo, error) {
+	if state.IsSavedEnvironmentFile(path) {
+		return nil, nil, fmt.Errorf("%w: %s holds the values of a run's environment", errNotServed, ref)
+	}
 	file, err := source.target.Open(path)
 	if err != nil {
 		return nil, nil, err

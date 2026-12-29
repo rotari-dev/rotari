@@ -885,10 +885,17 @@ async function showRecoverRun(
     esc(actions.dispatch || 0) +
     ".</p>" +
     recoverEvidenceHTML(preview) +
+    (preview.environment_saved
+      ? '<p class="meta">The environment that --save-env saved when the run started is restored.</p>'
+      : "") +
     (environmentChanged.length
       ? '<p class="recover-refusal">Coordinator environment differs for: ' +
         esc(environmentChanged.join(", ")) +
-        ".</p>"
+        "." +
+        (preview.environment_saved
+          ? ""
+          : " A run started with --save-env has its environment restored instead.") +
+        "</p>"
       : "") +
     (environmentChanged.length && !acceptEnvironmentChange
       ? '<label class="recover-attest"><input type="checkbox" class="continue-accept-environment"> <span>I accept these coordinator environment changes for the remaining jobs.</span></label>'

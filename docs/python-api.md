@@ -285,6 +285,7 @@ Execute queued commands, optionally selecting jobs from a run; jobs that depend 
 | `quiet` | `bool` | suppress progress and completion output |
 | `executor` | `str` | execution executor override (choices: local, lsf, pbs, sge, slurm, ssh) |
 | `env` | `str` | caller environment propagation mode (default ALL) (choices: ALL, NONE) |
+| `save_env` | `bool` | save the values of the environment the jobs inherit, secrets included, in a file only you can read, until the run finishes, so that rotari continue restores them if the run is interrupted |
 | `match_by` | `str` | job identity matching (choices: job-id, fingerprint, id-and-fingerprint) |
 | `executor_options` | `Sequence[str]` | option passed to the executor (sbatch/qsub/bsub/ssh) of jobs without their own; each value is split into words by shell quoting rules; may be repeated |
 | `watch_dir` | `Sequence[str]` | record which files under this directory, absolute or relative to each job's working directory, each attempt changed, and warn when another job also wrote one; not for SSH jobs; may be repeated |
@@ -376,6 +377,7 @@ Run failed and unfinished jobs; with --job-id, run those jobs; jobs that depend 
 | `quiet` | `bool` | suppress progress and completion output |
 | `executor` | `str` | execution executor override (choices: local, lsf, pbs, sge, slurm, ssh) |
 | `env` | `str` | caller environment propagation mode (default ALL) (choices: ALL, NONE) |
+| `save_env` | `bool` | save the values of the environment the jobs inherit, secrets included, in a file only you can read, until the run finishes, so that rotari continue restores them if the run is interrupted |
 | `match_by` | `str` | job identity matching (choices: job-id, fingerprint, id-and-fingerprint) |
 | `executor_options` | `Sequence[str]` | option passed to the executor (sbatch/qsub/bsub/ssh) of jobs without their own; each value is split into words by shell quoting rules; may be repeated |
 | `watch_dir` | `Sequence[str]` | record which files under this directory, absolute or relative to each job's working directory, each attempt changed, and warn when another job also wrote one; not for SSH jobs; may be repeated |

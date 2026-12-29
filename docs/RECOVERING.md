@@ -34,6 +34,22 @@ unknown, continue only after independently confirming it stopped, then add
 `--assume-stopped`. A changed coordinator environment requires reviewing the
 named variable differences and passing `--accept-environment-change`.
 
+To continue from any shell, such as a new login without your conda environment
+activated, start runs with `--save-env`:
+
+```sh
+rotari run -p sweep --save-env
+```
+
+`continue` then restores the environment the run started in. To always do so,
+put `save-env = true` at the top of a config, which both `run` and `retry`
+read. It is off by default because the values, which may include secrets such as API keys, are
+written to a file in the run's directory. Only you can read that file, the Web
+UI does not show it, and it is removed when the run finishes or is unlocked. It
+must be on before the run starts. Variables of the login session, such as
+`SSH_CONNECTION`, are not restored; `HOME`, `XDG_STATE_HOME`, and
+`ROTARI_MASTERDIR` must still match.
+
 Continuation refuses work whose status is unknown or whose executor cannot
 be safely reattached, including active SSH jobs. In that case, use
 `rotari unlock` and then `rotari retry --run-id RUN_ID` only after checking

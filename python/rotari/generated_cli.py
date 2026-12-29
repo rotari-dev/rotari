@@ -4170,6 +4170,15 @@ CLI_SCHEMA: dict[str, Any] = {
                     "values": ["ALL", "NONE"],
                 },
                 {
+                    "description": "save the values of the environment the jobs "
+                    "inherit, secrets included, in a file only "
+                    "you can read, until the run finishes, so "
+                    "that rotari continue restores them if the "
+                    "run is interrupted",
+                    "environment": "ROTARI_RUN_SAVE_ENV",
+                    "name": "save-env",
+                },
+                {
                     "command_line_only": True,
                     "description": "job identity matching",
                     "name": "match-by",
@@ -4806,6 +4815,15 @@ CLI_SCHEMA: dict[str, Any] = {
                     "name": "env",
                     "value_name": "ALL|NONE",
                     "values": ["ALL", "NONE"],
+                },
+                {
+                    "description": "save the values of the environment the jobs "
+                    "inherit, secrets included, in a file only "
+                    "you can read, until the run finishes, so "
+                    "that rotari continue restores them if the "
+                    "run is interrupted",
+                    "environment": "ROTARI_RUN_SAVE_ENV",
+                    "name": "save-env",
                 },
                 {
                     "command_line_only": True,
@@ -6039,6 +6057,15 @@ CLI_SCHEMA: dict[str, Any] = {
             "description": "Async run mode; --async default.",
             "job": True,
             "name": "ROTARI_RUN_ASYNC",
+        },
+        {
+            "array": False,
+            "cli_default": True,
+            "description": "Save the inherited environment for continuing an "
+            "interrupted run; --save-env default for run and "
+            "retry.",
+            "job": False,
+            "name": "ROTARI_RUN_SAVE_ENV",
         },
         {
             "array": False,

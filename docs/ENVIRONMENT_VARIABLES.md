@@ -70,6 +70,7 @@ choices unset; a plain string option takes the empty string.
 | `ROTARI_RUN_TAG_CONCURRENCY` | yes | no | no | The run's limits per tag value, as KEY=N[,KEY=N...]; --tag-concurrency default, applied over the config key by key. |
 | `ROTARI_RUN_RETRY` | yes | yes | yes | Retry count; --retry default. |
 | `ROTARI_RUN_ASYNC` | yes | yes | yes | Async run mode; --async default. |
+| `ROTARI_RUN_SAVE_ENV` | yes | no | no | Save the inherited environment for continuing an interrupted run; --save-env default for run and retry. |
 | `ROTARI_WATCH_DIR` | yes | no | no | One directory in which each attempt's changed files are recorded; --watch-dir default for run and retry. |
 | `ROTARI_EXPECT_WRITTEN` | yes | no | no | One expected-written pattern; --expect-written default for run and retry. Requires watched directories and warns without changing job success. |
 | `ROTARI_DISCONNECT_ACTION` | yes | no | no | Default action when a synchronous run or wait client disconnects; detach or cancel. |

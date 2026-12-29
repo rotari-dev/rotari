@@ -47,6 +47,7 @@ const (
 	envRunSGESubmitRetryLimit   = "ROTARI_RUN_SGE_SUBMIT_RETRY_LIMIT"
 	envRunRetry                 = "ROTARI_RUN_RETRY"
 	envRunAsync                 = "ROTARI_RUN_ASYNC"
+	envRunSaveEnv               = "ROTARI_RUN_SAVE_ENV"
 	envDisconnectAction         = "ROTARI_DISCONNECT_ACTION"
 	envQuiet                    = "ROTARI_QUIET"
 	envAddQuiet                 = "ROTARI_ADD_QUIET"
@@ -130,6 +131,7 @@ func environmentDefinitions() []webprojection.EnvironmentDefinition {
 		{Name: envRunTagConc, CLIDefault: true, Description: "The run's limits per tag value, as KEY=N[,KEY=N...]; --tag-concurrency default, applied over the config key by key."},
 		{Name: envRunRetry, CLIDefault: true, Job: true, Array: true, Description: "Retry count; --retry default."},
 		{Name: envRunAsync, CLIDefault: true, Job: true, Array: true, Description: "Async run mode; --async default."},
+		{Name: envRunSaveEnv, CLIDefault: true, Description: "Save the inherited environment for continuing an interrupted run; --save-env default for run and retry."},
 		{Name: envWatchDir, CLIDefault: true, Description: "One directory in which each attempt's changed files are recorded; --watch-dir default for run and retry."},
 		{Name: envExpectWritten, CLIDefault: true, Description: "One expected-written pattern; --expect-written default for run and retry. Requires watched directories and warns without changing job success."},
 		{Name: envDisconnectAction, CLIDefault: true, Description: "Default action when a synchronous run or wait client disconnects; detach or cancel."},

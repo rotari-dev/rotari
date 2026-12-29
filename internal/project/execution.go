@@ -38,7 +38,7 @@ const (
 var recoveryEvidenceFiles = map[string]bool{
 	"commands.json": true, "summary.json": true, "carried.json": true, state.RunCoordinatorOwnershipFileName: true,
 	"context.json": true, "job.json": true, "command.json": true,
-	"run_options.json": true, "environment.json": true, "environment.key": true,
+	"run_options.json": true, "environment.json": true, "environment.key": true, state.SavedEnvironmentFileName: true,
 	"status": true, "status.json": true, "scheduler_status.json": true,
 	"pid": true, "cancelled": true, "submitted_at": true, "finished_at": true,
 	state.RunClientStatusFileName: true,
@@ -208,10 +208,21 @@ func expireStaleExecutionEvidence(executions []model.RecoveryExecution, now time
 // AssessExecutions reads all relevant attempts, not only attempts that already
 // have a command file or a final result. It never changes run or outcome files.
 func AssessExecutions(paths state.ProjectPaths, runID string) (ExecutionAssessment, error) {
-	return AssessExecutionsContext(context.Background(), paths, runID)
+	return AssessExecutionsIn(paths, runID, nil)
+}
+
+// AssessExecutionsIn is AssessExecutions with the schedulers' commands run in
+// environment, and found on its PATH, instead of this process's; nil is this
+// process's.
+func AssessExecutionsIn(paths state.ProjectPaths, runID string, environment []string) (ExecutionAssessment, error) {
+	return assessExecutions(context.Background(), paths, runID, environment)
 }
 
 func AssessExecutionsContext(ctx context.Context, paths state.ProjectPaths, runID string) (ExecutionAssessment, error) {
+	return assessExecutions(ctx, paths, runID, nil)
+}
+
+func assessExecutions(ctx context.Context, paths state.ProjectPaths, runID string, environment []string) (ExecutionAssessment, error) {
 	assessment := ExecutionAssessment{Executions: []model.RecoveryExecution{}}
 	runDir, err := state.SafeJoin(paths.RunsDir, runID)
 	if err != nil {
@@ -300,7 +311,7 @@ func AssessExecutionsContext(ctx context.Context, paths state.ProjectPaths, runI
 			toProbe = append(toProbe, execution)
 		}
 	}
-	assessment.Executions = append(assessment.Executions, probeRecoveryExecutionsContext(ctx, store, paths, toProbe)...)
+	assessment.Executions = append(assessment.Executions, probeRecoveryExecutionsContext(ctx, store, paths, toProbe, environment)...)
 	for _, execution := range assessment.Executions {
 		switch execution.State {
 		case "stopped":

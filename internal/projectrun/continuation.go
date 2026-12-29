@@ -25,7 +25,10 @@ type ContinuationAssessment struct {
 	Coordinator        project.CoordinatorAssessment `json:"coordinator"`
 	Executions         project.ExecutionAssessment   `json:"executions"`
 	EnvironmentChanged []string                      `json:"environment_changed,omitempty"`
-	Actions            ContinuationActions           `json:"actions"`
+	// EnvironmentSaved says that continuing restores the environment saved
+	// by run --save-env; EnvironmentChanged then names only what it does not.
+	EnvironmentSaved bool                `json:"environment_saved,omitempty"`
+	Actions          ContinuationActions `json:"actions"`
 }
 
 // AssessContinuation returns the read-only continuation decision shared by
@@ -44,11 +47,12 @@ func AssessContinuation(paths state.ProjectPaths, runID string, assumeStopped, a
 	if err != nil {
 		return assessment, err
 	}
-	assessment.Executions, err = project.AssessExecutions(paths, runID)
+	saved, changed, err := ContinuationEnvironment(runDir, options)
 	if err != nil {
 		return assessment, err
 	}
-	assessment.EnvironmentChanged, err = CompareRunEnvironment(runDir, options)
+	assessment.EnvironmentSaved, assessment.EnvironmentChanged = saved != nil, changed
+	assessment.Executions, err = project.AssessExecutionsIn(paths, runID, saved.Environ())
 	if err != nil {
 		return assessment, err
 	}
@@ -99,10 +103,20 @@ func ContinuationRefusal(assessment ContinuationAssessment) string {
 	case "coordinator_unknown":
 		return fmt.Sprintf("run %s coordinator state is unknown: %s; use --assume-stopped only after independently confirming it stopped", assessment.RunID, assessment.Coordinator.Reason)
 	case "environment_changed":
-		return fmt.Sprintf("coordinator environment differs for %s; rerun with --accept-environment-change to record and accept the change", strings.Join(assessment.EnvironmentChanged, ", "))
+		return EnvironmentChangedRefusal(assessment.EnvironmentChanged, assessment.EnvironmentSaved)
 	case "execution_uncertain":
 		return fmt.Sprintf("run %s has executions that cannot be safely monitored; use rotari unlock and rotari retry --run-id instead", assessment.RunID)
 	default:
 		return fmt.Sprintf("run %s cannot be continued", assessment.RunID)
 	}
+}
+
+// EnvironmentChangedRefusal says which variables keep a run from being
+// continued, and how to continue it.
+func EnvironmentChangedRefusal(changed []string, saved bool) string {
+	refusal := fmt.Sprintf("coordinator environment differs for %s; rerun with --accept-environment-change to record and accept the change", strings.Join(changed, ", "))
+	if saved {
+		return refusal + ". The rest is restored from what --save-env saved; these decide the master directory and are not"
+	}
+	return refusal + ". A run started with --save-env has its environment restored instead"
 }

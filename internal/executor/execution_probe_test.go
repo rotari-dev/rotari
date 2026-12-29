@@ -359,7 +359,7 @@ func TestExecutionProbeSGEBatchAndBudget(t *testing.T) {
 func TestExecutionQueryBounds(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
 	defer cancel()
-	if _, err := runExecutionQuery(ctx, []string{"sleep", "30"}); !errors.Is(err, context.DeadlineExceeded) {
+	if _, err := runExecutionQueryInput(ctx, []string{"sleep", "30"}, nil, nil); !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("timeout=%v", err)
 	}
 
@@ -403,5 +403,21 @@ func TestLocalIdentityPublicationFailurePreventsLaunch(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(runDir, "launched")); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("started without durable location: %v", err)
+	}
+}
+
+// Queries run in Environment, their commands found on its PATH.
+func TestExecutionProberUsesItsEnvironment(t *testing.T) {
+	bin := t.TempDir()
+	if err := os.WriteFile(filepath.Join(bin, "rotari-test-query"), []byte("#!/bin/sh\necho \"$ROTARI_PROBE_TEST\"\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	probe := NewExecutionProber(testStore(), context.Background())
+	if _, err := probe.query([]string{"rotari-test-query"}, false); err == nil {
+		t.Fatal("the query ran without its PATH")
+	}
+	probe.Environment = []string{"PATH=" + bin + ":/usr/bin:/bin", "ROTARI_PROBE_TEST=saved"}
+	if output, err := probe.query([]string{"rotari-test-query"}, false); err != nil || string(output) != "saved\n" {
+		t.Fatalf("query = %q, %v", output, err)
 	}
 }

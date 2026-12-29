@@ -75,7 +75,7 @@ func (runner Runner) Begin(paths state.ProjectPaths, start Start) (err error) {
 	}
 	for _, name := range []string{
 		"context.json", "coordinator_owner.json", "commands.json", "summary.json", state.ResubmitOptionsFileName,
-		RunOptionsFileName, EnvironmentFingerprintsFileName, environmentFingerprintKeyFileName,
+		RunOptionsFileName, EnvironmentFingerprintsFileName, environmentFingerprintKeyFileName, state.SavedEnvironmentFileName,
 	} {
 		if _, err := os.Lstat(filepath.Join(runDir, name)); err == nil {
 			return fmt.Errorf("run %q already exists", start.RunID)
@@ -415,12 +415,17 @@ func (runner Runner) Finalize(paths state.ProjectPaths, runID string, exitCode i
 	if err != nil {
 		return err
 	}
-	if err := state.WriteJSON(paths.MetaFile, meta); err != nil {
-		return fmt.Errorf("failed to finalize metadata: %w", err)
-	}
 	runDir, err := state.SafeJoin(paths.RunsDir, runID)
 	if err != nil {
 		return err
+	}
+	// Before the metadata, so a process ended in between leaves no values
+	// behind with a finished run.
+	if err := state.RemoveSavedEnvironment(runDir); err != nil {
+		runner.errorf("run %s: %v", runID, err)
+	}
+	if err := state.WriteJSON(paths.MetaFile, meta); err != nil {
+		return fmt.Errorf("failed to finalize metadata: %w", err)
 	}
 	clientStatus, statusErr := state.LoadRunClientStatus(runner.Store, runDir)
 	if statusErr == nil {

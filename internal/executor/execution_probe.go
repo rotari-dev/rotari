@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
@@ -27,17 +28,27 @@ type localIdentity struct {
 // ExecutionProber is a bounded, read-only batch. It caches only SGE's whole
 // queue listing, never the verdict for a particular attempt.
 type ExecutionProber struct {
-	store     state.Store
-	ctx       context.Context
-	run       func(context.Context, []string) ([]byte, error)
-	runInput  func(context.Context, []string, []byte) ([]byte, error)
-	sgeRead   bool
-	sgeOutput []byte
-	sgeErr    error
+	// Environment, when set, is the environment queries run in, and its PATH
+	// is where their commands are found, instead of this process's.
+	Environment []string
+	store       state.Store
+	ctx         context.Context
+	run         func(context.Context, []string) ([]byte, error)
+	runInput    func(context.Context, []string, []byte) ([]byte, error)
+	sgeRead     bool
+	sgeOutput   []byte
+	sgeErr      error
 }
 
 func NewExecutionProber(store state.Store, ctx context.Context) *ExecutionProber {
-	return &ExecutionProber{store: store, ctx: ctx, run: runExecutionQuery, runInput: runExecutionQueryInput}
+	probe := &ExecutionProber{store: store, ctx: ctx}
+	probe.run = func(ctx context.Context, command []string) ([]byte, error) {
+		return runExecutionQueryInput(ctx, command, nil, probe.Environment)
+	}
+	probe.runInput = func(ctx context.Context, command []string, input []byte) ([]byte, error) {
+		return runExecutionQueryInput(ctx, command, input, probe.Environment)
+	}
+	return probe
 }
 
 // Assess never treats an outcome file as proof of termination. Missing launch
@@ -392,14 +403,35 @@ func (output *probeOutput) Write(data []byte) (int, error) {
 	return n, nil
 }
 
-func runExecutionQuery(parent context.Context, command []string) ([]byte, error) {
-	return runExecutionQueryInput(parent, command, nil)
+// commandIn finds name on environment's PATH, or returns it for exec.Command
+// to look for on this process's.
+func commandIn(name string, environment []string) string {
+	if environment == nil || strings.ContainsRune(name, filepath.Separator) {
+		return name
+	}
+	path := ""
+	for _, entry := range environment {
+		if value, ok := strings.CutPrefix(entry, "PATH="); ok {
+			path = value
+		}
+	}
+	for _, dir := range filepath.SplitList(path) {
+		if !filepath.IsAbs(dir) {
+			continue
+		}
+		candidate := filepath.Join(dir, name)
+		if info, err := os.Stat(candidate); err == nil && info.Mode().IsRegular() && info.Mode()&0o111 != 0 {
+			return candidate
+		}
+	}
+	return name
 }
 
-func runExecutionQueryInput(parent context.Context, command []string, input []byte) ([]byte, error) {
+func runExecutionQueryInput(parent context.Context, command []string, input []byte, environment []string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(parent, 5*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, command[0], command[1:]...)
+	cmd := exec.CommandContext(ctx, commandIn(command[0], environment), command[1:]...)
+	cmd.Env = environment
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
 	cmd.WaitDelay = 200 * time.Millisecond

@@ -176,6 +176,9 @@ func (served servedArtifact) name() string {
 // leaves the root, including through a symlink; with followLinks, it opens
 // the path, which is lexically under the root, following symlinks.
 func (served servedArtifact) open() (*os.File, error) {
+	if stateinternal.IsSavedEnvironmentFile(served.relative) {
+		return nil, fmt.Errorf("%w: %s holds the values of a run's environment", errNotServed, served.name())
+	}
 	if served.followLinks {
 		return os.Open(filepath.Join(served.root, served.relative)) // NOSONAR: followsLinks gives this only to a reader with the Web terminal, who can read any file anyway.
 	}

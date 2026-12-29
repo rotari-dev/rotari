@@ -222,14 +222,14 @@ func (ops Operations) prepareContinuation(request server.Request) (startedRun, e
 	if err != nil {
 		return startedRun{}, err
 	}
-	environmentChanged, err := projectrun.CompareRunEnvironment(runDir, options)
+	savedEnvironment, environmentChanged, err := projectrun.ContinuationEnvironment(runDir, options)
 	if err != nil {
 		return startedRun{}, err
 	}
 	if len(environmentChanged) > 0 && !request.AcceptEnvironmentChange {
-		return startedRun{}, fmt.Errorf("the coordinator environment differs for %s; review and rerun with --accept-environment-change", strings.Join(environmentChanged, ", "))
+		return startedRun{}, errors.New(projectrun.EnvironmentChangedRefusal(environmentChanged, savedEnvironment != nil))
 	}
-	assessment, err := project.AssessExecutions(paths, runID)
+	assessment, err := project.AssessExecutionsIn(paths, runID, savedEnvironment.Environ())
 	if err != nil {
 		return startedRun{}, fmt.Errorf("assess executions before continuation: %w", err)
 	}
@@ -260,6 +260,11 @@ func (ops Operations) prepareContinuation(request server.Request) (startedRun, e
 		EnvironmentChanged: environmentChanged,
 	})
 	if err != nil {
+		return startedRun{}, err
+	}
+	// After the takeover, which records the allocation this process really
+	// runs in.
+	if err := savedEnvironment.Restore(); err != nil {
 		return startedRun{}, err
 	}
 	options.Continue = true
@@ -732,7 +737,7 @@ func runRequestOptions(request server.Request, runID string) projectrun.Options 
 		LocalConcurrency: request.LocalConcurrency, BatchMaxActive: request.BatchMaxActive,
 		TotalLimit: request.TotalConcurrency, TagLimits: request.TagConcurrency, Retry: request.Retry, RetryOn: request.RetryOn, NoRetryOn: request.NoRetryOn,
 		Executor: request.Executor, ExecutorOptions: request.ExecutorOptions, Settings: request.ExecutorSettings,
-		EnvMode: envMode, EnvPass: request.Environment.Pass, EnvSet: request.EnvironmentSet,
+		EnvMode: envMode, EnvPass: request.Environment.Pass, EnvSet: request.EnvironmentSet, SaveEnv: request.SaveEnvironment,
 		WatchDirs: request.WatchDirs, ExpectWritten: request.ExpectWritten,
 		Selection: request.Selection, JobIDs: request.JobIDs, Scope: requestScope(request), Filter: request.Filter,
 		SourceRunID: request.SourceRunID, PartialArray: request.PartialArray,

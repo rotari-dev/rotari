@@ -62,7 +62,8 @@ first with `rotari continue --run-id RUN_ID --dry-run`; use
 `--assume-stopped` only after independently confirming an unverifiable
 coordinator has stopped. New jobs use the replacement coordinator's
 environment, so a changed environment must be explicitly accepted with
-`--accept-environment-change`.
+`--accept-environment-change`, unless the run was started with
+[`--save-env`](RECOVERING.md), which restores it.
 
 When one login hostname leads to several login nodes, find the coordinator's
 host in `rotari info` (`host=`) and log in to that node to continue. There

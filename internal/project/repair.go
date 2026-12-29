@@ -77,13 +77,14 @@ func assessRepair(paths state.ProjectPaths, runID string, meta model.Meta, store
 }
 
 func probeRecoveryExecutions(store state.Store, paths state.ProjectPaths, executions []model.RecoveryExecution) []model.RecoveryExecution {
-	return probeRecoveryExecutionsContext(context.Background(), store, paths, executions)
+	return probeRecoveryExecutionsContext(context.Background(), store, paths, executions, nil)
 }
 
-func probeRecoveryExecutionsContext(ctx context.Context, store state.Store, paths state.ProjectPaths, executions []model.RecoveryExecution) []model.RecoveryExecution {
+func probeRecoveryExecutionsContext(ctx context.Context, store state.Store, paths state.ProjectPaths, executions []model.RecoveryExecution, environment []string) []model.RecoveryExecution {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	probe := executor.NewExecutionProber(store, ctx)
+	probe.Environment = environment
 	for i, execution := range executions {
 		dir := filepath.Join(paths.RunsDir, execution.RunID, execution.JobID)
 		if execution.AttemptID != "" {
@@ -474,6 +475,9 @@ func finalizeRepair(paths state.ProjectPaths, runDir string, meta model.Meta, su
 	}
 	finishedAt, err := time.Parse(time.RFC3339Nano, summary.FinishedAt)
 	if err != nil {
+		return err
+	}
+	if err := state.RemoveSavedEnvironment(runDir); err != nil {
 		return err
 	}
 	meta, err = state.FinalizeRun(meta, summary.RunID, summary.ExitCode, finishedAt)

@@ -2394,6 +2394,9 @@
           ]
         },
         {
+          "name": "save-env"
+        },
+        {
           "name": "match-by",
           "value_name": "MODE",
           "values": [
@@ -2747,6 +2750,9 @@
             "ALL",
             "NONE"
           ]
+        },
+        {
+          "name": "save-env"
         },
         {
           "name": "match-by",

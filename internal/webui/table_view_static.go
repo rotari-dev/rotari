@@ -13,6 +13,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/rotari-dev/rotari/internal/launcher"
+	"github.com/rotari-dev/rotari/internal/state"
 	"github.com/rotari-dev/rotari/internal/tableview"
 )
 
@@ -241,6 +242,9 @@ func snapshotTableView(source tableViewSource) (staticTableView, map[string]stri
 // copyStaticTableViewMedia copies a media file, opened under the source's
 // roots, into a static snapshot, and returns its size.
 func copyStaticTableViewMedia(target tableview.Target, path, destination string) (int64, error) {
+	if state.IsSavedEnvironmentFile(path) {
+		return 0, fmt.Errorf("%w: %s holds the values of a run's environment", errNotServed, filepath.Base(path))
+	}
 	file, err := target.Open(path)
 	if err != nil {
 		return 0, err

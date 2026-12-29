@@ -1,7 +1,8 @@
 # Plan: Continue interrupted runs of a cluster from the local `rotari web`
 
 Created: 2026-12-29 (before implementation)
-Status: Proposed; nothing is implemented. Depends on
+Status: `--save-env` is implemented; the pass, targets, periodic task, and page
+are not. Depends on
 [periodic tasks](../2026-12-29-periodic-tasks/plan.md), step 1.
 
 ## Purpose
@@ -68,9 +69,12 @@ without the user knowing; leaving out names that look secret, since runs that
 need such a variable could then not be continued; and accepting a changed environment automatically, since later jobs
 could silently use another Python or library.
 
-Open: which variables describing the login session rather than the work (such
-as `SSH_CONNECTION`) are not restored; start from those the comparison already
-leaves out.
+Settled while building: the login session's variables that the comparison
+leaves out are not restored either. `ROTARI_MASTERDIR`, `XDG_STATE_HOME`, and
+`HOME` are still compared, not restored, since the process that takes over has
+already registered under its own; the pass must run with the run's master
+directory. The assessment runs the scheduler's commands in the saved
+environment, since an ssh command may not have `squeue` on its `PATH`.
 
 ## Other proposed rules
 

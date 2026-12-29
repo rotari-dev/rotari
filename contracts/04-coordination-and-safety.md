@@ -243,6 +243,28 @@ Representative implementation and tests:
   [concurrent_runs_test.go](../conformance/02-lifecycle/concurrent_runs_test.go)
   interrupts a coordinator after scheduler acceptance but before the native
   ID arrives and checks the submission count across replay and takeover.
+- **ADOPT-6** `run` and `retry --save-env`, off by default and also settable
+  in a config or as `ROTARI_RUN_SAVE_ENV`, save the values of the environment
+  the run's jobs inherit: all but the login session's variables that ADOPT-3
+  ignores, or with mode `NONE` the passed ones. Continuing such a run, by any
+  interface, needs no accepted change: the new supervisor restores that
+  environment before it dispatches, removing variables added since, so later
+  jobs and the scheduler commands that submit them see what the run started
+  with, and the assessment runs the scheduler's commands in it too.
+  `ROTARI_MASTERDIR`, `XDG_STATE_HOME`, and `HOME`, which decide the master
+  directory, are not restored but compared as ADOPT-3 says. The preview says
+  `environment_saved`. The values are in the run's `saved_environment.json`,
+  mode `0600` whatever the state's own mode; the Web server and exports never
+  serve that file, and it is removed when the run finishes or is unlocked. A
+  file that does not match the run's fingerprints is refused without quoting
+  it. A refused change without a saved environment names the option.
+  Implemented in
+  [`internal/projectrun/saved_environment.go`](../internal/projectrun/saved_environment.go)
+  and [`internal/state/saved_environment.go`](../internal/state/saved_environment.go);
+  covered by `TestContinueRestoresTheSavedEnvironment` and
+  `TestSavedEnvironmentIsOptionalAndRemovedByUnlock` in
+  [saved_environment_test.go](../conformance/04-coordination/saved_environment_test.go),
+  with [saved_environment_test.go](../internal/projectrun/saved_environment_test.go).
 
 Implementation and tests: the wrapper is built in
 [`internal/executor/wrapper.go`](../internal/executor/wrapper.go), with

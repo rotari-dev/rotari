@@ -56,6 +56,9 @@ type Request struct {
 	ExecutorOptions []string             `json:"executor_options,omitempty"`
 	Environment     model.RunEnvironment `json:"environment"`
 	EnvironmentSet  []string             `json:"environment_set,omitempty"`
+	// SaveEnvironment keeps the inherited environment's values until the run
+	// is finished, for continuing it.
+	SaveEnvironment bool `json:"save_environment,omitempty"`
 	// WatchDirs are the directories whose files each job's attempt changed
 	// are recorded; see model.ValidateWatchDirs.
 	WatchDirs     []string `json:"watch_dirs,omitempty"`

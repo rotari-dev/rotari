@@ -142,7 +142,7 @@ const dom = new JSDOM(fs.readFileSync(process.argv[1], 'utf8'), {
       url = String(url);
       if (url.startsWith('/api/continue?')) {
         continuePreviews.push(url);
-        if (scenario === 'continue') return {ok: true, json: async () => ({run_id: 'run-1', allowed: true, revision: 'c1',
+        if (scenario === 'continue') return {ok: true, json: async () => ({run_id: 'run-1', allowed: true, revision: 'c1', environment_saved: true,
           coordinator: {state: 'stopped', reason: 'process exited'}, executions: {executions: []},
           actions: {keep: 1, import: 2, monitor: 3, dispatch: 4, uncertain: 0}})};
         if (scenario === 'environment') {
@@ -191,6 +191,8 @@ const settle = () => new Promise(resolve => setTimeout(resolve, 30));
     const continueButton = view().querySelector('.continue-apply');
     if (!continueButton || apply() || !view().textContent.includes('same run') || !view().textContent.includes('jobs to dispatch: 4'))
       throw Error('safe continuation was not offered: ' + view().innerHTML);
+    if (!view().textContent.includes('--save-env saved when the run started is restored'))
+      throw Error('the saved environment was not mentioned: ' + view().innerHTML);
     continueButton.click();
     await settle();
     if (continues.at(-1).if_revision !== 'c1' || continues.at(-1).run_id !== 'run-1' ||
@@ -219,6 +221,8 @@ const settle = () => new Promise(resolve => setTimeout(resolve, 30));
 
     scenario = 'environment';
     await w.showRecoverRun('demo', 'run-1');
+    if (!view().textContent.includes('A run started with --save-env has its environment restored'))
+      throw Error('--save-env was not suggested: ' + view().innerHTML);
     const acceptEnvironment = view().querySelector('.continue-accept-environment');
     const continueApply = () => view().querySelector('.continue-apply');
     if (!acceptEnvironment || !continueApply().disabled || !view().textContent.includes('PATH'))

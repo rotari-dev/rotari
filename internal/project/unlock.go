@@ -184,7 +184,7 @@ func Unlock(paths state.ProjectPaths, runID string, guard Guard, assumeStopped b
 	}
 	if result.Action == "finalize" {
 		err = finalizeRepair(paths, snapshot.runDir, meta, summary, store)
-	} else {
+	} else if err = state.RemoveSavedEnvironment(snapshot.runDir); err == nil {
 		err = recoverInterrupted(paths, snapshot.runID)
 	}
 	if err != nil {
