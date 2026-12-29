@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+import os
 import sys
 from collections.abc import Mapping, Sequence
 from typing import TYPE_CHECKING
@@ -60,12 +62,14 @@ class DaskCluster(WorkerCluster):
             dashboard_address="127.0.0.1:0",
         )
         try:
+            search_path = json.dumps([os.path.abspath(path) for path in sys.path])
             # Without Dask's nanny, a parent that restarts the worker: rotari watches
             # the job, and with it Dask 2026.11 loses TLS connections on some Pythons
             # and fails when it is closed while starting.
             self._start_workers(
                 [
-                    *(sys.executable, "-m", "distributed.cli.dask_worker"),
+                    *(sys.executable, "-m", "rotari._dask_worker"),
+                    self._save_secret("sys-path.json", search_path),
                     self._dask.scheduler_address,
                     *("--nworkers", "1", "--nthreads", str(num_threads), "--no-nanny"),
                     *("--no-dashboard", "--death-timeout", str(_DEATH_TIMEOUT)),

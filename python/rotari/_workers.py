@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import atexit
+import contextlib
+import functools
 import pathlib
 import shutil
 import time
@@ -9,9 +12,9 @@ import uuid
 from abc import ABC, abstractmethod
 from collections.abc import Mapping, Sequence
 
-from .client import Rotari, Run
-from .handles import finished
-from .results import outcomes
+from .client import JobError, Rotari, RotariError, Run
+from .handles import discard_queued, items_of
+from .results import item_outcomes
 
 _REFUSED_OPTIONS = ("array", "matrix", "matrix_exclude", "dry_run")
 # How long workers may take to end by themselves before their run is cancelled.
@@ -62,22 +65,32 @@ class WorkerCluster(ABC):
         self._closed = False
         basedir = pathlib.Path(client.cwd or ".", str(client.info()["basedir"]))
         self._directory = basedir.absolute() / self._name / uuid.uuid4().hex
+        self._remove_secrets = functools.partial(
+            shutil.rmtree, self._directory, ignore_errors=True
+        )
 
     def _start_workers(self, command: Sequence[str]) -> None:
-        self._job = self._client.add(
-            command,
-            **{
-                "job_name": f"{self._name}-worker",
-                **self._options,
-                "array": f"1-{self._num_workers}",
-            },
-        )
-        self.run = self._client.run(async_=True)
+        try:
+            self._job = self._client.add(
+                command,
+                **{
+                    "job_name": f"{self._name}-worker",
+                    **self._options,
+                    "array": f"1-{self._num_workers}",
+                },
+            )
+            self.run = self._client.run(async_=True)
+        except BaseException:
+            discard_queued(self._client, command)
+            raise
 
     def _save_secret(self, name: str, text: str) -> str:
         """Write a file that only this user can read, and return its path."""
 
-        self._directory.mkdir(parents=True, mode=0o700, exist_ok=True)
+        if not self._directory.exists():
+            self._directory.mkdir(parents=True, mode=0o700)
+            # For a script that ends without closing the cluster.
+            atexit.register(self._remove_secrets)
         path = self._directory / name
         path.touch(mode=0o600)
         path.write_text(text, encoding="utf-8")
@@ -94,26 +107,45 @@ class WorkerCluster(ABC):
     def wait_for_workers(self, count: int = 1, timeout: float | None = None) -> None:
         """Wait until ``count`` workers are connected.
 
-        Raise the first worker's error if all of them have ended, such as when
-        their executor refused them, and ``TimeoutError`` after ``timeout``
-        seconds.
+        Raise a worker's error if so many have ended that ``count`` are not left,
+        such as when their executor refused them, and ``TimeoutError`` after
+        ``timeout`` seconds.
         """
 
         if self.run is None or self._closed:
             raise ValueError("the cluster is closed")
+        if count > self._num_workers:
+            raise ValueError(f"the cluster has only {self._num_workers} workers")
         deadline = None if timeout is None else time.monotonic() + timeout
         pause = 0.1
         while (connected := self._connected()) < count:
-            project = self.run._project()
-            if finished(project, [self._job], self.run.id):
-                for _, error in outcomes(project, [self._job], self.run, None)[0]:
-                    if error is not None:
-                        raise error
-                raise RuntimeError("the workers have ended")
+            self._check_workers(count)
             if deadline is not None and time.monotonic() >= deadline:
                 raise TimeoutError(f"{connected} of {count} workers are connected")
             time.sleep(pause)
             pause = min(pause * 1.5, 5)
+
+    def _check_workers(self, count: int) -> None:
+        """Raise if ``count`` workers can no longer connect."""
+
+        assert self.run is not None
+        project = self.run._project()
+        shown = project._json_object("show", {"run_id": self.run.id})
+        workers = items_of(shown, self._job)
+        ended = [worker for worker in workers if worker.get("finished")]
+        watched = shown.get("lifecycle") == "running"
+        if watched and len(workers) - len(ended) >= count:
+            return
+        for worker in ended:
+            for _, error in item_outcomes(project, shown, worker, self._job):
+                if error is not None:
+                    raise error
+        if len(ended) < len(workers) and not watched:
+            raise JobError(
+                f"the workers' run {self.run.id} is {shown.get('lifecycle')}: rotari "
+                "no longer starts or watches them"
+            )
+        raise RuntimeError(f"{len(ended)} of {len(workers)} workers have ended")
 
     def close(self) -> None:
         """End the workers, and cancel those that have not started."""
@@ -126,11 +158,18 @@ class WorkerCluster(ABC):
         finally:
             try:
                 if self.run is not None:
-                    summary = self.run.wait(timeout=_END_TIMEOUT)
+                    try:
+                        summary = self.run.wait(timeout=_END_TIMEOUT)
+                    except BaseException:
+                        # Interrupted; the run may have been cancelled already.
+                        with contextlib.suppress(RotariError):
+                            self.run.cancel()
+                        raise
                     if summary.get("timed_out"):
                         self.run.cancel(wait=True)
             finally:
-                shutil.rmtree(self._directory, ignore_errors=True)
+                self._remove_secrets()
+                atexit.unregister(self._remove_secrets)
 
     def __exit__(self, *_: object) -> None:
         self.close()

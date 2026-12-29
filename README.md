@@ -305,8 +305,8 @@ def add(a, b):
 
 rotari = Rotari(project="functions")
 job = rotari.add_function(add, args=(5, 7), executor="local")
-rotari.run()
-print(job.result())  # 12
+rotari.run(async_=True)
+print(job.result())  # waits for the job, then prints 12
 ```
 
 Use `executor="slurm"` or another scheduler to run it on a cluster. See

@@ -6,7 +6,9 @@ import signal
 import subprocess
 import sys
 import textwrap
+import time
 import urllib.request
+from concurrent.futures import CancelledError
 
 import pytest
 from rotari import JobError
@@ -25,6 +27,7 @@ def test_calls_run_in_worker_jobs_that_end_with_the_block(project):
         cluster.wait_for_workers(2, timeout=60)
         assert client.gather(client.map(abs, range(-50, 0))) == list(range(50, 0, -1))
         jobs = client.run(os.getenv, "ROTARI_JOB_ID")
+        assert set(client.run(os.getenv, "OMP_NUM_THREADS").values()) == {"1"}
         assert set(jobs.values()) == {job.id for job in cluster.run.list_jobs()}
         keys = next((project_dir(project) / "dask").iterdir())
         assert keys.stat().st_mode & 0o077 == 0
@@ -52,7 +55,7 @@ def test_security_can_be_turned_off(project):
     with project.dask_cluster(num_workers=1, security=False) as cluster:
         assert cluster._dask.scheduler_address.startswith("tcp://")
         assert cluster.get_client().submit(abs, -3).result(timeout=60) == 3
-        assert not (project_dir(project) / "dask").exists()
+        assert not list((project_dir(project) / "dask").rglob("*.pem"))
     assert cluster.run.results(timeout=0) == [None]
 
 
@@ -69,7 +72,7 @@ def test_unstarted_workers_are_cancelled(project, monkeypatch):
     monkeypatch.setenv("ROTARI_RUN_LOCAL_CONCURRENCY", "1")
     with (
         project.dask_cluster(
-            num_workers=1, require_readable=["."], env=["A=1"]
+            num_workers=2, require_readable=["."], env=["A=1"]
         ) as cluster,
         pytest.raises(TimeoutError, match="of 2 workers"),
     ):
@@ -116,3 +119,79 @@ def test_workers_end_when_the_driver_is_killed(project, tmp_path):
     driver.wait()
     # Raises TimeoutError if the workers go on without their scheduler.
     project.get_run().results(timeout=100, return_exceptions=True)
+
+
+def test_workers_import_modules_beside_the_script(project, tmp_path, monkeypatch):
+    # The script may be started from another directory than its own.
+    directory = tmp_path / "scripts"
+    directory.mkdir()
+    (directory / "besidescript.py").write_text("def double(x):\n    return 2 * x\n")
+    monkeypatch.syspath_prepend(str(directory))
+    from besidescript import double
+
+    with project.dask_cluster(num_workers=1) as cluster:
+        client = cluster.get_client()
+        cluster.wait_for_workers(timeout=60)
+        assert client.submit(double, 4).result(timeout=30) == 8
+
+
+def test_workers_that_cannot_connect_any_more_raise(project, monkeypatch):
+    with project.dask_cluster(num_workers=2) as cluster:
+        with pytest.raises(ValueError, match="only 2 workers"):
+            cluster.wait_for_workers(3)
+        cluster.wait_for_workers(2, timeout=60)
+        cluster.run.list_jobs()[0].cancel()
+        deadline = time.monotonic() + 30
+        while cluster._connected() == 2:
+            assert time.monotonic() < deadline
+            time.sleep(0.1)
+        with pytest.raises(CancelledError):
+            cluster.wait_for_workers(2, timeout=60)
+        cluster.wait_for_workers(1, timeout=60)
+        # As when rotari's own process on this host was killed.
+        shown = {**project.show(cluster.run), "lifecycle": "interrupted"}
+        monkeypatch.setattr(cluster, "_connected", lambda: 0)
+        with monkeypatch.context() as patch:
+            patch.setattr(project, "_json_object", lambda *_: shown)
+            with pytest.raises((JobError, CancelledError)):
+                cluster.wait_for_workers()
+
+
+def test_failed_start_leaves_the_queue_as_it_was(project, monkeypatch):
+    def refuse(**_):
+        project.add(["true"], job_name="other")
+        raise RuntimeError("no run")
+
+    monkeypatch.setattr(project, "run", refuse)
+    with pytest.raises(RuntimeError, match="no run"):
+        project.dask_cluster(num_workers=1)
+    assert [job.name for job in project.list_jobs()] == ["other"]
+    assert not list((project_dir(project) / "dask").glob("*"))
+
+
+def test_interrupted_close_cancels_the_run(project, monkeypatch):
+    cluster = project.dask_cluster(num_workers=1)
+    dask = cluster._dask
+    monkeypatch.setattr(cluster, "_stop", lambda: None)
+
+    def interrupted(*_, **__):
+        raise KeyboardInterrupt
+
+    with monkeypatch.context() as patch:
+        patch.setattr(project, "wait", interrupted)
+        with pytest.raises(KeyboardInterrupt):
+            cluster.close()
+    assert cluster.run.wait(timeout=60)["state"] == "cancelled"
+    dask.close()
+
+
+def test_script_that_forgets_to_close_leaves_no_key(project):
+    code = f"""
+from rotari import Rotari
+if __name__ == "__main__":
+    project = Rotari({project.executable!r}, basedir={str(project.basedir)!r}, project="demo")
+    cluster = project.dask_cluster(num_workers=1)
+"""
+    subprocess.run([sys.executable, "-c", code], timeout=60, check=False)
+    project.get_run().wait(timeout=100)
+    assert not list((project_dir(project) / "dask").glob("*"))

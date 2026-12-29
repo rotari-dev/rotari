@@ -644,3 +644,42 @@ def test_real_cli_reports_the_id_of_a_named_run(tmp_path, name):
     assert run.wait()["run_id"] == run.id
     retried = client.retry(run_name=name, async_=True)
     assert retried.wait()["run_id"] == retried.id != run.id
+
+
+def test_bundled_executable_is_used_only_if_path_has_none(tmp_path):
+    bundled = tmp_path / "bundled"
+    on_path = tmp_path / "bin" / "rotari"
+    on_path.parent.mkdir()
+    env = {"PATH": str(on_path.parent)}
+    with patch("rotari._cli._bundled_binary", return_value=bundled):
+        assert Rotari(env=env).executable == str(bundled)
+        assert Rotari("other", env=env).executable == "other"
+        on_path.touch(mode=0o755)
+        assert Rotari(env=env).executable == "rotari"
+
+
+def test_add_refuses_a_string_as_the_command():
+    with pytest.raises(TypeError, match="list of arguments"):
+        Rotari().add("python train.py")
+
+
+def test_unknown_option_of_add_mentions_executor_options():
+    with pytest.raises(TypeError, match=r"partition; .*executor_options="):
+        Rotari().add(["true"], partition="gpu")
+
+
+def test_a_job_is_the_default_target_only_of_commands_without_one():
+    environ = {"ROTARI_JOB_ID": "a", "ROTARI_RUN_ID": "r", "ROTARI_PROJECT_NAME": "p"}
+    kept = {"ROTARI_PROJECT_NAME": "p"}
+    client = Rotari("rotari", env=environ)
+    for arguments, expected in (
+        (("show",), environ),
+        (("show", "--queue"), kept),
+        (("show", "--run-id=x"), kept),
+        (("cancel", "--job-id", "x"), kept),
+        (("add", "--", "true"), kept),
+        (("change", "--timeout=5s", "--", "x", "--job-id"), environ),
+    ):
+        with patch("subprocess.run", return_value=completed()) as run:
+            client.command(*arguments)
+        assert run.call_args.kwargs["env"] == expected

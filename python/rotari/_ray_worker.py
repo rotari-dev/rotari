@@ -42,31 +42,42 @@ def connect_directly(environ: MutableMapping[str, str]) -> None:
     environ[PROXY_EXCEPTIONS] = ",".join(filter(None, (others, _ANY_ADDRESS)))
 
 
-def _refuses(host: str, port: int) -> bool:
+def _accepts(host: str, port: int) -> bool | None:
+    """Return whether the port accepts or refuses connections, or None if neither."""
+
     try:
         socket.create_connection((host, port), timeout=_CHECK_INTERVAL).close()
     except ConnectionRefusedError:
-        return True
+        return False
     except OSError:
         # Perhaps the network: Ray gives up by itself after a minute.
-        return False
-    return False
+        return None
+    return True
 
 
 def _wait(node: subprocess.Popen[bytes], host: str, port: int) -> int:
     """Return the job's exit code once the node or the cluster has ended."""
 
     refusals = 0
+    reached = False
     while refusals < _REFUSALS:
         with contextlib.suppress(subprocess.TimeoutExpired):
             # `ray start --block` ends only when something is wrong.
             return node.wait(_CHECK_INTERVAL) or 1
-        refusals = refusals + 1 if _refuses(host, port) else 0
-    print("rotari: the Ray cluster has ended", file=sys.stderr, flush=True)
+        accepted = _accepts(host, port)
+        reached = reached or accepted is True
+        refusals = refusals + 1 if accepted is False else 0
+    message = "the Ray cluster has ended"
+    if not reached:
+        message = (
+            f"could not connect to Ray's head at {host}:{port}: its script has ended, "
+            "or needs another address of its host in ray_cluster(host=...)"
+        )
+    print(f"rotari: {message}", file=sys.stderr, flush=True)
     # There is nothing to leave: asked to end, it would wait for the head.
     node.kill()
     node.wait()
-    return 0
+    return 0 if reached else 1
 
 
 def _stop(node: subprocess.Popen[bytes]) -> None:

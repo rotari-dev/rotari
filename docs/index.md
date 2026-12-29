@@ -1,10 +1,10 @@
 # rotari documentation
 
-Rotari keeps track of experiment batches run from shell scripts: which jobs
+Rotari keeps track of experiment batches run from shell scripts or Python: which jobs
 are running, which failed and why, their logs, and every earlier run.
 
 It runs the same batch on a workstation, over SSH, or on a shared Slurm, PBS,
-LSF, or Sun Grid Engine cluster while keeping commands, results, and logs together.
+LSF, Sun Grid Engine, or HTCondor cluster while keeping commands, results, and logs together.
 
 ## Start here
 

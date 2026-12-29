@@ -4,6 +4,7 @@ import inspect
 import json
 import os
 import re
+import shutil
 import subprocess
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
@@ -18,7 +19,28 @@ if TYPE_CHECKING:
 
 JobT = TypeVar("JobT", bound="Job")
 
+
+class UnknownOption(TypeError):
+    """An option that the rotari command does not have."""
+
+
 _REQUIRE_OUTPUT = "--quiet=false"
+# A job's variables that are defaults for options, such as --job-id, or that jobs
+# started from it would inherit. A command that names its own target, or makes new
+# jobs, must not take the surrounding job's.
+_JOB_VARIABLES = {
+    "ROTARI_ARRAY_FIRST",
+    "ROTARI_ARRAY_LAST",
+    "ROTARI_ARRAY_RANGE",
+    "ROTARI_ARRAY_SIZE",
+    "ROTARI_ARRAY_TASK_ID",
+    "ROTARI_JOB_ID",
+    "ROTARI_JOB_NAME",
+    "ROTARI_RUN_ID",
+    "ROTARI_RUN_NAME",
+}
+_NEW_WORK_COMMANDS = {"add", "run"}
+_TARGET_OPTIONS = {"--run-id", "--job-id", "--queue"}
 _JSON_COMMANDS = {
     "check",
     "info",
@@ -89,7 +111,13 @@ def build_command_arguments(
     unknown = sorted(provided.keys() - flags.keys())
     if unknown:
         names = ", ".join(unknown)
-        raise TypeError(f"unknown option(s) for rotari {command}: {names}")
+        message = f"unknown option(s) for rotari {command}: {names}"
+        if "executor-option" in flags:
+            message += (
+                "; options of the executor itself go in executor_options, such as "
+                'executor_options=["--partition=gpu"]'
+            )
+        raise UnknownOption(message)
     arguments = [command]
     for name, flag in flags.items():
         value = provided.get(name)
@@ -147,6 +175,22 @@ def _install_cli_signatures() -> None:
             if _include_signature_flag(command, flag)
         )
         method.__signature__ = signature.replace(parameters=parameters)
+
+
+def _installed_executable(env: Mapping[str, str] | None) -> str:
+    """Return ``rotari``, or its path in this package if PATH does not have it.
+
+    PATH lacks it when a virtual environment's Python runs without activation.
+    """
+
+    from ._cli import _bundled_binary
+
+    path = (os.environ if env is None else env).get("PATH", os.defpath)
+    if shutil.which("rotari", path=path) is None:
+        bundled = _bundled_binary()
+        if bundled is not None:
+            return str(bundled)
+    return "rotari"
 
 
 def _reject_managed_json_option(command: str, options: Mapping[str, object]) -> None:
@@ -427,6 +471,8 @@ class Rotari:
         env: Mapping[str, str] | None = None,
     ) -> None:
         self.executable = os.fspath(executable)
+        if self.executable == "rotari":
+            self.executable = _installed_executable(env)
         self.basedir = os.fspath(basedir) if basedir is not None else None
         self.project = project
         self.cwd = os.fspath(cwd) if cwd is not None else None
@@ -464,6 +510,11 @@ class Rotari:
     ) -> Job:
         """Add an executable argument list to the current project queue."""
 
+        if isinstance(command, (str, bytes)):
+            raise TypeError(
+                'command must be a list of arguments, such as ["python", "train.py"]; '
+                'for shell syntax, use ["bash", "-c", "..."]'
+            )
         # The subprocess output is captured, so CLI quiet mode would only
         # hide the ID that add needs to return.
         arguments = build_command_arguments("add", {**options, "quiet": False})
@@ -517,7 +568,9 @@ class Rotari:
         """Add ``function(item)`` for every item, as at most ``num_jobs`` jobs.
 
         Jobs run side by side. Each calls the function for its share of the
-        items, ``num_workers`` at a time, in that many processes. ``options`` are those of ``add_function()``.
+        items, ``num_workers`` at a time, in that many processes. ``options`` are
+        those of ``add_function()``. The function gets one argument, the item; use
+        ``functools.partial`` to fix others.
         """
 
         from .functions import map_function
@@ -1328,13 +1381,25 @@ class Rotari:
             arguments += ["--project-name", self.project]
         return arguments
 
+    def _environment(self, argv: Sequence[str]) -> Mapping[str, str] | None:
+        environ = os.environ if self.env is None else self.env
+        if "ROTARI_JOB_ID" not in environ:
+            return self.env
+        options = argv[: argv.index("--")] if "--" in argv else argv
+        named = {option.partition("=")[0] for option in options}
+        if argv[1] not in _NEW_WORK_COMMANDS and not named & _TARGET_OPTIONS:
+            return self.env
+        return {
+            name: value for name, value in environ.items() if name not in _JOB_VARIABLES
+        }
+
     def _invoke(
         self, argv: Sequence[str], *, input_data: str | None = None
     ) -> CommandResult:
         process = subprocess.run(
             list(argv),
             cwd=self.cwd,
-            env=self.env,
+            env=self._environment(argv),
             capture_output=True,
             text=True,
             input=input_data,

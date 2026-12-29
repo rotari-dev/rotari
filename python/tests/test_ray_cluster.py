@@ -3,6 +3,7 @@
 import os
 import pathlib
 import signal
+import socket
 import subprocess
 import sys
 import textwrap
@@ -163,3 +164,17 @@ def test_nodes_end_when_the_driver_is_killed(project, ray, tmp_path):
     run = project.get_run()
     assert run.results(timeout=30) == [None]
     assert_nothing_left(run.id)
+
+
+def test_node_that_never_reaches_the_head_fails(ray):
+    with socket.create_server(("127.0.0.1", 0)) as server:
+        address = f"127.0.0.1:{server.getsockname()[1]}"
+    ended = subprocess.run(
+        [sys.executable, "-m", "rotari._ray_worker", address, "", "--num-cpus=1"],
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+    assert ended.returncode == 1
+    assert f"could not connect to Ray's head at {address}" in ended.stderr

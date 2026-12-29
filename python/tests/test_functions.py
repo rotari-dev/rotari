@@ -666,3 +666,41 @@ def test_run_wait_takes_seconds(project, held, tmp_path):
         assert run.wait(timeout=seconds)["state"] == "running"
     (tmp_path / "go").touch()
     assert run.wait(timeout=60)["state"] == "succeeded"
+
+
+def test_jobs_of_a_map_can_be_iterated(project):
+    jobs = project.map_function(abs, [-1, -2, -3], num_jobs=2)
+    project.run()
+    assert len(jobs) == 2
+    assert [job.id for job in jobs] == [jobs[0].id, jobs[1].id]
+    assert {job.id for job in project.as_completed(jobs)} == {job.id for job in jobs}
+
+
+def test_function_arguments_given_as_options_are_explained(project):
+    with pytest.raises(TypeError, match=r"lr.*args=\(\.\.\.\) and kwargs="):
+        project.add_function(abs, lr=0.1)
+    with pytest.raises(TypeError, match=r"lr.*functools\.partial"):
+        project.map_function(abs, [1], num_jobs=1, lr=0.1)
+    assert project.list_jobs() == []
+
+
+def start_another(executable, basedir):
+    """Use the client in a job, whose variables are defaults for options."""
+
+    project = Rotari(executable, basedir=basedir, project="inner")
+    assert project.list_jobs() == []
+    job = project.add_function(abs, (-3,))
+    project.run()
+    assert project.get_job(job.name).done()
+    return job.result(), job.name, job.id
+
+
+def test_jobs_can_use_the_client(project, monkeypatch):
+    here = os.path.dirname(__file__)
+    monkeypatch.setenv("PYTHONPATH", f"{here}:{os.environ['PYTHONPATH']}")
+    arguments = (project.executable, str(project.basedir))
+    job = project.add_function(start_another, arguments, job_name="outer")
+    project.run(run_name="outer-run")
+    value, name, inner = job.result()
+    assert (value, name[:4]) == (3, "abs-")
+    assert inner != job.id

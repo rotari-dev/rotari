@@ -126,6 +126,10 @@ too large for one machine's memory. Rotari starts a process for each job and
 keeps its command, log, and result in files, which suits fewer, longer calls
 that you want to look up or retry later.
 
+The two also work together: rotari can
+[start Dask's workers](PYTHON_FRAMEWORKS.md#dask), or [Ray's](PYTHON_FRAMEWORKS.md#ray),
+as jobs on any of its executors.
+
 ### Hand-written scheduler submissions
 
 A loop over `sbatch`, an array job, or Kaldi's `queue.pl` uses the scheduler

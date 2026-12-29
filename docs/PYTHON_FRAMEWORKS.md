@@ -28,24 +28,33 @@ def square(x):
 rotari = Rotari(project="dask")
 with rotari.dask_cluster(num_workers=4, executor="slurm") as cluster:
     client = cluster.get_client()
+    cluster.wait_for_workers()
     print(sum(client.gather(client.map(square, range(1000)))))
 ```
 
 `client` is an ordinary `distributed.Client`, so Dask's arrays and dataframes, and
-joblib's Dask backend, work with it too. Calls start as soon as one worker is
-connected; `cluster.wait_for_workers(4)` waits for more, and raises the error if
-the workers failed to start.
+joblib's Dask backend, work with it too. `cluster.wait_for_workers()` waits until
+one worker is connected, and raises the error if the workers failed to start;
+without it, the calls would then wait forever. `cluster.wait_for_workers(4)` waits
+for all four.
 
 - Other options are those of `add()`, for each worker, such as
   `executor_options=["--gres=gpu:1"]`. `num_threads` is how many calls a worker
   makes at once; ask the executor for as many CPUs.
 - The run holds the workers, not the calls. `cluster.run` is that run, and
   `cluster.dashboard_link` is Dask's page about the calls, open to this host only.
+- The workers run the Python that started them, by its path, and read files in the
+  state directory. The jobs' hosts must share both.
 - Dask's scheduler runs in your script, so keep the script running, on a host
   that the jobs can connect to. If it dies, the workers end within about a minute.
-- The project's queue must be empty, as the workers get a run of their own.
+- The project's queue must be empty, as the workers get a run of their own. Scripts
+  that start at the same time need a project each.
 - If a worker dies, Dask gives its calls to the others. It is not started again,
-  so `client.restart()` does not work.
+  so `client.restart()` does not work, and once no worker is left, calls wait
+  forever.
+- Dask assumes that a worker may use its CPUs' share of the host's memory, whatever
+  the job asked for, and pauses the worker near that. Tell it the job's memory, such
+  as with `worker_args=["--memory-limit=64GB"]`.
 - Connections are encrypted and need a key, kept in the basedir where only you can
   read it. `security=False` turns this off. Anyone who can connect to your host
   can then run code as you, so use it only on a network where you trust everyone.
@@ -88,6 +97,8 @@ failed to start.
   `num_gpus=1, executor_options=["--gres=gpu:1"]`.
 - The run holds the nodes, not the calls. `cluster.run` is that run, and
   `cluster.dashboard_link` is Ray's page about the calls, open to this host only.
+- The nodes run the Python that started them, by its path, and read files in the
+  state directory. The jobs' hosts must share both.
 - Ray's head runs in your script, so keep the script running, on a host that the
   jobs can connect to. If it dies, the nodes end within seconds. Calls run on the
   jobs only, except those with `num_cpus=0`.

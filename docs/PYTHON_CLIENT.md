@@ -33,9 +33,14 @@ rotari.add(["./prepare.sh"], job_name="prepare")
 job = rotari.add(
     ["python", "train.py"], job_name="train", depends_on="prepare", executor="slurm"
 )
-run = rotari.run(async_=True)  # returns at once; run() alone waits for the run
+run = rotari.run(async_=True)  # returns at once
 job.result()  # waits for this job, and raises an exception if it failed
 ```
+
+`run()` without `async_=True` waits for all jobs, and raises `RotariError` if one
+failed, so that the lines after it do not run. If a script stopped between `add()`
+and `run()`, its jobs are still in the queue and would run with the next ones:
+`rotari.list_jobs()` shows them, and `rotari.reset()` removes them.
 
 `rotari.retry()` runs the failed and unfinished jobs again. For what
 `result()` returns and other ways to wait, see
@@ -74,6 +79,10 @@ jobs = rotari.map_function(evaluate, files, num_jobs=8, executor="slurm")
 rotari.run(async_=True)
 scores = jobs.results()  # one for each file, in the same order
 ```
+
+The function gets one argument, the item. An item can be a tuple or a dict that
+the function takes apart; to give every call the same extra argument, use
+`functools.partial(evaluate, model="large")`.
 
 The jobs run side by side, as far as the executor and the run's concurrency
 limits allow. Each job makes its calls one after another, or `num_workers` at a
@@ -119,7 +128,7 @@ its attempt's directory, as it runs in another process, often on another host.
 
 `results()` gives the values of all jobs of one `map_function()`, in the order
 of the items. `jobs.results(timeout=...)` and `jobs.done()` wait for and ask
-about all of them; `jobs.jobs` holds each one. `jobs.name` finds them again:
+about all of them; `for job in jobs` gives each one. `jobs.name` finds them again:
 
 ```python
 rotari.get_function_jobs("evaluate-8b20d7").results()
@@ -167,7 +176,7 @@ As for commands, the log holds stdout and stderr together; pass
 
 Put a function you may fix and retry in a module. The second kind needs
 [cloudpickle](https://github.com/cloudpipe/cloudpickle), for example from
-`pip install "rotari[functions]"`; without it, adding such a function is an
+`python3 -m pip install cloudpickle`; without it, adding such a function is an
 error.
 
 The job's log says when the function's file has changed since the job was
@@ -213,7 +222,7 @@ The methods work as those of Python's `concurrent.futures`:
 | `job.result()` | waits until it has |
 | `job.result(timeout=60)` | waits up to 60 seconds, then raises `TimeoutError` |
 | `job.result(timeout=0)` | raises `TimeoutError` at once |
-| `job.exception(timeout=None)` | waits as `result()` does, then returns what it would raise, or `None` |
+| `job.exception(timeout=None)` | waits as `result()` does, then returns the exception, or `None` if the job succeeded; raises `CancelledError` if it was cancelled |
 | `job.done()`, `job.running()`, `job.cancelled()` | answer at once |
 
 To get the results of all jobs of a run, in the order of `run.list_jobs()`:
@@ -230,17 +239,21 @@ To handle jobs as they end, of one or several runs:
 
 ```python
 for job in rotari.as_completed(run.list_jobs(), timeout=3600):
-    print(job.name, job.exception() or "succeeded")
+    if job.cancelled():
+        print(job.name, "was cancelled")
+    else:
+        print(job.name, job.exception() or "succeeded")
 ```
 
-They wait for this job, not for the whole run, and through its automatic
-retries. A job waiting in its scheduler's queue counts as running. An array
+Waiting for a job does not wait for the rest of its run, but does wait for the
+job's automatic retries. A job waiting in its scheduler's queue counts as running. An array
 ends when all its tasks have, and raises for the first task that failed. A
 matrix has no single job: use those of `run.list_jobs()`.
 
 A timeout, or Ctrl-C while waiting, does not stop the jobs. This differs from
 `run.wait()`, where Ctrl-C cancels the run, and a timeout returns a summary
-instead of raising.
+instead of raising. To limit how long the job itself may run, give a time limit
+when adding it, as in `add(..., timeout="2h")`.
 
 The result is from the last run that has the job, such as a retry. To read an
 earlier run instead, pass it: `job.result(run=run)`. The script that added a
@@ -280,9 +293,10 @@ in a run, keeps to that run: its `show()` and `result()` are of that run even
 after a retry. `runs()` and `jobs()` are different: they return the rows of the
 `rotari runs` and `rotari jobs` commands, which cover recent work only.
 
-To send many short calls to Dask or Ray workers that stay up, or to search
-parameters with Optuna or W&B Sweeps, see
-[Using rotari with other Python tools](PYTHON_FRAMEWORKS.md).
+## Other Python tools
+
+[Using rotari with other Python tools](PYTHON_FRAMEWORKS.md) tells how to send
+many short calls to Dask or Ray workers that stay up, and search parameters with Optuna or W&B Sweeps.
 
 ## Other operations
 
@@ -339,8 +353,8 @@ output. For a failed synchronous run, `result.run_id` is available if the CLI
 reported its ID. Pass `json=True` to `add()`, `run()`, or `retry()` to get
 IDs from a versioned receipt instead of the human-readable output.
 For a matrix with several members, `add()` returns one `Job` with no single
-ID or name; `job.json()["job_ids"]` lists its allocated command IDs, and
-`job.json()["jobs"]` lists the executable tasks. `add()`, `run()`, and
+ID or name; if added with `json=True`, `job.json()["job_ids"]` lists its
+allocated command IDs, and `job.json()["jobs"]` the executable tasks. `add()`, `run()`, and
 `retry()` disable CLI quiet output (even when configured) to capture IDs
 in text mode as well.
 

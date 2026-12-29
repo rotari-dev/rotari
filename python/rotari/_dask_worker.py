@@ -1,0 +1,30 @@
+"""Run a Dask worker that can import what the script that started it can.
+
+Dask sends a function of a module by name only, and a module beside the script is
+not importable elsewhere.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import pathlib
+import sys
+
+
+def main() -> None:
+    # The first argument is a file with the script's sys.path; Dask takes the rest.
+    added = json.loads(pathlib.Path(sys.argv.pop(1)).read_text(encoding="utf-8"))
+    sys.path[:] = [*added, *(path for path in sys.path if path not in added)]
+
+    # As Dask's nanny does: num_threads says how many threads a worker uses.
+    for library in ("OMP", "MKL", "OPENBLAS"):
+        os.environ.setdefault(f"{library}_NUM_THREADS", "1")
+
+    from distributed.cli.dask_worker import main as run_worker
+
+    run_worker()
+
+
+if __name__ == "__main__":
+    main()

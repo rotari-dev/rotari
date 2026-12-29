@@ -78,6 +78,16 @@ def list_jobs(client: Rotari, run: Run | str | None, *, failed: bool) -> list[Jo
     return [_job(client, item["job"], item["state"], run_id) for item in items]  # type: ignore[attr-defined]
 
 
+def discard_queued(client: Rotari, command: Sequence[str]) -> bool:
+    """Remove the jobs with this command from the queue; tell whether it had any."""
+
+    jobs = list_jobs(client, None, failed=False)
+    queued = [job for job in jobs if job.command == tuple(command)]
+    if queued:
+        client.remove(queued)
+    return bool(queued)
+
+
 def get_job(client: Rotari, name: str, run: Run | str | None) -> Job:
     for jobs in _searched(client, run):
         for job in jobs:

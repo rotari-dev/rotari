@@ -5,7 +5,7 @@ when they start or continue a run. `continue_run(dry_run=True)` returns a
 `CommandResult`. All expose the CLI result
 attributes (`args`, `returncode`, `stdout`, `stderr`). `Job` has `id`, `name`,
 and `command`; `Run` has `id` and `name`. For a matrix addition, `Job.id` and
-`Job.name` are `None` because the CLI returns only the job count. Other methods
+`Job.name` are `None`; with `json=True`, `Job.json()["job_ids"]` lists the IDs. Other methods
 return `CommandResult` unless otherwise noted. Command options are generated
 from the rotari CLI schema.
 
@@ -13,7 +13,8 @@ from the rotari CLI schema.
 function's value. `Rotari.map_function()` and
 `Rotari.get_function_jobs(name, run=None)` return `FunctionJobs`, with `name`,
 `jobs`, `done()`, and
-`results(timeout=None, run=None, return_exceptions=False)`. See
+`results(timeout=None, run=None, return_exceptions=False)`; iterating over it gives
+its jobs. See
 [Python functions as jobs](PYTHON_CLIENT.md#python-functions-as-jobs).
 
 `Rotari.dask_cluster(num_workers=N, num_threads=1, worker_args=(), host=None,
@@ -738,5 +739,18 @@ otherwise the method returns a `Run` handle for the existing run.
 ::: rotari
     options:
       members:
+        - Job
+        - Run
+        - FunctionJob
+        - FunctionJobs
         - CommandResult
         - RotariError
+        - JobError
+
+::: rotari.dask_cluster.DaskCluster
+    options:
+      inherited_members: true
+
+::: rotari.ray_cluster.RayCluster
+    options:
+      inherited_members: true

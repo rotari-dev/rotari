@@ -47,7 +47,7 @@ def outcomes(
         [
             outcome
             for item in items_of(shown, job)
-            for outcome in _item_outcomes(client, shown, item, job)
+            for outcome in item_outcomes(client, shown, item, job)
         ]
         for job in jobs
     ]
@@ -67,7 +67,7 @@ def run_results(run: Run, timeout: float | None, return_exceptions: bool) -> lis
     return results
 
 
-def _item_outcomes(
+def item_outcomes(
     client: Rotari, shown: Mapping, item: Mapping, job: Job
 ) -> list[Outcome]:
     succeeded = item["state"] == "succeeded"

@@ -14,10 +14,10 @@ import shutil
 import sys
 import types
 import uuid
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, fields
 
-from .client import Job, Rotari, Run
+from .client import Job, Rotari, Run, UnknownOption
 
 CALL_FILE = "call.pkl"
 RESULT_FILE = "function-result.pkl"
@@ -37,6 +37,11 @@ _NEEDS_CLOUDPICKLE = (
     "saved, not those of the running script or notebook, lambdas, or nested "
     "functions; move it to a module, or: pip install cloudpickle"
 )
+# Keyed by whether add_function, and not map_function, adds the job.
+_ARGUMENTS_HINT = {
+    True: "The function's own arguments go in args=(...) and kwargs={...}",
+    False: "To fix arguments of the function, use functools.partial",
+}
 
 Call = tuple[Sequence[object], Mapping[str, object]]
 
@@ -63,11 +68,23 @@ class FunctionJob(Job):
 
 @dataclass(frozen=True)
 class FunctionJobs:
-    """The jobs of one map_function call, in the order of its items."""
+    """The jobs of one map_function call, in the order of its items.
+
+    It can be used as a sequence of the jobs, such as in ``as_completed``.
+    """
 
     name: str
     jobs: tuple[FunctionJob, ...]
     _client: Rotari = field(repr=False, compare=False)
+
+    def __iter__(self) -> Iterator[FunctionJob]:
+        return iter(self.jobs)
+
+    def __len__(self) -> int:
+        return len(self.jobs)
+
+    def __getitem__(self, index: int) -> FunctionJob:
+        return self.jobs[index]
 
     def done(self) -> bool:
         """Return whether all the jobs have ended, with any result."""
@@ -280,7 +297,11 @@ def _add(
         write_file(directory / CALL_FILE, pickle.dumps(saved))
         write_file(directory / DETAILS_FILE, json.dumps(details or {}).encode())
         command = [sys.executable, *_RUNNER, str(directory), label]
-        job = function_job(client.add(command, **options))
+        try:
+            added = client.add(command, **options)
+        except UnknownOption as error:
+            raise TypeError(f"{error}. {_ARGUMENTS_HINT[first_item is None]}") from None
+        job = function_job(added)
         assert job is not None
         return job
     except BaseException:
