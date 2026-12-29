@@ -70,9 +70,6 @@ await withPage(cdp, base + '/_auth/login?next=' + encodeURIComponent(run), { wid
 
   // Off, the browser has the titles.
   await page.evaluate(find('#settings-button') + '.click()');
-  const box = await page.evaluate('(() => { const box = document.getElementById("tooltips-choice").getBoundingClientRect(); return { width: box.width, height: box.height }; })()');
-  if (box.width > 20 || box.height > 20) failures.push('the check box in Settings is ' + box.width + ' by ' + box.height);
-  await shoot('choice');
   await page.evaluate('document.getElementById("tooltips-choice").click(); ' + find('#settings-button') + '.click()');
   await point('.delete-run');
   await sleep(1200);

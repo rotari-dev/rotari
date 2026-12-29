@@ -819,15 +819,9 @@ html.stickies-menu-open .content > .topbar {
   color: var(--text-2);
   font-size: 13px;
 }
-/* Not the size of a text field, which the input rule gives. */
 .tooltips-choice input {
   flex: none;
-  width: 14px;
-  height: 14px;
-  min-width: 0;
-  min-height: 0;
   margin: 0;
-  padding: 0;
 }
 .settings-actions {
   display: flex;

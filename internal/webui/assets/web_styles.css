@@ -266,7 +266,9 @@ button:disabled {
   opacity: 0.45;
   cursor: not-allowed;
 }
-input,
+/* The size of a text field, which would make a check box or a radio button
+   huge. The :where keeps the rule as easy to override as a plain input. */
+input:not(:where([type="checkbox"], [type="radio"])),
 select {
   border: 1px solid var(--line);
   background: var(--surface-sunken);
@@ -1201,7 +1203,7 @@ textarea:focus-visible {
   outline-offset: 2px;
 }
 
-input,
+input:not(:where([type="checkbox"], [type="radio"])),
 select {
   min-height: 36px;
   padding: 6px 10px;
