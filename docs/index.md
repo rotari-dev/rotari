@@ -51,8 +51,10 @@ Two outside services also answer questions about rotari:
   repository and mostly describe the internals, so read this documentation
   to learn how to use rotari.
 - [Context7](https://context7.com/rotari-dev/rotari) answers from this
-  documentation: open the Chat tab on the page and ask, with no setup. It can
-  also give a coding agent such as Claude Code or Cursor the parts that match
+  documentation, with no setup: use the chat button at the bottom right of
+  each page of the
+  [documentation site](https://rotari-dev.github.io/rotari/docs/), or the Chat
+  tab on Context7's page. It can also give a coding agent such as Claude Code or Cursor the parts that match
   its question; follow its
   [installation guide](https://context7.com/docs/installation) to connect
   your agent.
