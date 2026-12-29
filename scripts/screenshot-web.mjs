@@ -81,7 +81,16 @@ try {
         const shot = await withPage(
           chromeSession.cdp,
           "file://" + join(staticDir, path),
-          { ...size, scheme },
+          {
+            ...size,
+            scheme,
+            // The demo's terminal is open until closed, and would cover the pages.
+            beforeNavigate: (page) =>
+              page.send("Page.addScriptToEvaluateOnNewDocument", {
+                source:
+                  'try { localStorage.setItem("rotari-terminal-open", "0"); } catch {}',
+              }),
+          },
           async (page) => {
             if (expanded) {
               await page.evaluate(expandSections);

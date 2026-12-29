@@ -91,6 +91,9 @@
         return rows(query);
       case "describe":
         return json(snapshot.describe);
+      case "text":
+        if (snapshot.text && query.get("ref") === snapshot.info.preview_ref)
+          return json(snapshot.text);
     }
     return refuse(404, "A static snapshot has no " + request.pathname);
   };

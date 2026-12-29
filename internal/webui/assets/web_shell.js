@@ -588,7 +588,9 @@ function shellWord(value) {
   };
   const remembered = () => {
     try {
-      return localStorage.getItem(openKey) === "1";
+      const open = localStorage.getItem(openKey);
+      // A demo shows its terminal until someone closes it.
+      return demo && open === null ? true : open === "1";
     } catch {
       return false;
     }
@@ -4881,10 +4883,10 @@ function shellWord(value) {
     openTableViewer({ shell: shell.id }, shellName(shell));
   const openInViewer = (path) => {
     if (!demo) return openTableViewer({ path }, path);
-    const view = demo.view(path);
-    if (!view) showNote(path + " was not recorded in this demo.", 6000);
-    else if (!view.table || !window.openViewTab(view.href, "Table viewer"))
-      window.open(view.href, "_blank", "noopener");
+    const href = demo.view(path);
+    if (!href) showNote(path + " was not recorded in this demo.", 6000);
+    else if (!window.openViewTab(href, "Table viewer"))
+      window.open(href, "_blank", "noopener");
   };
   // openShellInEditor opens the directory a shell is in now.
   const openShellInEditor = async (id) => {
@@ -5654,11 +5656,7 @@ function shellWord(value) {
       dir: demo
         ? "Show " + link.path + " in the Explorer; right-click for more"
         : "Open a new terminal tab in " + link.path + "; right-click for more",
-      file:
-        "Open " +
-        link.path +
-        (demo ? "" : " in the Table viewer") +
-        "; right-click for more",
+      file: "Open " + link.path + " in the Table viewer; right-click for more",
     })[link.kind] || "";
   const followOutputLink = (link, event) => {
     // A directory opens a shell there, which leaves the Explorer following the shell.
@@ -6331,8 +6329,7 @@ function shellWord(value) {
         openPathLaunchDialog(path, folder);
       });
       const buttons = demo ? (demo.view(path) ? [view] : []) : [send, view];
-      if (demo) view.title = "Open";
-      else if (window.editorAvailable()) {
+      if (!demo && window.editorAvailable()) {
         const edit = explorerIconButton(
           "Open in editor",
           explorerIcons.editor,
@@ -6760,7 +6757,11 @@ function shellWord(value) {
     ];
     if (demo)
       return [
-        ["Open", () => openInViewer(path), Boolean(demo.view(path))],
+        [
+          "Open in the Table viewer",
+          () => openInViewer(path),
+          Boolean(demo.view(path)),
+        ],
         ...(fromLink ? [show] : []),
         ...copies,
       ];

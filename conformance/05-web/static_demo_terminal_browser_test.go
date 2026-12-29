@@ -30,7 +30,6 @@ await withPage(cdp, input.base, { width: 1400, height: 900, settleMs: 200 }, asy
   const says = (text) => '[...document.querySelectorAll(".terminal-pane-status")].some((box) => !box.hidden && box.textContent.includes(' + JSON.stringify(text) + '))';
   const click = (selector) => page.evaluate('document.querySelector(' + JSON.stringify(selector) + ').click()');
   await until('the count', 'document.getElementById("terminal-button")?.textContent === "Terminal (2)"');
-  await click('#terminal-button');
   await until('the first shell', shows('140'));
   await click('#terminal-panel [aria-label="Split right"]');
   await until('both shells', shows('140') + ' && ' + shows('second-shell'));
@@ -47,14 +46,13 @@ await withPage(cdp, input.base, { width: 1400, height: 900, settleMs: 200 }, asy
   // The Explorer lists what was recorded, and opens a file.
   const row = (name) => '[...document.querySelectorAll(".terminal-explorer-row")].find((row) => row.querySelector(".terminal-explorer-name")?.textContent === ' + JSON.stringify(name) + ')';
   const opened = (part) => 'window.openedPages.some((url) => url.includes(' + JSON.stringify(part) + '))';
-  await page.evaluate('window.openedPages = []; window.open = (url) => { window.openedPages.push(url); return null; }; 0');
+  await page.evaluate('window.openedPages = []; window.openViewTab = (url) => { window.openedPages.push(url); return true; }; 0');
   await until('the folder', 'Boolean(' + row('notes') + ')');
   await page.evaluate(row('notes') + '.click()');
   await until('the file', 'Boolean(' + row('todo.py') + ')');
   await page.evaluate(row('todo.py') + '.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }))');
   await until('the file to open', opened('/demo/terminal/files/'));
-  const file = await fetch(await page.evaluate('window.openedPages[0]')).then((answer) => answer.text());
-  if (!file.includes('buy milk')) throw new Error('the file shows something else: ' + file);
+  const file = await page.evaluate('window.openedPages[0]');
   await page.evaluate(row('notes') + '.click()');
   await until('the folder to close', '!' + row('todo.py'));
   // Links in the output lead to the Explorer and to the demo's own pages.
@@ -71,9 +69,14 @@ await withPage(cdp, input.base, { width: 1400, height: 900, settleMs: 200 }, asy
   };
   await follow('./notes', 'Boolean(' + row('todo.py') + ') && !' + row('notes'));
   await follow(input.run, 'location.pathname.endsWith("/run/" + ' + JSON.stringify(input.run) + ' + "/") && location.pathname.startsWith("/demo/project/")');
+  await page.send('Page.navigate', { url: file });
+  await until('the file in the Table viewer', 'document.querySelector("h1")?.textContent.includes("todo.py") && document.body.innerText.includes("buy milk")');
   // The panel stays open on the next page, one written by the server.
   await page.send('Page.navigate', { url: input.base + 'jobs/' });
   await until('the shells on Recent jobs', 'location.pathname.endsWith("/jobs/") && ' + shows('second-shell'));
+  await click('#terminal-button');
+  await page.send('Page.navigate', { url: input.base });
+  await until('the closed panel', 'location.pathname === "/demo/" && document.getElementById("terminal-button")?.textContent === "Terminal (2)" && !document.documentElement.classList.contains("terminal-open")');
 }).catch((error) => { failure = error.stack || String(error); });
 await close();
 console.log(JSON.stringify({ failure }));
@@ -81,7 +84,7 @@ process.exit(0);
 `
 
 // TestStaticDemoTerminalInBrowser opens the terminal of a demo served below a path, as
-// GitHub Pages serves the published one: its recorded shells show, split, and fold, its
+// GitHub Pages serves the published one: its recorded shells show from the start, split, and fold, its
 // Explorer and the links in its output open what was recorded, and typing says that
 // nothing runs.
 func TestStaticDemoTerminalInBrowser(t *testing.T) {

@@ -36,12 +36,10 @@ window.staticTerminal = (() => {
     refusal,
     // href is where the demo has a page of the live server.
     href: (path) => new URL(path.replace(/^\/|\/$/g, "") + "/", root).href,
-    // view is what the demo opens a file in, or null when it has nothing.
+    // view is a file's page of the Table viewer, or null when it has none.
     view: (path) => {
       const view = recorded.views[path];
-      return view
-        ? { table: view.table, href: new URL(view.path, root).href }
-        : null;
+      return view ? new URL(view.path, root).href : null;
     },
     // pagePath is the page's path as the live server's, without where the demo is.
     pagePath: () =>

@@ -29,6 +29,8 @@ const staticTableViewRowLimit = 10_000
 const staticTableViewNote = "This is a static snapshot: filters, the separator, and the header row can be changed only in rotari tableview."
 const staticJSONLinesNote = "This is a static snapshot: filters can be changed only in rotari tableview."
 
+const staticTextNote = "This is a static snapshot of the file."
+
 // staticTableView is what a static snapshot embeds, read by
 // table_view_static.js.
 type staticTableView struct {
@@ -45,6 +47,8 @@ type staticTableView struct {
 	Describe   tableview.Description `json:"describe"`
 	// Media maps a cell's media path to its copy, relative to the page.
 	Media map[string]string `json:"media"`
+	// Text is the whole of a file shown as text, which has no rows.
+	Text *artifactText `json:"text,omitempty"`
 }
 
 // StaticTableViewCopy is what a static snapshot holds: the rows, and the
@@ -97,10 +101,22 @@ func GenerateStaticTableView(path, outputDir string) (StaticTableViewCopy, error
 	if _, _, inside := tableview.RootOf(source.target.Roots[0], []string{output}); inside {
 		return StaticTableViewCopy{}, fmt.Errorf("--static-dir %s contains %s, which it would replace", outputDir, path)
 	}
-	snapshot, copies, err := snapshotTableView(source)
+	snapshot, copies, err := snapshotTableView(source, "media/")
 	if err != nil {
 		return StaticTableViewCopy{}, err
 	}
+	if err := os.RemoveAll(outputDir); err != nil {
+		return StaticTableViewCopy{}, err
+	}
+	if err := writeStaticTableViewAssets(outputDir); err != nil {
+		return StaticTableViewCopy{}, err
+	}
+	return writeStaticTableViewPage(source, snapshot, copies, outputDir, "index.html")
+}
+
+// writeStaticTableViewPage writes one snapshot as the page called name in outputDir,
+// which has the pages' assets, with copies of its media files.
+func writeStaticTableViewPage(source tableViewSource, snapshot staticTableView, copies map[string]string, outputDir, name string) (StaticTableViewCopy, error) {
 	data, err := json.Marshal(snapshot)
 	if err != nil {
 		return StaticTableViewCopy{}, err
@@ -110,14 +126,26 @@ func GenerateStaticTableView(path, outputDir string) (StaticTableViewCopy, error
 	scripts := "<script>\nwindow.__ROTARI_TABLE_VIEW_STATIC__ = " + escaped.String() + ";\n</script>\n" +
 		`    <script src="table_view_static.js"></script>`
 	page := tableViewPage([]string{"web_fonts.css", "web_tokens.css", "web_app_highlight.css"}, scripts, "")
-	if err := os.RemoveAll(outputDir); err != nil {
+	if err := writeStaticWebPage(filepath.Join(outputDir, name), page); err != nil {
 		return StaticTableViewCopy{}, err
 	}
+	copied := StaticTableViewCopy{Rows: len(snapshot.Rows), MediaFiles: len(copies)}
+	for copy, media := range copies {
+		written, err := copyStaticTableViewMedia(source.target, media, filepath.Join(outputDir, filepath.FromSlash(copy)))
+		if err != nil {
+			return StaticTableViewCopy{}, err
+		}
+		copied.MediaBytes += written
+	}
+	return copied, nil
+}
+
+// writeStaticTableViewAssets writes what every snapshot in outputDir loads.
+func writeStaticTableViewAssets(outputDir string) error {
 	if err := writeStaticFonts(outputDir); err != nil {
-		return StaticTableViewCopy{}, err
+		return err
 	}
 	for name, contents := range map[string]string{
-		"index.html":              page,
 		"table_view.js":           tableViewJS,
 		"table_view_panes.js":     tableViewPanesJS,
 		"table_view_windows.js":   tableViewWindowsJS,
@@ -133,24 +161,16 @@ func GenerateStaticTableView(path, outputDir string) (StaticTableViewCopy, error
 		"web_tokens.css":          webTokensCSS,
 	} {
 		if err := writeStaticWebPage(filepath.Join(outputDir, name), contents); err != nil {
-			return StaticTableViewCopy{}, err
+			return err
 		}
 	}
-	copied := StaticTableViewCopy{Rows: len(snapshot.Rows), MediaFiles: len(copies)}
-	for copy, media := range copies {
-		written, err := copyStaticTableViewMedia(source.target, media, filepath.Join(outputDir, filepath.FromSlash(copy)))
-		if err != nil {
-			return StaticTableViewCopy{}, err
-		}
-		copied.MediaBytes += written
-	}
-	return copied, nil
+	return nil
 }
 
 // snapshotTableView reads what a static snapshot embeds, and the media
 // files to copy: absolute paths by their copies' paths relative to the
-// page.
-func snapshotTableView(source tableViewSource) (staticTableView, map[string]string, error) {
+// page, which start with mediaPrefix.
+func snapshotTableView(source tableViewSource, mediaPrefix string) (staticTableView, map[string]string, error) {
 	info, err := tableViewInfoOf(source)
 	if err != nil {
 		return staticTableView{}, nil, err
@@ -158,13 +178,16 @@ func snapshotTableView(source tableViewSource) (staticTableView, map[string]stri
 	// A snapshot is for publishing: it names the file, not where it was.
 	info.Name = filepath.Base(source.target.Path)
 	info.Static = staticTableViewNote
-	if info.Format == "jsonl" {
+	if info.Format != "" {
 		info.Static = staticJSONLinesNote
 	}
 	var table *tableview.Table
-	if info.Format == "jsonl" {
+	switch info.Format {
+	case "jsonl":
 		table, err = tableview.OpenJSONLines(source.target)
-	} else {
+	case "media":
+		table, err = tableview.OpenMediaFile(source.target)
+	default:
 		separator, _ := utf8.DecodeRuneInString(info.Separator)
 		table, err = tableview.OpenFile(source.target, tableview.Format{Separator: separator, Header: true})
 	}
@@ -232,11 +255,28 @@ func snapshotTableView(source tableViewSource) (staticTableView, map[string]stri
 			if total += media.Properties.Size; total > staticArtifactTotalLimit {
 				return staticTableView{}, nil, fmt.Errorf("the media files %s names exceed the %d bytes a static snapshot copies", source.name, staticArtifactTotalLimit)
 			}
-			copy := "media/" + strconv.Itoa(len(copies)) + strings.ToLower(filepath.Ext(path))
+			copy := mediaPrefix + strconv.Itoa(len(copies)) + strings.ToLower(filepath.Ext(path))
 			copies[copy], snapshot.Media[media.Ref] = path, copy
 		}
 	}
 	return snapshot, copies, nil
+}
+
+// snapshotTextView is what a static snapshot of a text file embeds: a document, whatever
+// its name says, with content as its one page of text.
+func snapshotTextView(source tableViewSource, content string) (staticTableView, error) {
+	info, err := tableViewInfoOf(source)
+	if err != nil {
+		return staticTableView{}, err
+	}
+	name, size := filepath.Base(source.target.Path), int64(len(content))
+	info.Name, info.Static, info.Size = name, staticTextNote, size
+	info.Format, info.Separator = "", ""
+	if info.Preview == "" {
+		info.Preview = "text"
+	}
+	info.PreviewRef = name
+	return staticTableView{Info: info, Text: &artifactText{Text: content, End: size, Size: size}}, nil
 }
 
 // copyStaticTableViewMedia copies a media file, opened under the source's

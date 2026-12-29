@@ -49,6 +49,7 @@ func TestStaticDemoRecordsShells(t *testing.T) {
 	for path, content := range map[string]string{
 		filepath.Join(dir, "out", "scores.csv"): "a,b\n1,2\n",
 		filepath.Join(dir, "train.sh"):          "echo hello\n",
+		filepath.Join(dir, "tone.wav"):          "RIFF",
 		filepath.Join(dir, "my notes.txt"):      "one\ntwo\n",
 		filepath.Join(dir, "raw.bin"):           "\x00\x01",
 		outside:                                 "outside\n",
@@ -65,7 +66,7 @@ func TestStaticDemoRecordsShells(t *testing.T) {
 	}
 	spec, err := json.Marshal(staticDemoTerminal{
 		Shell: bash,
-		Env:   map[string]string{"HOME": dir, "PATH": os.Getenv("PATH"), "HOSTNAME": "demo"},
+		Env:   map[string]string{"HOME": dir, "PATH": os.Getenv("PATH"), "HOSTNAME": "demo", "PS1": strings.Repeat("p", 22) + "$ "},
 		Shells: []staticDemoTerminalShell{
 			{Name: "first", Dir: dir, Commands: []string{"echo six-$((2*3))[$NOT_FOR_THE_DEMO]", "false"}},
 			{Name: "second", Dir: throughLink, Commands: []string{"echo '</script>'", "echo " + run + " 20261230-010203-ffffffff ./out out/scores.csv, train.sh:1: raw.bin:1 " + outside, `echo 'File "my notes.txt", line 2'`}},
@@ -128,13 +129,14 @@ func TestStaticDemoRecordsShells(t *testing.T) {
 			t.Errorf("the files of %s were not recorded", folder)
 		}
 	}
-	for path, want := range map[string]string{"out/scores.csv": "index.html", "train.sh": ""} {
+	for path, want := range map[string]string{"out/scores.csv": `"rows":[{"number":1,`, "train.sh": `"text":"echo hello\n"`, "tone.wav": `"kind":"audio"`} {
 		view := recorded.Views[filepath.Join(dir, path)]
-		if view.Table != (want != "") {
-			t.Errorf("%s has view %+v", path, view)
+		page, err := os.ReadFile(filepath.Join(outputDir, view.Path))
+		if err != nil {
+			t.Fatal(err)
 		}
-		if _, err := os.Stat(filepath.Join(outputDir, view.Path, want)); err != nil {
-			t.Error(err)
+		if !strings.Contains(string(page), want) {
+			t.Errorf("the page of %s lacks %s", path, want)
 		}
 	}
 	for _, path := range []string{"raw.bin", "linked.txt"} {
@@ -176,15 +178,20 @@ func TestStaticDemoRecordsShells(t *testing.T) {
 	}
 }
 
-// A command longer than the screen is wide is echoed with a space and a return where it
-// wraps, which do not end a word there.
+// A command longer than the screen is wide is echoed with returns and repeated
+// characters where it wraps, which do not end a word there. The echoes are what bash 5.1
+// and zsh 5.8 printed for prompts of 22 to 26 columns.
 func TestStaticTerminalWordsJoinsWrappedLines(t *testing.T) {
-	dirs, words := staticTerminalWords([]byte("\x1b]7;file://demo/a%20b\a$ cat ./o \rut conf/x.yaml\r\nsrc/a.go \r\nsrc/b.go\r\n"))
-	if want := []string{"/a b"}; !slices.Equal(dirs, want) {
-		t.Errorf("directories %q, want %q", dirs, want)
-	}
-	if want := []string{"./out", "conf/x.yaml", "src/a.go", "src/b.go"}; !slices.Equal(words, want) {
-		t.Errorf("words %q, want %q", words, want)
+	const rest = " out/scores.csv, train.sh:1:\r\nsrc/a.go \r\nsrc/b.go\r\n"
+	want := []string{"./out", "out/scores.csv", "train.sh:1", "src/a.go", "src/b.go"}
+	for _, echo := range []string{
+		"./ou\rut", "./o\rout", "./\r/out", ".\r./out", "\r ./out",
+		"./o \r\x1b[Ku\rut", "./ \r\x1b[Ko\rout", ". \r\x1b[K/\r/out", " \r\x1b[K.\r./out", "\r\x1b[K \r ./out",
+	} {
+		dirs, words := staticTerminalWords([]byte("\x1b]7;file://demo/a%20b\a$ echo ffff " + echo + rest))
+		if !slices.Equal(dirs, []string{"/a b"}) || !slices.Equal(words, want) {
+			t.Errorf("%q: directories %q and words %q, want /a b and %q", echo, dirs, words, want)
+		}
 	}
 }
 

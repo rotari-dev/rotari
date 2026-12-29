@@ -43,12 +43,15 @@ upload, and download in the Explorer.
   the output that the page could take for a link; the page's own questions are then
   answered from those. The words are found once more in Go, which may ask about more
   than the page does, but must not ask about less.
-- **A file opens in what a static page can show**: a table in a Table viewer snapshot,
-  an image, audio, or video as it is, and other text as a `.txt` copy, all in
-  `terminal/files/`. A file with none of these has no Open and is no link. Copies stop
-  at the size the artifact pages' text does. Symbolic links are not followed, and a
+- **A file opens in the Table viewer**, in the demo's own tabs as on the live server: a
+  snapshot page of a table, of an image, audio, or video file, or of any other text. The
+  pages share their assets in `terminal/files/`. `rotari tableview --static-dir` still
+  takes tables only. A file with no page has no Open and is no link. Text pages stop at
+  the size the artifact pages' text does. Symbolic links are not followed, and a
   directory with over 500 files and folders fails the export, so that one given by
   mistake is not published.
+- **The panel is open until a visitor closes it**, which the browser then remembers.
+  `screenshot-web.mjs` closes it, so that it does not cover the pages under review.
 - **A folder in the output opens in the Explorer**, where the live page starts a shell.
 - **What the demo cannot do is refused with a reason**, never answered as if done.
 

@@ -42,6 +42,8 @@ const (
 	staticTerminalCols = 80
 	// staticTerminalWait is how long a shell may take to its next prompt.
 	staticTerminalWait = 30 * time.Second
+	// staticTerminalFiles holds the pages of the files in the Explorer.
+	staticTerminalFiles = staticTerminalDirectory + "/files"
 	// staticTerminalFilesLimit is the most files and folders the Explorer may record.
 	staticTerminalFilesLimit = 500
 	// staticTerminalPrompt is the mark at a prompt's end (OSC 133;B), where a shell
@@ -75,15 +77,16 @@ type staticTerminalRecording struct {
 	// directory that the command which printed them ran in.
 	Links map[string]map[string][]terminalLink `json:"links"`
 	// Views are what the demo opens the files below the shells' directories in, by
-	// their paths; it has none for a file that neither the Table viewer nor a browser
-	// shows.
+	// their paths; it has none for a file that the Table viewer cannot show.
 	Views map[string]staticTerminalView `json:"views"`
 }
 
-// staticTerminalView is a page or a copy of a file, by its path from the export's root.
+// staticTerminalView is a file's page of the Table viewer.
 type staticTerminalView struct {
-	Path  string `json:"path"`
-	Table bool   `json:"table"`
+	// Path is from the export's root.
+	Path string `json:"path"`
+	// text is whether the page shows the file as text, rather than as a table or media.
+	text bool
 }
 
 func readStaticDemoTerminal(name string) (staticDemoTerminal, error) {
@@ -264,9 +267,9 @@ func (recording *staticTerminalRecording) addFiles(dir string, folders map[strin
 		if len(recording.Views)+len(folders) >= staticTerminalFilesLimit {
 			return fmt.Errorf("%s holds over %d files and folders", dir, staticTerminalFilesLimit)
 		}
-		at := fmt.Sprintf("%s/files/%d", staticTerminalDirectory, len(recording.Views))
-		if staticTableViewAccepts(name) {
-			recording.Views[name] = staticTerminalView{Path: at + "/", Table: true}
+		view := staticTerminalView{Path: fmt.Sprintf("%s/%d.html", staticTerminalFiles, len(recording.Views))}
+		if staticTableViewAccepts(name) || tableview.IsMediaFile(name) {
+			recording.Views[name] = view
 			return nil
 		}
 		info, err := entry.Info()
@@ -276,17 +279,13 @@ func (recording *staticTerminalRecording) addFiles(dir string, folders map[strin
 		if info.Size() > staticArtifactTextLimit {
 			return nil
 		}
-		if tableview.IsMediaFile(name) {
-			recording.Views[name] = staticTerminalView{Path: at + strings.ToLower(filepath.Ext(name))}
-			return nil
-		}
 		content, err := os.ReadFile(name)
 		if err != nil {
 			return err
 		}
 		if utf8.Valid(content) && !bytes.ContainsRune(content, 0) {
-			// Browsers show this as text, and download many other extensions.
-			recording.Views[name] = staticTerminalView{Path: at + ".txt"}
+			view.text = true
+			recording.Views[name] = view
 		}
 		return nil
 	})
@@ -320,9 +319,7 @@ func staticTerminalWords(output []byte) (dirs, words []string) {
 			words = append(words, word)
 		}
 	}
-	text := strings.ReplaceAll(string(staticTerminalEscape.ReplaceAll(output, nil)), "\r\n", "\n")
-	// A shell echoes a space and a return where a long command wraps, within a word too.
-	text = strings.ReplaceAll(text, " \r", "")
+	text := joinStaticTerminalWraps(string(staticTerminalEscape.ReplaceAll(output, nil)))
 	for _, id := range staticTerminalID.FindAllString(text, -1) {
 		add(id)
 	}
@@ -336,6 +333,30 @@ func staticTerminalWords(output []byte) (dirs, words []string) {
 		}
 	}
 	return dirs, words
+}
+
+// joinStaticTerminalWraps joins a command that its shell echoed across lines of the
+// screen, within a word too. To wrap, bash and zsh print the next line's first character,
+// return, and print it again; zsh prints a space and returns before that.
+func joinStaticTerminalWraps(text string) string {
+	text = strings.ReplaceAll(text, "\r\n", "\n")
+	joined := make([]rune, 0, len(text))
+	runes := []rune(text)
+	for i := 0; i < len(runes); i++ {
+		if runes[i] == '\r' && len(joined) > 0 && i+1 < len(runes) {
+			last := joined[len(joined)-1]
+			if last == runes[i+1] {
+				i++
+				continue
+			}
+			if last == ' ' {
+				joined = joined[:len(joined)-1]
+				continue
+			}
+		}
+		joined = append(joined, runes[i])
+	}
+	return string(joined)
 }
 
 // runStaticTerminalShell types each command at a prompt of the shell and returns
@@ -425,19 +446,36 @@ func writeStaticTerminal(outputDir string, recording *staticTerminalRecording) e
 			return err
 		}
 	}
+	return recording.writeFiles(filepath.Join(outputDir, filepath.FromSlash(staticTerminalFiles)))
+}
+
+// writeFiles writes the pages of the Explorer's files to directory, which share their
+// assets.
+func (recording *staticTerminalRecording) writeFiles(directory string) error {
+	if err := writeStaticTableViewAssets(directory); err != nil {
+		return err
+	}
 	for name, view := range recording.Views {
-		target := filepath.Join(outputDir, filepath.FromSlash(view.Path))
-		if view.Table {
-			if _, err := GenerateStaticTableView(name, target); err != nil {
-				return err
-			}
-			continue
-		}
-		content, err := os.ReadFile(name)
+		source, err := commandTableViewSource(name)
 		if err != nil {
 			return err
 		}
-		if err := writeStaticWebPage(target, string(content)); err != nil {
+		page := path.Base(view.Path)
+		var snapshot staticTableView
+		var copies map[string]string
+		if view.text {
+			content, readErr := os.ReadFile(name)
+			if readErr != nil {
+				return readErr
+			}
+			snapshot, err = snapshotTextView(source, string(content))
+		} else {
+			snapshot, copies, err = snapshotTableView(source, "media/"+strings.TrimSuffix(page, ".html")+"-")
+		}
+		if err != nil {
+			return err
+		}
+		if _, err := writeStaticTableViewPage(source, snapshot, copies, directory, page); err != nil {
 			return err
 		}
 	}
