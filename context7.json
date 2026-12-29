@@ -1,0 +1,14 @@
+{
+  "$schema": "https://context7.com/schema/context7.json",
+  "projectTitle": "rotari",
+  "description": "Command-line job queue for experiment batches run from shell scripts or Python. It runs jobs in parallel locally, over SSH, or on Slurm, PBS, LSF, Sun Grid Engine, or HTCondor, keeps each run's commands, status, and logs, and retries only the jobs that failed. Includes a web UI, a Python client, and an MCP server.",
+  "folders": ["docs", "examples", "cmd/rotari/assets"],
+  "excludeFolders": ["docs/internal"],
+  "excludeFiles": ["ARCHITECTURE.md", "CHANGELOG.md"],
+  "rules": [
+    "Put rotari options before the job command and separate them with `--`, as in `rotari add --job-name NAME -- COMMAND ARGS`.",
+    "Wrap a job that needs pipes, redirection, or other shell syntax in `sh -c '...'`.",
+    "Preview changes to a queue or run with `--dry-run` before applying them.",
+    "Run `rotari guide` for the usage rules written for coding agents."
+  ]
+}
