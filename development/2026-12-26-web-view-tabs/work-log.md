@@ -76,3 +76,17 @@
 - **Validation:** `TestStaticDemoOpensTablesInTabs`, `TestViewTabs*`, `conformance`, and
   `doclinks` passed; the link was opened in Chrome on a generated demo under `/rotari/`.
 - **Remaining:** the link works on GitHub Pages only once this is pushed.
+
+## 2026-12-29 19:00 (d7a5c742c): TensorBoard in the published demo
+
+- **Change:** `scripts/demo_tensorboard.py` records TensorBoard on sample logs; the hidden
+  `--static-demo-apps` puts the recording in the demo and links it from its artifact;
+  `/_views/` takes several views; the README's link opens TensorBoard as a third tab.
+- **Reason:** the user asked for TensorBoard in a tab of the static demo.
+- **Plan impact:** the published demo's section says how it is recorded.
+- **Validation:** the parts of `scripts/check.sh`, with and without `-race` and with Chrome,
+  passed. The generated demo, served under `/rotari/`, was opened in Chrome from the
+  README's link: TensorBoard drew its charts and no request failed. The recording was
+  also made with Python 3.14.
+- **Remaining:** only the Time Series page is recorded, and no test runs TensorBoard, so a
+  new version has to be checked in a browser before its pin is changed.
