@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -30,7 +31,16 @@ func TestStaticDemoRecordsShells(t *testing.T) {
 	}
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
 	t.Setenv("NOT_FOR_THE_DEMO", "leaked")
-	baseDir, dir := t.TempDir(), t.TempDir()
+	baseDir := t.TempDir()
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Shells and the server say where a directory given through a link really is.
+	throughLink := filepath.Join(t.TempDir(), "link")
+	if err := os.Symlink(dir, throughLink); err != nil {
+		t.Fatal(err)
+	}
 	day := time.Now().Add(-2 * time.Hour)
 	const run = "20261230-010203-0123abcd"
 	writeActivityRun(t, baseDir, "train", "run-1", "", day, day.Add(time.Hour))
@@ -58,7 +68,7 @@ func TestStaticDemoRecordsShells(t *testing.T) {
 		Env:   map[string]string{"HOME": dir, "PATH": os.Getenv("PATH"), "HOSTNAME": "demo"},
 		Shells: []staticDemoTerminalShell{
 			{Name: "first", Dir: dir, Commands: []string{"echo six-$((2*3))[$NOT_FOR_THE_DEMO]", "false"}},
-			{Name: "second", Dir: dir, Commands: []string{"echo '</script>'", "echo " + run + " 20261230-010203-ffffffff ./out out/scores.csv, train.sh:1: raw.bin:1 " + outside, `echo 'File "my notes.txt", line 2'`}},
+			{Name: "second", Dir: throughLink, Commands: []string{"echo '</script>'", "echo " + run + " 20261230-010203-ffffffff ./out out/scores.csv, train.sh:1: raw.bin:1 " + outside, `echo 'File "my notes.txt", line 2'`}},
 		},
 	})
 	if err != nil {
@@ -166,6 +176,18 @@ func TestStaticDemoRecordsShells(t *testing.T) {
 	}
 }
 
+// A command longer than the screen is wide is echoed with a space and a return where it
+// wraps, which do not end a word there.
+func TestStaticTerminalWordsJoinsWrappedLines(t *testing.T) {
+	dirs, words := staticTerminalWords([]byte("\x1b]7;file://demo/a%20b\a$ cat ./o \rut conf/x.yaml\r\nsrc/a.go \r\nsrc/b.go\r\n"))
+	if want := []string{"/a b"}; !slices.Equal(dirs, want) {
+		t.Errorf("directories %q, want %q", dirs, want)
+	}
+	if want := []string{"./out", "conf/x.yaml", "src/a.go", "src/b.go"}; !slices.Equal(words, want) {
+		t.Errorf("words %q, want %q", words, want)
+	}
+}
+
 func TestStaticDemoRejectsShells(t *testing.T) {
 	bash, err := exec.LookPath("bash")
 	if err != nil {
@@ -179,7 +201,7 @@ func TestStaticDemoRejectsShells(t *testing.T) {
 		`{"shell":"bash","shells":[{"name":"a","dir":"relative","commands":["ls"]}]}`:             "an absolute dir",
 		`{"shell":"bash","shells":[{"name":"a","dir":"/","commands":["ls\nls"]}]}`:                "is not one line",
 		`{"shell":"` + bash + `","shells":[{"name":"a","dir":"/","commands":["exit 3"]}]}`:        "the shell ended after",
-		`{"shell":"` + bash + `","shells":[{"name":"a","dir":"/no/such/dir","commands":["ls"]}]}`: "answered 400",
+		`{"shell":"` + bash + `","shells":[{"name":"a","dir":"/no/such/dir","commands":["ls"]}]}`: "no such file",
 	} {
 		baseDir := t.TempDir()
 		demo := staticDemoSite(t, baseDir)

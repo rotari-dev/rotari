@@ -110,6 +110,13 @@ func readStaticDemoTerminal(name string) (staticDemoTerminal, error) {
 		if strings.TrimSpace(shell.Name) == "" || !filepath.IsAbs(shell.Dir) || len(shell.Commands) == 0 {
 			return fail(fmt.Errorf("shell %d needs a name, an absolute dir, and commands", index+1))
 		}
+		// The shell and the server say where it is without symbolic links, which the paths
+		// recorded from here have to match.
+		dir, err := filepath.EvalSymlinks(shell.Dir)
+		if err != nil {
+			return fail(fmt.Errorf("shell %d: %w", index+1, err))
+		}
+		demo.Shells[index].Dir = dir
 		for _, command := range shell.Commands {
 			if command == "" || strings.ContainsAny(command, "\r\n") {
 				return fail(fmt.Errorf("shell %d: the command %q is not one line", index+1, command))
@@ -313,7 +320,9 @@ func staticTerminalWords(output []byte) (dirs, words []string) {
 			words = append(words, word)
 		}
 	}
-	text := string(staticTerminalEscape.ReplaceAll(output, nil))
+	text := strings.ReplaceAll(string(staticTerminalEscape.ReplaceAll(output, nil)), "\r\n", "\n")
+	// A shell echoes a space and a return where a long command wraps, within a word too.
+	text = strings.ReplaceAll(text, " \r", "")
 	for _, id := range staticTerminalID.FindAllString(text, -1) {
 		add(id)
 	}
