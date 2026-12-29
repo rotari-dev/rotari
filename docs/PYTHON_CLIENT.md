@@ -46,10 +46,54 @@ and `run()`, its jobs are still in the queue and would run with the next ones:
 `result()` returns and other ways to wait, see
 [Getting the result of a job](#getting-the-result-of-a-job).
 
+`Rotari()` also takes `basedir=...` for a state directory other than the default.
+
+### Writing options
+
 The options are those of `rotari add` and `rotari run`, with underscores, as in
-`job_name` for `--job-name`; the [Python API reference](python-api.md) lists
-them. `Rotari()` also takes `basedir=...` for a state directory other than the
-default.
+`job_name` for `--job-name`. The [Python API reference](python-api.md) lists them
+for each method.
+
+| Kind of option | Write | Example |
+| --- | --- | --- |
+| one that may be repeated | a list, or a string for a single value | `env=["LR=0.1", "SEED=1"]`, `depends_on="prepare"` |
+| a flag | `True` | `async_=True` |
+| a duration | text with a unit, or a number of seconds | `timeout="2h"`, `timeout=7200` |
+| an option of the scheduler | a string in `executor_options` | `executor_options=["--mem=16G", "--gres=gpu:1"]` |
+
+`None` leaves an option out. An unknown name raises `TypeError`. Environment
+variables are `KEY=VALUE` strings, not a dict.
+
+### Arrays and matrices
+
+An array runs one command as several tasks, which read their number from
+`ROTARI_ARRAY_TASK_ID`:
+
+```python
+rotari.add(
+    ["python", "process.py"], job_name="process", array="1-100", array_concurrency=10
+)
+```
+
+A matrix makes a job for every combination of values, which the job reads as
+environment variables:
+
+```python
+rotari.add(
+    ["python", "train.py"], job_name="train", matrix=["LR=0.1,0.01", "SEED=1,2,3"]
+)
+rotari.add(["python", "compare.py"], job_name="compare", depends_on="train")
+```
+
+The scripts find them in `os.environ`, as in `os.environ["LR"]`. In the command
+itself, `$LR` is not replaced, as no shell reads it; for that, use
+`["bash", "-c", 'python train.py --lr "$LR"']`. `compare` waits for all six jobs.
+
+An array is one `Job`. A matrix has no single one: after `run()`, get its jobs, named
+as in `train-LR0.1-SEED1`, from `run.list_jobs()`. See
+[Array and matrix jobs](RUNNING.md#array-and-matrix-jobs) for ranges, exclusions,
+and dependencies between tasks. For calls of a Python function, use
+[`map_function()`](#python-functions-as-jobs) instead.
 
 ## Python functions as jobs
 
@@ -268,6 +312,51 @@ These are not `concurrent.futures.Future` objects: a job starts with `run()`,
 not when it is added, and the `as_completed()` and `wait()` functions of that
 module do not accept them.
 
+## When a job fails
+
+`run()` and `retry()` without `async_=True` raise `RotariError` if a job failed, and
+so does any call that the `rotari` command refuses. `job.result()` raises
+`JobError`, or the function's own exception. To see what went wrong:
+
+```python
+from rotari import RotariError
+
+try:
+    run = rotari.run()
+except RotariError as error:
+    if error.result.run_id is None:
+        raise  # no run started
+    run = rotari.get_run(error.result.run_id)
+
+for job in run.list_jobs(failed=True):
+    print(job.name, job.exception())  # with the end of the job's log
+```
+
+For whole logs, call `rotari show`, whose text has the logs after some details:
+
+```python
+print(rotari.command("show", "--run-id", run.id, "--job-id", job.id).stdout)  # one job
+print(rotari.command("show", "--run-id", run.id, "--failed-logs").stdout)
+```
+
+If you fixed a script that the jobs run, run the failed and unfinished jobs again.
+Those that succeeded are kept:
+
+```python
+run = rotari.retry(run_id=run.id)
+```
+
+If the job's command or options must change, edit it first. This puts the run's jobs
+in the queue in place of what is there, and `retry()` then runs the edited queue:
+
+```python
+rotari.change(job_name="train", run_id=run.id, timeout="4h")
+run = rotari.retry()
+```
+
+To have failures retried without a script, add the job with `retry=2`. See
+[Recovering failed runs](RECOVERING.md) for more.
+
 ## Finding runs and jobs again
 
 A script that starts a long run can end; the jobs go on. A later one can list
@@ -327,7 +416,7 @@ reads their results does not need it.
 | `continue_run(target=None, **options)` | Continue an interrupted run under a replacement coordinator and return its existing `Run`; pass a run ID or `Run` as `target`. With `dry_run=True`, return the read-only preview as a `CommandResult`. |
 | `check(**options)` | Return a JSON readiness dict even when the project is not runnable. |
 | `reset(**options)` | Clear queued work for the next run without changing an active or interrupted run. |
-| `unlock(run_id=None, assume_stopped=False, dry_run=False, json=False)` | Preview or recover an interrupted run, keeping the queue. Unknown ownership needs explicit `assume_stopped`; verified live ownership always blocks. Finalization and ordinary release both assess local groups, scheduler allocations, and SSH remote process groups over all relevant attempts and carried origins: stopped needs no execution attestation, unknown needs attestation, and verified active always blocks (`execution_active`), even with terminal outcomes. Incomplete summaries only release (`action: "release"`); `retry(run_id=...)` can then rerun failed/unfinished jobs. With `json=True`, inspect `allowed`, `action` and `repair` even if preview succeeds. `execution_checked` means a nonempty inventory has scoped active/stopped evidence, not that all work stopped or recovery is allowed. Refused applies retain JSON evidence in the normal command error. SSH evidence requires retained remote token state and `/proc`; missing evidence is unknown. See [recovery and migration](OPERATIONS.md#attested-finalization-repair). |
+| `unlock(run_id=None, assume_stopped=False, dry_run=False, json=False)` | Recover an interrupted run, keeping the queue; `dry_run=True` only shows what it would do. It refuses while the run's coordinator or jobs are known to be active, and needs `assume_stopped=True` if that is unknown. See [recovery and migration](OPERATIONS.md#attested-finalization-repair) for the checks and the JSON result. |
 | `export(as_dict=True, **options)` / `import_(manifest, **options)` | Exchange workflow manifests as dictionaries; without `as_dict=True`, `export()` returns `CommandResult`. |
 | `command(*args)` | Invoke another CLI subcommand and return `CommandResult`. |
 
@@ -578,10 +667,9 @@ across pages of the basedir unless you pass `page=...`. Use
 `Rotari().stickies(all_basedirs=True)` without a bound basedir to list
 notes across directories. Reading `notifications()` does not mark them read.
 
-## Options and output checks
+## Output checks and other options
 
-`add(**options)` accepts the CLI schema's flags as snake_case keyword
-arguments. For example, `rotari.add(["python", "train.py"], assume_cpus=8)`
+`rotari.add(["python", "train.py"], assume_cpus=8)`
 sets an accounting fallback; it does not reserve CPUs. See
 [CPU allocation and core-hours](RUNNING.md#cpu-allocation-and-core-hours).
 
@@ -623,8 +711,7 @@ These are [warnings, not failures](RUNNING.md#expected-outputs-in-ordinary-runs)
 they do not raise `RotariError` or make a successful job retryable.
 `show()` retains `missing_written` and any `written_error` in job results.
 
-Command options are generated from the CLI schema. Unknown option names raise
-`TypeError` instead of being silently ignored. Boolean flags that support an
+Command options are generated from the CLI schema. Boolean flags that support an
 explicit false value, such as `partial_array`, accept Python booleans; for
 example, `run(partial_array=False)` passes `--partial-array=false`. To inspect
 the complete schema and descriptions:
@@ -633,10 +720,6 @@ the complete schema and descriptions:
 rotari schema --json
 ```
 
-See the [Python API reference](python-api.md) for every client command and its
-schema-generated options.
-
-Durations, such as `timeout`, `retry_delay`, and `since`, are text such as
-`"5m"` or a number of seconds. `run.wait(timeout=60)` returns the run's summary
+`run.wait(timeout=60)` returns the run's summary
 as it is then, with `state` `running`, and does not raise if the time passes;
 `timeout=0` does not wait.
