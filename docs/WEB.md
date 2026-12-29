@@ -42,7 +42,7 @@ rotari web
 ssh -L 8787:127.0.0.1:8787 user@remote
 ```
 
-The [read-only demo](https://rotari-dev.github.io/rotari/) needs no
+The [read-only demo](https://rotari-dev.github.io/rotari/_views/#page=../&open=../tableview/0/&name=Table%20viewer&open=../apps/0/&name=TensorBoard&show=page) needs no
 installation.
 
 ## Choosing a mode
