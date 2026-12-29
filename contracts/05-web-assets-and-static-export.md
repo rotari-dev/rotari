@@ -378,7 +378,7 @@ takes a `port`, or an `address` of this host as printed, and answers the `url`
 to open; `POST /_terminal/ports/find` answers which of the `addresses` given
 run now. All are the terminal's, behind its checks, and open nothing for a
 page at another address than a loopback one. The panel offers **Open** for an
-address in new output, once for each start of a program, and lists the ports.
+address in new output, once for each start of a program.
 Implemented in [port_relay.go](../internal/webui/port_relay.go),
 [terminal_ports.go](../internal/webui/terminal_ports.go),
 [internal/portlistener](../internal/portlistener/), and
@@ -388,6 +388,25 @@ Implemented in [port_relay.go](../internal/webui/port_relay.go),
 `TestTerminalPortOpensInBrowser` in
 [terminal_ports_browser_test.go](../conformance/05-web/terminal_ports_browser_test.go),
 and `TestTerminalPanel`.
+
+**WEB-102** The list of ports (WEB-101) can be edited apart from the terminal
+panel. `POST /_terminal/ports/add` puts a `port` in it, whether anything
+listens there or not, with an optional `name` and `path`;
+`POST /_terminal/ports/edit` replaces both for a listed port. A `name` has at
+most 100 characters and no control characters, and a `path` is one on the port
+itself. A port already listed, the server's own, and an edit of an unlisted one
+are refused, and a refusal changes nothing. Opening a `port` goes to its
+`path`; opening a printed `address` goes to that address's own and changes
+neither. The list holds 50 ports: one more drops the first with neither name
+nor path, and is refused when every one has either. The top bar's
+**Ports (N)**, there only with the terminal on, counts the running ones and
+opens the list; the terminal's own window, which has no top bar, has the button
+in the terminal's bar. Implemented in
+[terminal_ports.go](../internal/webui/terminal_ports.go),
+[internal/openedports](../internal/openedports/), and
+[web_shell.js](../internal/webui/assets/web_shell.js); covered by
+`TestTerminalPortsAreAddedAndEdited`, `TestTerminalPortOpensInBrowser`,
+`TestTerminalPanel`, and `TestStoreKeepsWhatTheUserSet`.
 
 **WEB-97** `POST /api/probe-hosts/round` with `basedir` (a registered
 basedir's ID), `executor`, `host`, and optionally `require_gpus`,

@@ -191,6 +191,8 @@ const load = (file, { opener = null, stubs = true, stored = '', height = '', hid
           const asked = init.body ? JSON.parse(init.body) : undefined;
           (server.portAsks ||= []).push([action, asked]);
           if (server.portsError) return Promise.resolve({ ok: false, status: 409, text: async () => server.portsError });
+          if (action === 'add') { server.ports = [...server.ports, { state: 'stopped', ...asked }]; return Promise.resolve({ ok: true, status: 204 }); }
+          if (action === 'edit') { server.ports = server.ports.map((port) => (port.port === asked.port ? { ...port, ...asked } : port)); return Promise.resolve({ ok: true, status: 204 }); }
           if (action === 'remove') { server.ports = server.ports.filter((port) => port.port !== asked.port); return Promise.resolve({ ok: true, status: 204 }); }
           const answer = action === 'open' ? { url: 'http://p' + (asked.port || new URL(asked.address).port) + '.localhost:9/enter', port: asked.port || Number(new URL(asked.address).port) }
             : action === 'find' ? { ports: asked.addresses.filter((text) => server.listening?.[new URL(text).host]).map((text) => ({ address: text, ...server.listening[new URL(text).host] })) }
@@ -516,36 +518,71 @@ const load = (file, { opener = null, stubs = true, stored = '', height = '', hid
     assert.match(p.document.querySelector('.terminal-send-note').textContent, /Nothing is running on port 8888/);
     p.server.portsError = '';
 
-    // The list: what runs opens, what does not can only be removed, and a typed number opens.
-    const portsButton = [...p.document.querySelectorAll('.terminal-bar button')].find((item) => item.getAttribute('aria-label') === 'Ports');
-    const rows = () => [...p.document.querySelectorAll('.terminal-port-row')].map((row) => [...row.querySelectorAll('span:not(.terminal-dirs-actions), button')].map((item) => item.textContent).join('|'));
+    // The top bar's Ports counts what runs and opens the list; the panel's bar has none.
+    p.window.HTMLDialogElement.prototype.showModal = function () { this.setAttribute('open', ''); };
+    p.window.HTMLDialogElement.prototype.close = function () { this.removeAttribute('open'); this.dispatchEvent(new p.window.Event('close')); };
+    assert.equal([...p.document.querySelectorAll('.terminal-bar button')].some((item) => item.getAttribute('aria-label') === 'Ports'), false);
+    const portsButton = p.document.getElementById('ports-button');
+    const dialog = () => p.document.getElementById('ports-dialog');
+    const rows = () => [...dialog().querySelectorAll('.ports-row')].map((row) => [...row.querySelectorAll('td:not(.ports-actions)')].map((item) => item.textContent).join('|') + (row.querySelector('button').disabled ? '' : '|Open'));
+    const press = (text, port) => [...dialog().querySelectorAll('button')].find((item) => item.textContent === text && (!port || item.dataset.port === String(port))).click();
+    const fill = async (values) => {
+      for (const [name, value] of Object.entries(values)) dialog().querySelector('input[name=' + name + ']').value = value;
+      dialog().querySelector('form').dispatchEvent(new p.window.Event('submit', { cancelable: true }));
+      await wait(10);
+    };
+    assert.equal(portsButton.textContent, 'Ports (0)');
     portsButton.click();
     await wait(10);
-    assert.match(p.document.querySelector('.terminal-dirs-list').textContent, /No port was opened yet/);
-    portsButton.click();
-    p.server.ports = [{ port: 5173, state: 'running', program: 'vite' }, { port: 6006, state: 'stopped', program: 'tensorboard' }, { port: 8080, state: 'unavailable' }];
-    portsButton.click();
-    await wait(10);
-    assert.deepEqual(rows(), ['5173|running|vite|Open|Remove', '6006|stopped|last: tensorboard|Remove', '8080|unavailable|another user is using this port|Remove']);
-    const filter = p.document.querySelector('.terminal-dirs-filter');
-    filter.value = '9000';
-    filter.oninput();
-    assert.deepEqual(rows(), ['9000|||Open']);
-    filter.dispatchEvent(new p.window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
-    await wait(10);
-    assert.deepEqual(asked('open').at(-1), { port: 9000 });
+    assert.match(dialog().textContent, /No port yet/);
+    press('Close');
+    assert.equal(dialog(), null);
+    p.server.ports = [{ port: 5173, state: 'running', program: 'vite' }, { port: 6006, name: '<b>tb</b>', path: '/x', state: 'stopped', program: 'tensorboard' }, { port: 8080, state: 'unavailable' }];
     portsButton.click();
     await wait(10);
-    [...p.document.querySelectorAll('.terminal-port-row')][1].querySelector('button').click();
+    assert.deepEqual(rows(), ['5173||running|vite|/|Open', '6006|<b>tb</b>|stopped|last: tensorboard|/x', '8080||unavailable|another user is using this port|/']);
+    assert.equal(portsButton.textContent, 'Ports (1)');
+    press('Open', 5173);
+    await wait(10);
+    assert.deepEqual(asked('open').at(-1), { port: 5173 });
+
+    // A port is added whether it runs or not; what the server refuses stays to be corrected.
+    press('Add port');
+    p.server.portsError = 'path must be one on the port';
+    await fill({ port: '9000', name: 'docs', path: 'x' });
+    assert.match(dialog().querySelector('.ports-problem').textContent, /path must be one on the port/);
+    assert.equal(dialog().querySelector('input[name=name]').value, 'docs');
+    p.server.portsError = '';
+    await fill({ path: '/x' });
+    assert.deepEqual(asked('add').at(-1), { port: 9000, name: 'docs', path: '/x' });
+    assert.equal(dialog().querySelector('form').hidden, true);
+    assert.equal(rows().at(-1), '9000|docs|stopped||/x');
+
+    // Editing keeps the port, and starts from what it has.
+    press('Edit', 6006);
+    assert.deepEqual([...dialog().querySelectorAll('input')].map((input) => [input.value, input.disabled]), [['6006', true], ['<b>tb</b>', false], ['/x', false]]);
+    await fill({ name: 'board', path: '' });
+    assert.deepEqual(asked('edit'), [{ port: 6006, name: 'board', path: '' }]);
+    assert.equal(rows()[1], '6006|board|stopped|last: tensorboard|/');
+    press('Remove', 6006);
     await wait(10);
     assert.deepEqual(asked('remove'), [{ port: 6006 }]);
-    assert.deepEqual(rows().map((row) => row.split('|')[0]), ['5173', '8080'], 'the list was not read again');
-    portsButton.click();
+    assert.deepEqual(rows().map((row) => row.split('|')[0]), ['5173', '8080', '9000']);
+    press('Close');
+
+    // Where the page cannot open one, the list says why and can still be edited.
     p.server.portsUnavailable = 'Ports open only at localhost.';
     portsButton.click();
     await wait(10);
-    assert.match(p.document.querySelector('.terminal-dirs-list').textContent, /^Ports open only at localhost/);
-    assert.equal(rows().some((row) => row.includes('Open')), false, 'Open was offered where it cannot work');
+    assert.match(dialog().querySelector('.ports-note').textContent, /^Ports open only at localhost/);
+    assert.equal(rows().some((row) => row.endsWith('Open')), false, 'Open was offered where it cannot work');
+    press('Close');
+    p.server.portsError = 'could not read the list';
+    portsButton.click();
+    await wait(10);
+    assert.match(dialog().querySelector('.ports-note').textContent, /could not read the list/);
+    assert.equal(portsButton.textContent, 'Ports (?)');
+    press('Close');
   }
 
   const { window, document, sockets, written, terminals, requests, polls, server, fits } = load(process.argv[1], { limit: 2 });

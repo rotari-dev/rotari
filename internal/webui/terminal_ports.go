@@ -10,28 +10,39 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
+	"github.com/rotari-dev/rotari/internal/openedports"
 	"github.com/rotari-dev/rotari/internal/portlistener"
 	"github.com/rotari-dev/rotari/internal/terminal"
 )
 
-// terminalPortsPath lists the ports opened from the panel. Under it, find says
-// which printed addresses are ports to open, open opens one, and remove
-// forgets one.
+// terminalPortsPath lists the ports opened or added here. Under it, find says
+// which printed addresses are ports to open, open opens one, add and edit put
+// one in the list and change what the user set for it, and remove forgets one.
 const terminalPortsPath = terminalPrefix + "ports"
 
 // portsNeedLocalhost is why a page at another name than localhost opens no
 // port: pPORT.localhost would lead to the browser's own machine.
 const portsNeedLocalhost = "Ports open only when rotari web is opened as localhost, on its own host or through ssh -L."
 
+const portNumberProblem = "port must be a number from 1 to 65535"
+
 // terminalPortAddresses is how many addresses one find may ask about.
 const terminalPortAddresses = 16
 
-// terminalPort is a port of this host. State is running, stopped, or
-// unavailable, looked up for this answer. Program names what listens now, or
-// for a port that is not running, what did when it was opened.
+// terminalPortNameLimit is how many characters a port's name may have.
+const terminalPortNameLimit = 100
+
+// terminalPort is a port of this host. Name and Path are what the user set.
+// State is running, stopped, or unavailable, looked up for this answer. Program
+// names what listens now, or for a port that is not running, what did when it
+// was opened.
 type terminalPort struct {
 	Port    int                `json:"port"`
+	Name    string             `json:"name,omitempty"`
+	Path    string             `json:"path,omitempty"`
 	State   portlistener.State `json:"state"`
 	Program string             `json:"program,omitempty"`
 	// Address is the printed address a find asked about, and PID tells one
@@ -45,6 +56,14 @@ type terminalPort struct {
 type terminalPortsResponse struct {
 	Ports       []terminalPort `json:"ports"`
 	Unavailable string         `json:"unavailable,omitempty"`
+}
+
+// terminalPortSettings is a port to add, or to edit, with all that the user
+// sets for it.
+type terminalPortSettings struct {
+	Port int    `json:"port"`
+	Name string `json:"name"`
+	Path string `json:"path"`
 }
 
 // terminalPortRequest opens or removes Port, or opens Address, one printed in
@@ -94,6 +113,11 @@ func (s site) serveTerminalPorts(writer http.ResponseWriter, request *http.Reque
 		if decodeTerminalPort(writer, request, &asked) {
 			s.openPort(writer, request, asked)
 		}
+	case "/add", "/edit":
+		var asked terminalPortSettings
+		if decodeTerminalPort(writer, request, &asked) {
+			s.setPort(writer, request, asked, action == "/add")
+		}
 	case "/remove":
 		var asked terminalPortRequest
 		if decodeTerminalPort(writer, request, &asked) {
@@ -117,7 +141,7 @@ func decodeTerminalPort(writer http.ResponseWriter, request *http.Request, value
 func (s site) listPorts(writer http.ResponseWriter, request *http.Request) {
 	kept, err := s.Ports.store.List()
 	if err != nil {
-		http.Error(writer, "could not read the opened ports: "+err.Error(), http.StatusInternalServerError)
+		http.Error(writer, "could not read the list of ports: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
 	numbers := make([]int, len(kept))
@@ -135,7 +159,7 @@ func (s site) listPorts(writer http.ResponseWriter, request *http.Request) {
 	}
 	for index, port := range kept {
 		status := statuses[port.Port]
-		listed := terminalPort{Port: port.Port, State: status.State, Program: port.Program}
+		listed := terminalPort{Port: port.Port, Name: port.Name, Path: port.Path, State: status.State, Program: port.Program}
 		if status.State == portlistener.Running {
 			listed.Program = portProgram(status)
 		}
@@ -240,8 +264,67 @@ func isThisHost(host string) bool {
 	return false
 }
 
+// setPort adds a port to the list, running or not, or edits one there.
+func (s site) setPort(writer http.ResponseWriter, request *http.Request, asked terminalPortSettings, add bool) {
+	if asked.Port < 1 || asked.Port > 65535 {
+		http.Error(writer, portNumberProblem, http.StatusBadRequest)
+		return
+	}
+	asked.Name = strings.TrimSpace(asked.Name)
+	if utf8.RuneCountInString(asked.Name) > terminalPortNameLimit || strings.ContainsFunc(asked.Name, unicode.IsControl) {
+		http.Error(writer, fmt.Sprintf("name must be at most %d characters, without control characters", terminalPortNameLimit), http.StatusBadRequest)
+		return
+	}
+	path, ok := keptPortPath(asked.Path)
+	if !ok {
+		http.Error(writer, "path must be one on the port, starting with a single /, such as /lab", http.StatusBadRequest)
+		return
+	}
+	if add && asked.Port == servingPort(request) {
+		http.Error(writer, ownPortRefusal(asked.Port).Error(), http.StatusConflict)
+		return
+	}
+	var err error
+	if add {
+		err = s.Ports.store.Add(openedports.Port{Port: asked.Port, Name: asked.Name, Path: path})
+	} else {
+		err = s.Ports.store.Edit(asked.Port, asked.Name, path)
+	}
+	if err != nil {
+		portListProblem(writer, asked.Port, err)
+		return
+	}
+	writer.WriteHeader(http.StatusNoContent)
+}
+
+// keptPortPath is a path as the list keeps it, "" for the root. It takes only
+// what portPath would open as written.
+func keptPortPath(value string) (string, bool) {
+	value = strings.TrimSpace(value)
+	if value == "" || value == "/" {
+		return "", true
+	}
+	if len(value) > terminalLinkLimit {
+		return "", false
+	}
+	path := portPath(value)
+	return path, path != "/"
+}
+
+// portListProblem answers why the list was not changed.
+func portListProblem(writer http.ResponseWriter, port int, err error) {
+	code := http.StatusInternalServerError
+	switch {
+	case errors.Is(err, openedports.ErrNotListed):
+		code = http.StatusNotFound
+	case errors.Is(err, openedports.ErrListed), errors.Is(err, openedports.ErrFull):
+		code = http.StatusConflict
+	}
+	http.Error(writer, fmt.Sprintf("port %d: %v", port, err), code)
+}
+
 // openPort keeps a port in the list and answers with the address that opens
-// it, once.
+// it, once: at the path in asked.Address, or at the one the user set.
 func (s site) openPort(writer http.ResponseWriter, request *http.Request, asked terminalPortRequest) {
 	if !isDirectLoopbackRequest(request) {
 		http.Error(writer, portsNeedLocalhost, http.StatusForbidden)
@@ -256,7 +339,7 @@ func (s site) openPort(writer http.ResponseWriter, request *http.Request, asked 
 		}
 	}
 	if port < 1 || port > 65535 {
-		http.Error(writer, "port must be a number from 1 to 65535", http.StatusBadRequest)
+		http.Error(writer, portNumberProblem, http.StatusBadRequest)
 		return
 	}
 	if port == servingPort(request) {
@@ -273,9 +356,21 @@ func (s site) openPort(writer http.ResponseWriter, request *http.Request, asked 
 		return
 	}
 	program := portProgram(status)
-	if err := s.Ports.store.Add(port, program); err != nil {
-		http.Error(writer, "could not keep the port in the list: "+err.Error(), http.StatusInternalServerError)
+	if err := s.Ports.store.Opened(port, program); err != nil {
+		portListProblem(writer, port, err)
 		return
+	}
+	if asked.Address == "" {
+		kept, err := s.Ports.store.List()
+		if err != nil {
+			portListProblem(writer, port, err)
+			return
+		}
+		for _, listed := range kept {
+			if listed.Port == port && listed.Path != "" {
+				path = portPath(listed.Path)
+			}
+		}
 	}
 	writeTerminalJSON(writer, http.StatusOK, struct {
 		URL     string `json:"url"`

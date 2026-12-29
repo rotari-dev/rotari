@@ -113,6 +113,7 @@
     toggleReportSource: () => toggleReportSource(),
     toggleRunNotifications: () => toggleRunNotifications(),
     toggleSettingsMenu: () => toggleSettingsMenu(),
+    showPorts: () => showPorts(),
     toggleTerminalPanel: () => toggleTerminalPanel(),
     openTerminalHere: () => openTerminalHere(),
     toggleSidebarBasedir: (el) => toggleSidebarBasedir(el),
@@ -5630,7 +5631,7 @@ function shellWord(value) {
   const portsOpenHere =
     location.protocol === "http:" && loopbackName.test(location.hostname);
   // askPorts is the server's answer, or the reason it could not be had. With an action it
-  // is a request to find, open, or remove, and the list without one.
+  // is a request to find, open, add, edit, or remove, and the list without one.
   const askPorts = async (action, body) => {
     let response;
     try {
@@ -5655,25 +5656,28 @@ function shellWord(value) {
   };
   // openPort opens { port } or { address } in a new tab, which gets no hold on this page.
   // The tab opens before the server is asked, since a browser may block one that opens
-  // later than the click.
-  const openPort = async (wanted) => {
+  // later than the click. say shows why it could not.
+  const openPort = async (
+    wanted,
+    say = (message) => showNote(message, 8000),
+  ) => {
     const tab = window.open("about:blank", "_blank");
     if (tab) tab.opener = null;
     const answer = await askPorts("open", wanted);
     if (answer.error) {
       tab?.close();
-      showNote("Could not open it: " + answer.error, 8000);
+      say("Could not open it: " + answer.error);
       return;
     }
+    refreshPortCount();
     for (const pane of panes)
       if (pane.offered?.port === answer.port) hideOffer(pane);
     if (tab) tab.location.replace(answer.url);
     else
-      showNote(
+      say(
         "The browser blocked the new tab. Allow pop-ups for this page, then open port " +
           answer.port +
           " again.",
-        8000,
       );
   };
   const httpAddress = (uri) => {
@@ -5806,109 +5810,227 @@ function shellWord(value) {
     pane.offer.hidden = true;
     pane.offer.replaceChildren();
   };
-  // openPorts lists the ports opened from here, as they are now, to open again or remove.
-  // A number typed in the filter can be opened too.
-  const openPorts = (anchor) =>
-    openDropdown(anchor, {
-      label: "Ports",
-      items: "ports",
-      hint: "Filter, or a port to open",
-      load: () => askPorts(),
-      failed: "Cannot list the ports: ",
-      show: (list, wanted, answer) => {
-        const ports = answer.ports || [];
-        if (answer.unavailable)
-          list.append(
-            makeElement("div", "terminal-dirs-empty", answer.unavailable),
-          );
-        for (const port of ports)
-          if (
-            !wanted ||
-            String(port.port).includes(wanted) ||
-            (port.program || "").toLowerCase().includes(wanted)
-          )
-            list.append(portRow(port, anchor, Boolean(answer.unavailable)));
-        const number = /^[0-9]{1,5}$/.test(wanted) ? Number(wanted) : 0;
-        if (
-          number >= 1 &&
-          number <= 65535 &&
-          !answer.unavailable &&
-          !ports.some((port) => port.port === number)
-        )
-          list.append(portRow({ port: number, state: "" }, anchor, false));
-        if (!list.childElementCount && !wanted)
-          list.append(
-            makeElement(
-              "div",
-              "terminal-dirs-empty",
-              "No port was opened yet. Click an address that a program prints, or type its port.",
-            ),
-          );
-      },
-      choose: (row) => {
-        closeDropdown(true);
-        openPort({ port: row.port });
-      },
-    });
+  // The top bar's Ports button says how many of the listed ports run, looked up again while
+  // the page is seen. The terminal's own window has no top bar, and no count.
+  const portCountInterval = 10000;
+  const refreshPortCount = async () => {
+    if (document.getElementById("ports-button"))
+      showPortCount(await askPorts());
+  };
+  const showPortCount = (answer) => {
+    const button = document.getElementById("ports-button");
+    if (!button) return;
+    button.textContent = answer.error
+      ? "Ports (?)"
+      : "Ports (" +
+        (answer.ports || []).filter((port) => port.state === "running").length +
+        ")";
+    button.title = answer.error
+      ? "Cannot list the ports: " + answer.error
+      : "Ports of the server's host, to open in this browser";
+  };
   const portDetail = (port) =>
     ({
       running: port.program || "",
       stopped: port.program ? "last: " + port.program : "",
       unavailable: "another user is using this port",
     })[port.state] || "";
-  const portRow = (port, anchor, closed) => {
-    const row = makeElement("div", "terminal-dirs-row terminal-port-row");
-    row.setAttribute("role", "option");
-    row.port = port.port;
-    const detail = makeElement(
-      "span",
-      "terminal-port-detail",
-      portDetail(port),
+  // showPorts is the list of ports, kept as they are now while it is open: to open one, to
+  // add one that runs or not, and to change its name and the path opened there.
+  const portListInterval = 3000;
+  window.showPorts = () => {
+    if (document.getElementById("ports-dialog")) return;
+    const dialog = makeElement("dialog", "ports-dialog");
+    dialog.id = "ports-dialog";
+    dialog.setAttribute("aria-label", "Ports");
+    const problem = makeElement("div", "ports-problem");
+    problem.setAttribute("role", "alert");
+    const say = (message) => (problem.textContent = message);
+    const note = makeElement("p", "ports-note");
+    const list = makeElement("div", "ports-list");
+    const form = makeElement("form", "ports-form");
+    form.hidden = true;
+    const addButton = textButton("Add port", () => showForm(null));
+    const head = makeElement("div", "ports-head");
+    head.append(
+      makeElement("strong", "", "Ports"),
+      addButton,
+      textButton("Close", () => dialog.close()),
     );
-    detail.title = portDetail(port);
-    row.append(
-      makeElement("span", "terminal-port-number", String(port.port)),
-      makeElement(
-        "span",
-        "terminal-port-state" +
-          (port.state === "running" ? " terminal-port-running" : ""),
-        port.state,
-      ),
-      detail,
-    );
-    const actions = makeElement(
-      "span",
-      "terminal-dirs-actions terminal-commands-actions",
-    );
-    if (closed || port.state === "stopped" || port.state === "unavailable")
-      row.setAttribute("aria-disabled", "true");
-    else {
-      const open = () => {
-        closeDropdown(true);
-        openPort({ port: port.port });
+    dialog.append(head, note, form, problem, list);
+
+    // showForm asks for a new port, or with one for what can change about it.
+    const showForm = (port) => {
+      say("");
+      const field = (label, value, options) => {
+        const input = Object.assign(document.createElement("input"), {
+          type: "text",
+          autocomplete: "off",
+          spellcheck: false,
+          value,
+          ...options,
+        });
+        const holder = makeElement("label", "", label);
+        holder.append(input);
+        return { holder, input };
       };
-      row.onclick = (event) => {
-        if (!event.target.closest("button")) open();
+      const number = field("Port", port ? String(port.port) : "", {
+        name: "port",
+        inputMode: "numeric",
+        pattern: "[0-9]{1,5}",
+        required: true,
+        disabled: Boolean(port),
+        placeholder: "8000",
+      });
+      const name = field("Name", port?.name || "", {
+        name: "name",
+        maxLength: 100,
+        placeholder: "optional",
+      });
+      const path = field("Path", port?.path || "", {
+        name: "path",
+        placeholder: "/",
+      });
+      const save = makeElement("button", "", port ? "Save" : "Add");
+      save.type = "submit";
+      form.replaceChildren(
+        number.holder,
+        name.holder,
+        path.holder,
+        save,
+        textButton("Cancel", () => hideForm(port)),
+      );
+      form.onsubmit = async (event) => {
+        event.preventDefault();
+        say("");
+        save.disabled = true;
+        const answer = await askPorts(port ? "edit" : "add", {
+          port: Number(number.input.value),
+          name: name.input.value,
+          path: path.input.value,
+        });
+        save.disabled = false;
+        if (answer.error) {
+          say("Could not save it: " + answer.error);
+          return;
+        }
+        hideForm(port);
+        await refresh();
       };
-      actions.append(textButton("Open", open));
-    }
-    if (port.state)
+      form.hidden = false;
+      (port ? name : number).input.focus();
+    };
+    const rowButton = (port, action) =>
+      list.querySelector(
+        '[data-port="' + port + '"][data-port-action="' + action + '"]',
+      );
+    const hideForm = (port) => {
+      form.hidden = true;
+      form.replaceChildren();
+      say("");
+      ((port && rowButton(port.port, "Edit")) || addButton).focus();
+    };
+
+    const portRow = (port, unavailable) => {
+      const row = makeElement("tr", "ports-row");
+      const cell = (text, className) => {
+        const made = makeElement("td", className, text);
+        made.title = text;
+        row.append(made);
+      };
+      cell(String(port.port), "ports-number");
+      cell(port.name || "", "ports-name");
+      cell(port.state, "ports-state ports-" + port.state);
+      cell(portDetail(port), "ports-program");
+      cell(port.path || "/", "ports-path");
+      const action = (text, onclick) => {
+        const button = textButton(text, onclick);
+        button.dataset.port = port.port;
+        button.dataset.portAction = text;
+        button.setAttribute("aria-label", text + " port " + port.port);
+        return button;
+      };
+      const open = action("Open", () => {
+        say("");
+        openPort({ port: port.port }, say);
+      });
+      open.disabled = unavailable || port.state !== "running";
+      const actions = makeElement("td", "ports-actions");
       actions.append(
-        textButton("Remove", async () => {
+        open,
+        action("Edit", () => showForm(port)),
+        action("Remove", async () => {
+          say("");
           const answer = await askPorts("remove", { port: port.port });
-          if (answer.error)
-            showNote(
-              "Could not remove port " + port.port + ": " + answer.error,
-              6000,
-            );
-          if (dropdown?.contains(row)) {
-            closeDropdown();
-            openPorts(anchor);
-          }
+          if (answer.error) say("Could not remove it: " + answer.error);
+          await refresh();
+          if (!dialog.contains(document.activeElement)) addButton.focus();
         }),
       );
-    row.append(actions);
-    return row;
+      row.append(actions);
+      return row;
+    };
+    // The rows are drawn again only when something changed, with the focus kept.
+    let shown = "";
+    const show = (answer) => {
+      const now = JSON.stringify(answer);
+      if (now === shown) return;
+      shown = now;
+      note.textContent = answer.error
+        ? "Cannot list the ports: " + answer.error
+        : answer.unavailable || "";
+      const held = list.contains(document.activeElement)
+        ? document.activeElement.dataset
+        : null;
+      const ports = answer.ports || [];
+      if (answer.error) list.replaceChildren();
+      else if (!ports.length)
+        list.replaceChildren(
+          makeElement(
+            "p",
+            "ports-empty",
+            "No port yet. Add one, or click an address that a program prints in the terminal.",
+          ),
+        );
+      else {
+        const table = makeElement("table", "ports-table");
+        const heading = document.createElement("tr");
+        for (const text of ["Port", "Name", "Status", "Program", "Path", ""])
+          heading.append(makeElement("th", "", text));
+        table.createTHead().append(heading);
+        table
+          .createTBody()
+          .append(
+            ...ports.map((port) => portRow(port, Boolean(answer.unavailable))),
+          );
+        list.replaceChildren(table);
+      }
+      if (held) rowButton(held.port, held.portAction)?.focus();
+    };
+    // An answer that a later question has overtaken is not shown.
+    let asked = 0;
+    const refresh = async () => {
+      const serial = ++asked;
+      const answer = await askPorts();
+      if (serial !== asked || !dialog.isConnected) return;
+      showPortCount(answer);
+      show(answer);
+    };
+    const timer = setInterval(() => {
+      if (!document.hidden) refresh();
+    }, portListInterval);
+    dialog.addEventListener("close", () => {
+      clearInterval(timer);
+      dialog.remove();
+    });
+    // A click beside the dialog closes it, unless something is being typed in it.
+    dialog.addEventListener("click", (event) => {
+      if (event.target === dialog && form.hidden) dialog.close();
+    });
+    document.body.append(dialog);
+    dialog.showModal();
+    addButton.focus();
+    refresh();
   };
   // addressLink says what a link a program printed with OSC 8 opens: a web address, a
   // file: path the server finds on this host (a "dir" or "file" link, as a printed path
@@ -7183,8 +7305,8 @@ function shellWord(value) {
     portsButton = iconButton(
       "Ports",
       icons.ports,
-      () => openPorts(portsButton),
-      "Ports of this host that were opened in the browser, to open again",
+      () => window.showPorts(),
+      "Ports of the server's host, to open in the browser",
     );
     portsButton.disabled = false;
     commandsButton = iconButton(
@@ -7254,7 +7376,8 @@ function shellWord(value) {
       launchButton,
       dirsButton,
       commandsButton,
-      portsButton,
+      // A page has it in its top bar, which the terminal's own window does not have.
+      ...(inWindow ? [portsButton] : []),
       spacer,
       fontButton("A-", "Smaller text", -1),
       fontButton("A+", "Larger text", 1),
@@ -10043,6 +10166,12 @@ function shellWord(value) {
         });
       sayAlive();
       setInterval(sayAlive, aliveInterval);
+      if (!inWindow) {
+        refreshPortCount();
+        setInterval(() => {
+          if (!document.hidden) refreshPortCount();
+        }, portCountInterval);
+      }
       applySavedSizes();
       // Only its width matters. Its height follows a panel at the bottom, so answering that
       // would put the panel back to its saved height while someone drags it.

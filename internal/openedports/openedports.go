@@ -1,7 +1,8 @@
-// Package openedports keeps which ports of a host were opened from its rotari
-// Web UI, so that its list of ports still shows one whose program has
-// stopped, after rotari web restarts too. It holds a port and the name of the
-// program last seen on it, never whether it runs. It knows nothing of HTTP or
+// Package openedports keeps the ports of a host that its rotari Web UI lists:
+// those opened from it and those added by hand, so that one whose program has
+// stopped still shows, after rotari web restarts too. It holds a port, what the
+// user calls it and opens there, and the name of the program last seen on it,
+// never whether it runs. It knows nothing of HTTP or
 // of who listens.
 package openedports
 
@@ -21,16 +22,28 @@ import (
 	"github.com/rotari-dev/rotari/internal/lease"
 )
 
-// Limit is how many ports are kept: adding one more forgets the one added
-// first.
+// Limit is how many ports are kept: one more forgets the first that the user
+// gave neither a name nor a path.
 const Limit = 50
+
+var (
+	// ErrListed is returned for adding a port that is in the list.
+	ErrListed = errors.New("the port is already in the list")
+	// ErrNotListed is returned for editing a port that is not in the list.
+	ErrNotListed = errors.New("the port is not in the list")
+	// ErrFull is returned when the user named every one of Limit ports.
+	ErrFull = fmt.Errorf("the list already has %d ports with a name or a path; remove one first", Limit)
+)
 
 // lockWait is how long another rotari web may take to save.
 const lockWait = 5 * time.Second
 
-// Port is a port that was opened, and the program last seen on it.
+// Port is a port in the list. Name and Path are the user's: what to call it,
+// and what to open there, the root when empty. Program was last seen on it.
 type Port struct {
 	Port    int    `json:"port"`
+	Name    string `json:"name,omitempty"`
+	Path    string `json:"path,omitempty"`
 	Program string `json:"program,omitempty"`
 }
 
@@ -55,7 +68,7 @@ func For(masterDir, host string) (Store, error) {
 
 func (store Store) path() string { return filepath.Join(store.dir, store.name+".json") }
 
-// List is the ports in the order they were first opened; none when none was.
+// List is the ports in the order they were added; none when none was.
 func (store Store) List() ([]Port, error) {
 	data, err := os.ReadFile(store.path())
 	if errors.Is(err, fs.ErrNotExist) {
@@ -71,31 +84,64 @@ func (store Store) List() ([]Port, error) {
 	return saved.Ports, nil
 }
 
-// Add keeps port with the program now on it. An empty program leaves the name
-// kept before.
-func (store Store) Add(port int, program string) error {
-	return store.change(func(ports []Port) []Port {
+// Opened keeps port with the program now on it, and whatever the user had set
+// for it. An empty program leaves the one kept before.
+func (store Store) Opened(port int, program string) error {
+	return store.change(func(ports []Port) ([]Port, error) {
 		for index := range ports {
 			if ports[index].Port == port {
 				if program != "" {
 					ports[index].Program = program
 				}
-				return ports
+				return ports, nil
 			}
 		}
-		ports = append(ports, Port{Port: port, Program: program})
-		return ports[max(0, len(ports)-Limit):]
+		return appended(ports, Port{Port: port, Program: program})
 	})
+}
+
+// Add puts port in the list, whether anything listens on it or not.
+func (store Store) Add(port Port) error {
+	return store.change(func(ports []Port) ([]Port, error) {
+		if slices.ContainsFunc(ports, func(kept Port) bool { return kept.Port == port.Port }) {
+			return nil, ErrListed
+		}
+		return appended(ports, port)
+	})
+}
+
+// Edit sets what the user calls port and opens there.
+func (store Store) Edit(port int, name, path string) error {
+	return store.change(func(ports []Port) ([]Port, error) {
+		for index := range ports {
+			if ports[index].Port == port {
+				ports[index].Name, ports[index].Path = name, path
+				return ports, nil
+			}
+		}
+		return nil, ErrNotListed
+	})
+}
+
+func appended(ports []Port, port Port) ([]Port, error) {
+	for len(ports) >= Limit {
+		plain := slices.IndexFunc(ports, func(kept Port) bool { return kept.Name == "" && kept.Path == "" })
+		if plain < 0 {
+			return nil, ErrFull
+		}
+		ports = slices.Delete(ports, plain, plain+1)
+	}
+	return append(ports, port), nil
 }
 
 // Remove forgets port.
 func (store Store) Remove(port int) error {
-	return store.change(func(ports []Port) []Port {
-		return slices.DeleteFunc(ports, func(kept Port) bool { return kept.Port == port })
+	return store.change(func(ports []Port) ([]Port, error) {
+		return slices.DeleteFunc(ports, func(kept Port) bool { return kept.Port == port }), nil
 	})
 }
 
-func (store Store) change(edit func([]Port) []Port) error {
+func (store Store) change(edit func([]Port) ([]Port, error)) error {
 	if err := os.MkdirAll(store.dir, 0o700); err != nil {
 		return err
 	}
@@ -108,7 +154,10 @@ func (store Store) change(edit func([]Port) []Port) error {
 	if err != nil {
 		return err
 	}
-	after := edit(slices.Clone(before))
+	after, err := edit(slices.Clone(before))
+	if err != nil {
+		return err
+	}
 	if slices.Equal(before, after) {
 		return nil
 	}

@@ -83,9 +83,22 @@ await withPage(cdp, base + '/_auth/login?next=/activity', { width: 1280, height:
   await waitFor('the app to open again', () => inApp('location.href === "http://' + name + '/hello?again" && document.title === "the app"'));
 
   // The list has it.
-  await click('document.querySelector(".terminal-bar button[aria-label=Ports]")');
-  await until('the list', 'document.querySelector(".terminal-port-row")?.textContent.includes("' + port + 'running")');
+  await click('document.getElementById("ports-button")');
+  await until('the list', 'document.querySelector(".ports-row .ports-state")?.textContent === "running" && document.querySelector(".ports-number").textContent === "' + port + '"');
   await shoot('list');
+
+  // Edited there, it has a name and opens at its path.
+  await click('[...document.querySelectorAll(".ports-actions button")].find((item) => item.textContent === "Edit")');
+  await until('the form', 'document.activeElement?.name === "name"');
+  await page.send('Input.insertText', { text: 'my app' });
+  await page.evaluate('document.querySelector(".ports-form input[name=path]").focus()');
+  await page.send('Input.insertText', { text: '/hello?kept' });
+  await shoot('edit');
+  await click('document.querySelector(".ports-form button[type=submit]")');
+  await until('the name', 'document.querySelector(".ports-name")?.textContent === "my app"');
+  await until('the count', 'document.getElementById("ports-button").textContent === "Ports (1)"');
+  await click('[...document.querySelectorAll(".ports-actions button")].find((item) => item.textContent === "Open")');
+  await waitFor('the app at its path', async () => (await cdp.send('Target.getTargets')).targetInfos.some((info) => info.type === 'page' && info.url === 'http://' + name + '/hello?kept'));
 }).catch((error) => { failures.push(error.stack || String(error)); });
 await close();
 console.log(JSON.stringify({ failures }));
@@ -96,9 +109,9 @@ process.exit(0);
 // printed address offers Open, which opens the program at a name under localhost in a tab
 // of its own; that the program's page uses itself, WebSocket included, and neither reads
 // rotari's API nor reaches its terminal; and that it opens again by itself once its
-// session is gone.
+// session is gone. Ports in the top bar lists it, and opens it at the path set there.
 func TestTerminalPortOpensInBrowser(t *testing.T) {
-	covers(t, "WEB-101")
+	covers(t, "WEB-101", "WEB-102")
 	chrome, node, helper := browserCheckTools(t)
 	e := terminalEnv(t)
 	_, port := portApp(t)

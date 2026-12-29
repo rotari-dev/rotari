@@ -50,7 +50,7 @@ const (
 
 var portHostForm = regexp.MustCompile(`^p([1-9][0-9]{0,4})\.localhost$`)
 
-// PortRelay relays the ports opened from the terminal panel. Whether a port
+// PortRelay relays the ports in the Web UI's list. Whether a port
 // may be relayed is looked up for every connection to it, and nothing of a
 // connection outlives rotari web.
 type PortRelay struct {
@@ -212,7 +212,7 @@ func (relay *PortRelay) enter(writer http.ResponseWriter, request *http.Request,
 	delete(relay.tickets, id)
 	relay.mu.Unlock()
 	if !ok || ticket.port != port || !time.Now().Before(ticket.expires) {
-		http.Error(writer, "This link was already used or is too old. Open the port again from the terminal's Ports list.", http.StatusForbidden)
+		http.Error(writer, "This link was already used or is too old. Open the port again from Ports in the Web UI.", http.StatusForbidden)
 		return
 	}
 	value := rand.Text()
@@ -313,7 +313,7 @@ func (relay *PortRelay) signIn(writer http.ResponseWriter, request *http.Request
 	query := request.URL.Query()
 	port, err := strconv.Atoi(query.Get("port"))
 	if err != nil || port < 1 || port > 65535 {
-		http.Error(writer, "port must be a number from 1 to 65535", http.StatusBadRequest)
+		http.Error(writer, portNumberProblem, http.StatusBadRequest)
 		return
 	}
 	again := query.Has("again")
@@ -336,11 +336,11 @@ func (relay *PortRelay) signIn(writer http.ResponseWriter, request *http.Request
 	}
 	ports, err := relay.store.List()
 	if err != nil {
-		http.Error(writer, "could not read the opened ports: "+err.Error(), http.StatusInternalServerError)
+		http.Error(writer, "could not read the list of ports: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
 	if !slices.ContainsFunc(ports, func(kept openedports.Port) bool { return kept.Port == port }) {
-		http.Error(writer, fmt.Sprintf("Port %d is not in the terminal's Ports list. Open it from there first.", port), http.StatusForbidden)
+		http.Error(writer, fmt.Sprintf("Port %d is not in the Ports list of the Web UI. Open it from there first.", port), http.StatusForbidden)
 		return
 	}
 	http.Redirect(writer, request, relay.ticket(request, port, portPath(query.Get("next"))), http.StatusSeeOther)

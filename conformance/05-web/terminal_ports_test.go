@@ -24,6 +24,8 @@ import (
 
 type terminalPortEntry struct {
 	Port    int    `json:"port"`
+	Name    string `json:"name"`
+	Path    string `json:"path"`
 	State   string `json:"state"`
 	Program string `json:"program"`
 	Address string `json:"address"`
@@ -414,5 +416,88 @@ func TestTerminalPortsAreListedAcrossRestarts(t *testing.T) {
 	off := e.StartWeb("--allow-terminal=false")
 	if got := e.HTTPDo(http.MethodGet, off+"/_terminal/ports", headers, ""); got.Status != http.StatusNotFound {
 		t.Errorf("ports without the terminal = %d", got.Status)
+	}
+}
+
+// Ports are added by hand, running or not, and given a name and the path to open there,
+// which last over restarts and over opening the port. A refusal changes nothing.
+func TestTerminalPortsAreAddedAndEdited(t *testing.T) {
+	covers(t, "WEB-102")
+	e := terminalEnv(t)
+	_, running := portApp(t)
+	stopping, stopped := portApp(t)
+	stopping.Close()
+	base := e.StartWeb("--allow-terminal")
+	own, err := strconv.Atoi(base[strings.LastIndexByte(base, ':')+1:])
+	if err != nil {
+		t.Fatal(err)
+	}
+	headers := map[string]string{"X-Rotari-Token": launchToken, "Content-Type": "application/json"}
+	post := func(action string, body map[string]any) support.HTTPResult {
+		t.Helper()
+		data, err := json.Marshal(body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return e.HTTPDo(http.MethodPost, base+"/_terminal/ports/"+action, headers, string(data))
+	}
+	accepted := func(action string, body map[string]any) {
+		t.Helper()
+		if got := post(action, body); got.Status != http.StatusNoContent {
+			t.Fatalf("%s %v = %d %s", action, body, got.Status, got.Body)
+		}
+	}
+	accepted("add", map[string]any{"port": stopped, "name": " later ", "path": "/"})
+	accepted("add", map[string]any{"port": running, "name": "app"})
+	accepted("edit", map[string]any{"port": running, "name": "the app", "path": "/echo?token=x#part"})
+
+	opened := func(body map[string]any) string {
+		t.Helper()
+		got := post("open", body)
+		var answer struct {
+			URL string `json:"url"`
+		}
+		if err := json.Unmarshal([]byte(got.Body), &answer); got.Status != http.StatusOK || err != nil {
+			t.Fatalf("open %v = %d %s", body, got.Status, got.Body)
+		}
+		response, _ := portRequest(t, portBrowser(t), http.MethodGet, answer.URL, nil)
+		return response.Header.Get("Location")
+	}
+	if got := opened(map[string]any{"port": running}); got != "/echo?token=x#part" {
+		t.Errorf("a port with a path opens at %q", got)
+	}
+	if got := opened(map[string]any{"address": fmt.Sprintf("http://localhost:%d/printed", running)}); got != "/printed" {
+		t.Errorf("a printed address opens at %q", got)
+	}
+
+	for _, refused := range []struct {
+		action string
+		body   map[string]any
+		status int
+		reason string
+	}{
+		{"add", map[string]any{"port": running, "name": "again"}, http.StatusConflict, "already in the list"},
+		{"add", map[string]any{"port": own}, http.StatusConflict, "rotari web itself"},
+		{"add", map[string]any{"port": 0}, http.StatusBadRequest, "from 1 to 65535"},
+		{"add", map[string]any{"port": 65536}, http.StatusBadRequest, "from 1 to 65535"},
+		{"edit", map[string]any{"port": 1, "name": "x"}, http.StatusNotFound, "not in the list"},
+		{"edit", map[string]any{"port": running, "name": "a\nb"}, http.StatusBadRequest, "control characters"},
+		{"edit", map[string]any{"port": running, "name": strings.Repeat("あ", 101)}, http.StatusBadRequest, "100 characters"},
+		{"edit", map[string]any{"port": running, "path": "lab"}, http.StatusBadRequest, "path must be"},
+		{"edit", map[string]any{"port": running, "path": "//example.test/"}, http.StatusBadRequest, "path must be"},
+		{"edit", map[string]any{"port": running, "path": "http://example.test/"}, http.StatusBadRequest, "path must be"},
+		{"edit", map[string]any{"port": running, "state": "running"}, http.StatusBadRequest, "unknown field"},
+	} {
+		if got := post(refused.action, refused.body); got.Status != refused.status || !strings.Contains(got.Body, refused.reason) {
+			t.Errorf("%s %v = %d %s, want %d with %q", refused.action, refused.body, got.Status, got.Body, refused.status, refused.reason)
+		}
+	}
+
+	ports := portsOf(t, e, e.StartWeb("--allow-terminal"))
+	if got := ports[running]; len(ports) != 2 || got.Name != "the app" || got.Path != "/echo?token=x#part" || got.State != "running" {
+		t.Errorf("the edited port after a restart: %+v", ports)
+	}
+	if got := ports[stopped]; got.Name != "later" || got.Path != "" || got.State != "stopped" || got.Program != "" {
+		t.Errorf("the port that never ran: %+v", got)
 	}
 }

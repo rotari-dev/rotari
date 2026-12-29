@@ -314,7 +314,7 @@ Web UI's session cookie, and cannot read or call the rotari API or the terminal.
 alone: the Web UI hands the browser a ticket that works once within a minute, in exchange for an `HttpOnly`,
 `SameSite=Lax` cookie that lasts up to 12 hours. An API token does not open a port. Signing out, or **Remove** in the
 list, ends the session and its open connections. A link on another page can lead a signed-in browser to a port only
-while it is in your list of opened ports.
+while it is in your **Ports** list, whether you opened it or added it there.
 
 Only a direct loopback connection, `ssh -L` included, reaches a port, without `Secure` on the cookie for
 [the reason given above](#why-the-session-cookie-has-no-secure-on-direct-localhost). Requests that another origin
@@ -323,8 +323,9 @@ nor its token. It is told that it was asked for as `localhost:PORT`, in `Host` a
 browser's address in `X-Forwarded-Host`; a program that relies on `Host` to tell local use apart from remote use therefore
 sees local use, which your sign-in stands for.
 
-The program's own port stays open to other users of the host, as it is without rotari. The list keeps port numbers and
-program names, without their arguments, in `web/HOST.ports.json` of the master directory, readable only by you.
+The program's own port stays open to other users of the host, as it is without rotari. The list keeps port numbers,
+program names without their arguments, and the names and paths you set, in `web/HOST.ports.json` of the master
+directory, readable only by you.
 
 So that bash and zsh print those marks, rotari starts them with its own startup files (`--terminal-shell-integration`,
 on by default), kept under your cache directory in directories that must be yours and that only you can write, so

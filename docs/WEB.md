@@ -579,17 +579,21 @@ http://p8000.localhost:8787/
 
 So over `ssh -L 8787:localhost:8787`, nothing else needs forwarding.
 
-**Ports** in the terminal's bar lists the ports opened this way, as they are now:
+**Ports (N)** in the top bar, where N counts those running now, lists the ports
+opened this way and those you add:
 
-| State | |
+| Status | |
 |---|---|
 | running | Opens the program named beside it. |
 | stopped | Nothing listens there. Start the program again and it opens at the same address. |
 | unavailable | Another user's program has the port. It is never opened. |
 
-To open a port that no shell printed, type its number there. A port stays in the
-list, also after `rotari web` restarts, until you **Remove** it, which closes it
-too. A program that keeps running, under `nohup`, `tmux`, or `rotari run` on this
+**Add port** puts a port in the list, whether its program runs yet or not.
+**Edit** gives it a name, and the path that **Open** goes to, such as `/lab`. A
+path is kept as typed, so leave out a secret such as `?token=`. A port stays in
+the list, also after `rotari web` restarts, until you **Remove** it, which closes
+it too but does not stop its program. Of more than 50, the first ones without a
+name or path are forgotten. A program that keeps running, under `nohup`, `tmux`, or `rotari run` on this
 host, opens again at the same address once `rotari web` is back and you have
 signed in.
 
@@ -600,7 +604,8 @@ signed in.
 - Only HTTP and WebSocket pass. A page with another address fixed in it, such as
   `http://localhost:9000` for its API, does not reach it.
 - The name needs a browser that takes every name under `localhost` as its own
-  computer, as Chrome and Firefox do.
+  computer, as Chrome and Firefox do. Safari leaves the name to macOS, which
+  before macOS 26 may not find it: use Chrome or Firefox there.
 
 ### Command blocks and shell integration
 

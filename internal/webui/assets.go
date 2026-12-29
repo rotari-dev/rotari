@@ -306,13 +306,13 @@ func (page livePage) aboutSection() string {
 // GET /_server/update-check, saying the answer beside it.
 const updateCheckHTML = `<div class="settings-update"><button id="update-check-button" type="button">Check for updates</button><span id="update-check-status" class="settings-update-status" role="status"></span></div>`
 
-// terminalControl is the top bar's button, whose presence tells web_shell.js the
-// terminal is available.
+// terminalControl is the top bar's Terminal button, whose presence tells
+// web_shell.js the terminal is available, and Ports, which comes with it.
 func (page livePage) terminalControl() string {
 	if !page.terminal {
 		return ""
 	}
-	return `<button id="terminal-button" type="button" aria-pressed="false" data-action="toggleTerminalPanel">Terminal</button>`
+	return `<button id="terminal-button" type="button" aria-pressed="false" data-action="toggleTerminalPanel">Terminal</button><button id="ports-button" type="button" aria-haspopup="dialog" data-action="showPorts">Ports</button>`
 }
 
 // recentViewsHTML is the live sidebar's Recently viewed section, which

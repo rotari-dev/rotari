@@ -69,10 +69,28 @@ Ports
 An address of this host that a shell prints offers **Open** beside the
 terminal, and a click on the address opens it through the relay.
 
+## The list apart from the terminal
+
+Agreed 2026-12-29, after the first version was in use: the list is not the
+terminal's, and the user edits it.
+
+- **Ports (N)** in the top bar, beside Terminal and Launches, which also show
+  what runs on the server. The sidebar's Views are pages about runs and hosts.
+  N counts the ports running now.
+- It opens a list with **Add port**, and **Open**, **Edit**, and **Remove** for
+  each. A port can be added before its program runs. A name and the path
+  opened first can be edited; status and program stay looked up.
+- The terminal keeps its **Open** offer, and loses its own Ports button, except
+  in its own window, which has no top bar.
+- Without `--allow-terminal` there is still no port to open, and no button.
+
 ## Settled while building
 
 - **Browsers:** Chromium 161 opens `*.localhost`, WebSocket included. Safari
-  and Firefox were not tried, nor any browser through a real `ssh -L`.
+  leaves the name to macOS, which reportedly resolves it to the machine itself
+  only since macOS 26
+  ([WebKit bug 160504](https://bugs.webkit.org/show_bug.cgi?id=160504)); it
+  was not tried here, nor was Firefox.
 - **Sign-in:** the relayed name has a cookie of its own, for one port. The Web
   UI gives the browser a ticket, usable once within a minute, that starts it.
   A page there whose session is gone goes to the Web UI and back by itself. The
