@@ -25,3 +25,29 @@
   the runs; packages finished before that did not run again.
 - **Remaining:** the pass on the cluster, the targets, the periodic task, and
   the page.
+
+## 2026-12-29 11:37:03 +09:00 — `48aafaae` Continue a cluster's interrupted runs from rotari web over ssh
+
+- **Change:** `rotari continue --all` continues every interrupted run that
+  needs no attestation (`projectrun.AssessUnattended`, ADOPT-7).
+  `internal/autocontinue` keeps the clusters of `clusters.toml` and runs that
+  command on each over ssh, as a second kind of `internal/periodic`;
+  `/api/clusters` and the Scheduled page show and edit them (WEB-100). A run's
+  recovery record keeps its last ten continuation times.
+  `internal/schedulefile` takes what the two schedule files share out of
+  `internal/probehosts`. DUR-4 names the exception. The user guides and a
+  release note fragment follow.
+- **Reason:** the purpose of the [plan](plan.md); the user asked to go on with
+  it on 2026-12-29.
+- **Plan impact:** see "Settled while building" in the plan. The pass reads the
+  registered state directories because the coordinator list drops reported runs.
+- **Validation:** every Go package's tests ran in parts, with `go vet`, the
+  Web UI type check, the Python tests (150), the generators' checks, and
+  pre-commit. One failed, `TestManagerReusesOnlyLiveMatchingLaunches`, a
+  known failure under load, and passed when run again
+  ([ISSUES](../ISSUES.md)). `-race` ran on `cmd/rotari`, `internal/webui`,
+  `internal/autocontinue`, `internal/projectrun`, `internal/probehosts`, and
+  the related conformance tests, not on the other packages. The ssh path was
+  tested over a loopback sshd on this host. No real cluster was used, and the
+  page was not seen in a browser.
+- **Remaining:** the check by hand on a real cluster.
