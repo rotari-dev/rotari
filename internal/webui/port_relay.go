@@ -277,7 +277,7 @@ func (relay *PortRelay) enter(writer http.ResponseWriter, request *http.Request,
 			// Partitioned keeps it to frames within the Web UI's own site.
 			cookie.SameSite, cookie.Secure, cookie.Partitioned = http.SameSiteNoneMode, true, true
 		}
-		http.SetCookie(writer, cookie)
+		http.SetCookie(writer, cookie) // NOSONAR: Secure is left out only outside a frame, for the reason above.
 	}
 	setCookie(portCookieName(request), value, portSessionLifetime)
 	setCookie(portCookieName(request)+portHomeCookie, ticket.home, portHomeLifetime)
