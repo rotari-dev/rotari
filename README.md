@@ -6,7 +6,7 @@
 
 ---
 
-[![web demo](https://img.shields.io/website?url=https%3A%2F%2Frotari-dev.github.io%2Frotari%2F&label=web%20demo&style=flat)](https://rotari-dev.github.io/rotari/_views/#page=../&open=../tableview/0/&name=Table%20viewer&open=../apps/0/&name=TensorBoard&show=page) [![Documentation](https://img.shields.io/badge/docs-MkDocs%20Material-526CFE)](https://rotari-dev.github.io/rotari/docs/) [![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/rotari-dev/rotari) [![codecov](https://codecov.io/gh/rotari-dev/rotari/graph/badge.svg)](https://codecov.io/gh/rotari-dev/rotari) [![SonarCloud Quality Gate](https://sonarcloud.io/api/project_badges/measure?project=rotari-dev_rotari&metric=alert_status)](https://sonarcloud.io/summary/new_code?id=rotari-dev_rotari)
+[![web demo](https://img.shields.io/website?url=https%3A%2F%2Frotari-dev.github.io%2Frotari%2F&label=web%20demo&style=flat)](https://rotari-dev.github.io/rotari/_views/#page=../&open=../tableview/0/&name=Table%20viewer&open=../apps/0/&name=TensorBoard&show=page) [![Documentation](https://img.shields.io/badge/docs-MkDocs%20Material-526CFE)](https://rotari-dev.github.io/rotari/docs/) [![Ask DeepWiki](https://img.shields.io/badge/Ask-DeepWiki-526CFE)](https://deepwiki.com/rotari-dev/rotari) [![codecov](https://codecov.io/gh/rotari-dev/rotari/graph/badge.svg)](https://codecov.io/gh/rotari-dev/rotari) [![SonarCloud Quality Gate](https://sonarcloud.io/api/project_badges/measure?project=rotari-dev_rotari&metric=alert_status)](https://sonarcloud.io/summary/new_code?id=rotari-dev_rotari)
 
 
 **Rotari lets you queue shell commands, run them in parallel, and track the results.**
