@@ -224,7 +224,8 @@ class Job(CommandResult):
         """Return whether the job has ended, with any result, and will not retry.
 
         That is in the run it was listed from, or else in the last run with it.
-        A job that has not been run is not done.
+        A job that has not been run is not done. An array has ended when all its
+        tasks have.
         """
 
         from .handles import finished
@@ -232,19 +233,74 @@ class Job(CommandResult):
         return finished(self._project(), [self], self._run_id)
 
     def running(self) -> bool:
-        """Return whether the job is running, or submitted to its scheduler."""
+        """Return whether the job, or a task of an array, is running.
 
-        return self._current_state() == "running"
+        One that is submitted to its scheduler counts as running.
+        """
+
+        return "running" in self._current_states()
 
     def cancelled(self) -> bool:
-        """Return whether the job ended by being cancelled."""
+        """Return whether the job, or a task of an array, ended by being cancelled."""
 
-        return self._current_state() == "cancelled"
+        return "cancelled" in self._current_states()
 
-    def _current_state(self) -> str | None:
-        from .handles import current_state
+    def result(
+        self, timeout: float | None = None, *, run: Run | str | None = None
+    ) -> object:
+        """Wait until the job has ended, and raise an exception if it failed.
 
-        return current_state(self._project(), self, self._run_id)
+        A job from ``add_function`` returns the function's value, or raises the
+        function's exception. One that is a command returns None if it succeeded.
+        An array returns None once all its tasks succeeded, or raises for the
+        first that did not.
+
+        Wait for at most ``timeout`` seconds, and then raise ``TimeoutError``; 0
+        does not wait. The job goes on, also if the wait is interrupted.
+
+        The result is from the run the job was listed from, or else the last run
+        with this job, such as a retry; ``run`` names another. Loading a
+        function's value unpickles it, which can run code: use only state
+        directories you trust.
+
+        A cancelled job raises ``concurrent.futures.CancelledError``. A failed
+        command, or a function job that ended without a result, raises
+        ``JobError``.
+        """
+
+        from .results import outcomes
+
+        values = []
+        for value, error in outcomes(self._project(), [self], run, timeout):
+            if error is not None:
+                raise error
+            values.append(value)
+        return self._value(values)
+
+    def exception(
+        self, timeout: float | None = None, *, run: Run | str | None = None
+    ) -> BaseException | None:
+        """Return what ``result`` would raise, or None if the job succeeded.
+
+        Wait as ``result`` does. A cancelled job raises ``CancelledError``.
+        """
+
+        from .results import JobCancelled, outcomes
+
+        for _, error in outcomes(self._project(), [self], run, timeout):
+            if isinstance(error, JobCancelled):
+                raise error
+            if error is not None:
+                return error
+        return None
+
+    def _value(self, values: list[object]) -> object:
+        return None
+
+    def _current_states(self) -> list[str]:
+        from .handles import current_states
+
+        return current_states(self._project(), self, self._run_id)
 
     def cancel(self) -> CommandResult:
         return self._project().cancel(self)
@@ -317,6 +373,20 @@ class RotariError(RuntimeError):
             result.stderr.strip() or result.stdout.strip() or "rotari command failed"
         )
         super().__init__(f"{message} (exit code {result.returncode})")
+
+
+class JobError(RuntimeError):
+    """A job failed, or ended without a result.
+
+    ``exit_code`` is None if the job has none, such as one that never started.
+    """
+
+    def __init__(self, message: str, exit_code: int | None = None):
+        super().__init__(message, exit_code)
+        self.exit_code = exit_code
+
+    def __str__(self) -> str:
+        return str(self.args[0])
 
 
 class Rotari:

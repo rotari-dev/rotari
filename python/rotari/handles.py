@@ -5,10 +5,9 @@ from __future__ import annotations
 import time
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 
-from .client import Job, JobT, Rotari, Run
+from .client import Job, JobError, JobT, Rotari, Run
 from .functions import (
     FunctionJob,
-    FunctionJobError,
     FunctionJobs,
     function_job,
     function_jobs,
@@ -101,12 +100,12 @@ def last_run_with(client: Rotari, jobs: Sequence[Job]) -> str | None:
         # Older runs cannot have the job; allow for clocks that differ.
         since = time.gmtime(jobs[0]._saved_at() - 3600)
         oldest = time.strftime("%Y-%m-%dT%H:%M:%SZ", since)
-    wanted = {job.id for job in jobs}
     for row in _run_rows(client):
         if str(row["started_at"]) < oldest:
             return None
         run_id = str(row["run_id"])
-        if wanted <= {job.id for job in list_jobs(client, run_id, failed=False)}:
+        shown = client._json_object("show", {"run_id": run_id})
+        if all(items_of(shown, job) for job in jobs):
             return run_id
     return None
 
@@ -119,14 +118,14 @@ def finished(client: Rotari, jobs: Sequence[Job], run_id: str | None) -> bool:
     return not _unfinished(shown, jobs)
 
 
-def current_state(client: Rotari, job: Job, run_id: str | None) -> str | None:
+def current_states(client: Rotari, job: Job, run_id: str | None) -> list[str]:
+    """Return the job's state, or those of an array's tasks; none if not run."""
+
     run_id = run_id or last_run_with(client, [job])
     if run_id is None:
-        return None
-    for listed in list_jobs(client, run_id, failed=False):
-        if listed.id == job.id:
-            return listed.state
-    raise ValueError(f"job {job.name} is not in run {run_id}")
+        return []
+    shown = client._json_object("show", {"run_id": run_id})
+    return [str(item["state"]) for item in _required_items(shown, job)]
 
 
 def wait_for(
@@ -211,17 +210,38 @@ def _poll(
     summary = client.wait([run_id])[0]
     shown = client._json_object("show", {"run_id": run_id})
     if summary.get("message") and _unfinished(shown, jobs):
-        raise FunctionJobError(summary["message"])
+        raise JobError(summary["message"])
     return shown, []
 
 
 def _unfinished(shown: Mapping[str, object], jobs: Sequence[JobT]) -> list[JobT]:
-    items = shown.get("jobs") or ()
-    done = {item["job_id"]: item.get("finished") for item in items}  # type: ignore[attr-defined]
-    for job in jobs:
-        if job.id not in done:
-            raise ValueError(f"job {job.name} is not in run {shown['run_id']}")
-    return [job for job in jobs if not done[job.id]]
+    return [
+        job
+        for job in jobs
+        if not all(item.get("finished") for item in _required_items(shown, job))
+    ]
+
+
+def items_of(shown: Mapping[str, object], job: Job) -> list[Mapping]:
+    """Return the job's entry in a run, or those of an array's tasks."""
+
+    if job.id is None:
+        raise ValueError(
+            "a matrix has no single job; use the jobs that list_jobs() returns"
+        )
+    items: Iterable[Mapping] = shown.get("jobs") or ()  # type: ignore[assignment]
+    return [
+        item
+        for item in items
+        if job.id in (item["job_id"], item["job"].get("array_group"))
+    ]
+
+
+def _required_items(shown: Mapping[str, object], job: Job) -> list[Mapping]:
+    items = items_of(shown, job)
+    if not items:
+        raise ValueError(f"job {job.name} is not in run {shown['run_id']}")
+    return items
 
 
 def _searched(client: Rotari, run: Run | str | None) -> Iterator[Sequence[Job]]:

@@ -14,7 +14,7 @@ import time
 from unittest.mock import patch
 
 import pytest
-from rotari import FunctionJobError, Rotari
+from rotari import JobError, Rotari
 from rotari import functions as functions_module
 
 PACKAGE_ROOT = os.path.dirname(os.path.dirname(functions_module.__file__))
@@ -55,11 +55,11 @@ def test_failures_raise_what_the_function_raised(project, module):
     with pytest.raises(ValueError, match="bad 1") as caught:
         failing.result(run=run)
     assert "in fail" in str(caught.value.__cause__)
-    with pytest.raises(FunctionJobError, match="Unloadable: one"):
+    with pytest.raises(JobError, match="Unloadable: one"):
         unloadable.result(run=run)
     with pytest.raises(SystemExit):
         leaving.result(run=run)
-    with pytest.raises(FunctionJobError, match="missing-file"):
+    with pytest.raises(JobError, match="missing-file"):
         unchecked.result(run=run)
 
 
@@ -471,7 +471,7 @@ def test_failed_calls_in_workers_are_retried_alone(project, module, tmp_path):
 def test_dead_worker_fails_the_job_and_a_retry_finishes_it(project, parallel, tmp_path):
     jobs = project.map_function(parallel.die_once, range(6), num_jobs=1, num_workers=2)
     run = project.run(async_=True)
-    with pytest.raises(FunctionJobError, match="worker process died"):
+    with pytest.raises(JobError, match="worker process died"):
         jobs.results(run=run)
     log = job_log(project, jobs.jobs[0])
     assert "about to die" in log
@@ -565,7 +565,7 @@ def test_blocked_function_ends_without_a_result(project, module):
     project.add(["false"], job_name="prep")
     job = project.add_function(module.scale, (3,), depends_on="prep")
     project.run(async_=True)
-    with pytest.raises(FunctionJobError, match="blocked"):
+    with pytest.raises(JobError, match="blocked"):
         job.result(timeout=60)
     assert job.done()
 
@@ -577,7 +577,7 @@ def test_result_of_an_interrupted_run_raises(project, held, tmp_path):
     pid = json.loads((owner / "coordinator_owner.json").read_text())["pid"]
     assert str(tmp_path) in pathlib.Path(f"/proc/{pid}/cmdline").read_text()
     os.kill(pid, signal.SIGKILL)
-    with pytest.raises(FunctionJobError, match=r"(?s)was interrupted.*rotari continue"):
+    with pytest.raises(JobError, match=r"(?s)was interrupted.*rotari continue"):
         job.result(timeout=60)
     (tmp_path / "go").touch()
 
@@ -608,7 +608,7 @@ def test_job_answers_like_a_future(project, held, tmp_path):
     assert held_job.cancelled()
     assert held_job.done()
     assert not held_job.running()
-    assert isinstance(waiting.exception(timeout=60), FunctionJobError)
+    assert isinstance(waiting.exception(timeout=60), JobError)
 
 
 def test_as_completed_yields_jobs_as_they_end(project, held, tmp_path):

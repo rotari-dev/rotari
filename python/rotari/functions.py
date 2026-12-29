@@ -12,11 +12,9 @@ import pathlib
 import pickle
 import shutil
 import sys
-import time
 import types
 import uuid
 from collections.abc import Callable, Iterable, Mapping, Sequence
-from concurrent.futures import CancelledError
 from dataclasses import dataclass, field, fields
 
 from .client import Job, Rotari, Run
@@ -41,63 +39,21 @@ _NEEDS_CLOUDPICKLE = (
 )
 
 Call = tuple[Sequence[object], Mapping[str, object]]
-# The value of a call, or what it raised.
-Outcome = tuple[object, BaseException | None]
-
-
-class FunctionJobError(RuntimeError):
-    """A function job left no result, or an exception that cannot be loaded."""
-
-
-class _JobCancelled(CancelledError):
-    """Tell a cancelled job from a function that raised CancelledError."""
 
 
 @dataclass(frozen=True)
 class FunctionJob(Job):
-    """A job that calls a function, from add_function or map_function."""
+    """A job that calls a function, from add_function or map_function.
+
+    ``result`` returns the function's value; a map_function job returns the list
+    of its items' values.
+    """
 
     # The number of items a map_function job has, else None.
     _items: int | None = field(default=None, repr=False)
 
-    def result(
-        self, timeout: float | None = None, *, run: Run | str | None = None
-    ) -> object:
-        """Return the function's value, or raise its exception.
-
-        Wait until the job has ended, or for at most ``timeout`` seconds, and
-        then raise ``TimeoutError``; 0 does not wait. The job goes on.
-
-        The value is from the run the job was listed from, or else the last run
-        with this job, such as a retry; ``run`` names another. A map_function
-        job returns the list of its items' values. Loading a result unpickles
-        it, which can run code: use only state directories you trust.
-
-        A cancelled job raises ``concurrent.futures.CancelledError``, and one that
-        ended without a result otherwise raises ``FunctionJobError``.
-        """
-
-        values = []
-        for value, error in _outcomes(self._project(), [self], run, timeout):
-            if error is not None:
-                raise error
-            values.append(value)
+    def _value(self, values: list[object]) -> object:
         return values[0] if self._items is None else values
-
-    def exception(
-        self, timeout: float | None = None, *, run: Run | str | None = None
-    ) -> BaseException | None:
-        """Return what ``result`` would raise, or None if the call succeeded.
-
-        Wait as ``result`` does. A cancelled job raises ``CancelledError``.
-        """
-
-        for _, error in _outcomes(self._project(), [self], run, timeout):
-            if isinstance(error, _JobCancelled):
-                raise error
-            if error is not None:
-                return error
-        return None
 
     def _saved_at(self) -> float:
         """Return when the job's call was saved, in seconds since the epoch."""
@@ -129,13 +85,15 @@ class FunctionJobs:
     ) -> list[object]:
         """Return every item's value, in order.
 
-        Wait until all the jobs have ended, as ``FunctionJob.result`` does. The
+        Wait until all the jobs have ended, as ``Job.result`` does. The
         first failure is raised, unless ``return_exceptions=True`` puts each
         exception in its item's place.
         """
 
+        from .results import outcomes
+
         values = []
-        for value, error in _outcomes(self._client, self.jobs, run, timeout):
+        for value, error in outcomes(self._client, self.jobs, run, timeout):
             if error is not None and not return_exceptions:
                 raise error
             values.append(value if error is None else error)
@@ -473,76 +431,3 @@ def _is_plain(value: object, limit: int) -> bool:
         return False
     items = [*value, *value.values()] if isinstance(value, dict) else list(value)  # type: ignore[call-overload]
     return limit > 1 and all(_is_plain(item, limit // 2) for item in items)
-
-
-def _outcomes(
-    client: Rotari,
-    jobs: Sequence[FunctionJob],
-    run: Run | str | None,
-    timeout: float | None,
-) -> list[Outcome]:
-    from .handles import last_run_with, wait_for
-
-    run = run or jobs[0]._run_id
-    if run is None:
-        run = last_run_with(client, jobs)
-        if run is None:
-            raise ValueError(
-                f"job {jobs[0].name} has not been run; start it with run()"
-            )
-    run_id = client._run_id("result", run)
-    shown = wait_for(client, jobs, run_id, timeout)
-    items = {item["job_id"]: item for item in shown["jobs"]}
-    return [
-        outcome
-        for job in jobs
-        for outcome in _job_outcomes(client, shown, items[job.id], job._items or 1)
-    ]
-
-
-def _job_outcomes(
-    client: Rotari, shown: Mapping, item: Mapping, count: int
-) -> list[Outcome]:
-    path = _result_path(client, shown, item)
-    # NFS may show a file that the job's host wrote just now only after a while.
-    # The job has written it if it succeeded or exits as for a failed call.
-    deadline = time.monotonic() + (2 if item.get("exit_code") in (0, 1) else 0)
-    while path and not path.is_file() and time.monotonic() < deadline:
-        time.sleep(0.1)
-    results = pickle.loads(path.read_bytes()) if path and path.is_file() else None
-    succeeded = item["state"] == "succeeded"
-    if results is None or (not succeeded and all(result[0] for result in results)):
-        # Killed, never started, or failed by a check outside the function.
-        reason = f": {item['message']}" if item.get("message") else ""
-        text = f"job {item['job_id']} has no result ({item['status']}{reason}); see its log"
-        kind = _JobCancelled if item["state"] == "cancelled" else FunctionJobError
-        return [(None, kind(text))] * count
-    return [_load(*result) for result in results]
-
-
-def _result_path(client: Rotari, shown: Mapping, item: Mapping) -> pathlib.Path | None:
-    attempt = item.get("attempt_id")
-    if not attempt:
-        return None
-    relative = pathlib.Path(item["job_id"], "attempts", attempt)
-    directory = pathlib.Path(shown["run_dir"]) / relative
-    if not directory.is_dir():
-        # A carried job's attempt is in the run that executed it.
-        origin = client.command("show", attempt, "--json").json()
-        run = client.command("show", "--run-id", origin["run_id"], "--json").json()
-        directory = pathlib.Path(run["run_dir"], origin["job_id"], "attempts") / attempt
-    return directory / RESULT_FILE
-
-
-def _load(succeeded: bool, data: bytes | None, text: str | None) -> Outcome:
-    if succeeded:
-        return pickle.loads(data or b""), None
-    remote = FunctionJobError(f"the function failed in its job:\n{text}")
-    try:
-        error = pickle.loads(data) if data is not None else None
-    except Exception:
-        error = None
-    if not isinstance(error, BaseException):
-        return None, remote
-    error.__cause__ = remote
-    return None, error

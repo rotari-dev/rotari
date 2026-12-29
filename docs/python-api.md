@@ -14,8 +14,8 @@ from the rotari CLI schema.
 `Rotari.get_job(name, run=None)` return `Job` handles, with the `state` they had
 then. See [Finding runs and jobs again](PYTHON_CLIENT.md#finding-runs-and-jobs-again).
 
-`Rotari.add_function()` returns a `FunctionJob`, a `Job` with
-`result(timeout=None, run=None)` and `exception(timeout=None, run=None)`.
+`Rotari.add_function()` returns a `FunctionJob`, a `Job` whose `result()` is the
+function's value.
 `Rotari.map_function()` and
 `Rotari.get_function_jobs(name, run=None)` return `FunctionJobs`, with `name`,
 `jobs`, `done()`, and
@@ -28,8 +28,10 @@ dict; a list of runs or jobs returns a list of dicts in input order. A project
 wait may select concurrent runs and returns all their summaries (a dict for
 one, a list for several); later starts are not included. `Run`
 offers `wait()`, `show()`, and `cancel(wait=False)`; `Job` offers `show(run=None)`,
-`done()`, `running()`, `cancelled()`, `cancel()`, `suspend()`, and `resume()`.
-`Rotari.as_completed(jobs, timeout=None)` yields jobs as they end. These methods delegate to the creating
+`result(timeout=None, run=None)`, `exception(timeout=None, run=None)`, `done()`, `running()`, `cancelled()`, `cancel()`, `suspend()`, and `resume()`.
+`Rotari.as_completed(jobs, timeout=None)` yields jobs as they end. A failed job
+raises `JobError` from `result()`; see
+[Getting the result of a job](PYTHON_CLIENT.md#getting-the-result-of-a-job). These methods delegate to the creating
 client and invoke the CLI only when called. `Rotari.cancel()` cancels its
 project's unambiguous active run, while `Rotari.cancel(run)` and `Rotari.cancel(job)`
 select a specific run or job; job lists are accepted by `cancel`, `suspend`,

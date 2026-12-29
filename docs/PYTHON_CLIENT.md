@@ -244,6 +244,69 @@ Objects can be passed between `Rotari` instances when their executable,
 `show()` always return decoded JSON; their output format is managed by the
 Python API rather than a caller-supplied `json` option.
 
+### Getting the result of a job
+
+`run.wait()` waits for a whole run and returns its summary. To wait for one job,
+use `job.result()`. It works for commands and for
+[Python functions](#python-functions-as-jobs), and raises an exception if the
+job failed:
+
+```python
+job = rotari.add(["python", "train.py"], job_name="train")
+run = rotari.run(async_=True)  # returns at once; run() alone waits for the run
+job.result()
+```
+
+| The job | `job.result()` |
+| --- | --- |
+| succeeded | returns `None` for a command, or the function's value |
+| failed | raises `JobError` for a command, or the function's exception |
+| was cancelled | raises `concurrent.futures.CancelledError` |
+| has not been run | raises `ValueError` |
+
+The text of a `JobError` includes the end of the job's log, and `exit_code` is
+its exit code, or `None` if it never started. A command's output is not
+returned; it is in the log.
+
+The methods work as those of Python's `concurrent.futures`:
+
+| Call | If the job has not ended |
+| --- | --- |
+| `job.result()` | waits until it has |
+| `job.result(timeout=60)` | waits up to 60 seconds, then raises `TimeoutError` |
+| `job.result(timeout=0)` | raises `TimeoutError` at once |
+| `job.exception(timeout=None)` | waits as `result()` does, then returns what it would raise, or `None` |
+| `job.done()`, `job.running()`, `job.cancelled()` | answer at once |
+
+To handle jobs as they end, of one or several runs:
+
+```python
+for job in rotari.as_completed(run.list_jobs(), timeout=3600):
+    print(job.name, job.exception() or "succeeded")
+```
+
+They wait for this job, not for the whole run, and through its automatic
+retries. A job waiting in its scheduler's queue counts as running. An array
+ends when all its tasks have, and raises for the first task that failed. A
+matrix has no single job: use those of `run.list_jobs()`.
+
+A timeout, or Ctrl-C while waiting, does not stop the job. This differs from
+`run.wait()`, where Ctrl-C cancels the run, and a timeout returns a summary
+instead of raising.
+
+The result is from the last run that has the job, such as a retry. To read an
+earlier run instead, pass it: `job.result(run=run)`. The script that added a
+job need not stay open; another one gets it
+[by its name](#finding-runs-and-jobs-again):
+
+```python
+rotari.get_job("train").result()
+```
+
+These are not `concurrent.futures.Future` objects: a job starts with `run()`,
+not when it is added, and the `as_completed()` and `wait()` functions of that
+module do not accept them.
+
 ### Listings and reports
 
 ```python
@@ -451,68 +514,22 @@ job, not of each call.
 
 ### Getting the values
 
-A job runs in another process, often on another host. It saves what the function
-returned in its attempt's directory, and `result()` reads it from there.
-`result()` gives the value of one `add_function()` job, and `results()` the list
-of values of all jobs of one `map_function()`.
+A function job answers as [every job does](#getting-the-result-of-a-job), and
+its `result()` also gives a value: what the function returned, or, for one job
+of a `map_function()`, the list of its own items' values. The job saves it in
+its attempt's directory, as it runs in another process, often on another host.
 
-They work as those of Python's `concurrent.futures`:
-
-| Call | If the job has not ended |
-| --- | --- |
-| `job.result()` | waits until it has |
-| `job.result(timeout=60)` | waits up to 60 seconds, then raises `TimeoutError` |
-| `job.result(timeout=0)` | raises `TimeoutError` at once |
-| `job.exception(timeout=None)` | waits as `result()` does, then returns what it would raise, or `None` |
-| `job.done()`, `job.running()`, `job.cancelled()` | answer at once |
+`results()` gives the values of all jobs of one `map_function()`, in the order
+of the items. `jobs.results(timeout=...)` and `jobs.done()` wait for and ask
+about all of them; `jobs.jobs` holds each one. `jobs.name` finds them again:
 
 ```python
-job = rotari.add_function(train, kwargs={"lr": 0.1})
-rotari.run(async_=True)  # returns at once; run() alone waits for the run
-
-while not job.done():
-    do_something_else()
-print(job.result())
-```
-
-To handle jobs as they end, of one or several runs:
-
-```python
-for job in rotari.as_completed(jobs.jobs, timeout=3600):
-    print(job.name, job.result())
-```
-
-These are not `concurrent.futures.Future` objects: a job starts with `run()`,
-not when it is added, and the `as_completed()` and `wait()` functions of that
-module do not accept them. `done()`, `running()`, `cancelled()`, and `rotari.as_completed()`
-also work for jobs that are commands. A job waiting in its scheduler's queue
-counts as running.
-
-They wait for this job, not for the whole run, and through its automatic
-retries. A timeout, or Ctrl-C while waiting, does not stop the job.
-`jobs.results(timeout=...)` and `jobs.done()` are for all jobs of a
-`map_function()`; `jobs.jobs` holds each one. A job that has not been run is not
-done, and its `result()` raises `ValueError`.
-
-The value is from the last run that has the job, such as a retry. To read an
-earlier run instead, pass it: `job.result(run=run)`.
-
-The script that added a job need not stay open. Another one gets the job by its
-name, or from [the run's list](#finding-runs-and-jobs-again):
-
-```python
-rotari.get_job("train-3f9a1c").result()
 rotari.get_function_jobs("evaluate-8b20d7").results()
 ```
 
-The second name is that of the `map_function()` jobs without the number at the
-end; `jobs.name` gives it too. One job of such a call, as in a run's list,
-returns the list of its own items' values.
-
-They raise what the function raised, with the job's traceback as its cause;
-`concurrent.futures.CancelledError` if the job was cancelled; or
-`FunctionJobError` if there is no result otherwise, such as after the job's own
-time limit.
+If the function raised an exception, `result()` and `results()` raise it too,
+with the job's traceback as its cause. A job that ended without a result, such
+as after its own time limit, raises `JobError`, as a failed command does.
 `results(return_exceptions=True)` puts exceptions in the list instead.
 
 ### What the log shows
