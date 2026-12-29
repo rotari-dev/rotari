@@ -310,6 +310,13 @@ function shellWord(value) {
       "M2.5 10.5h11",
       "M2.5 13.5h7.5",
     ],
+    // A socket with its two holes.
+    ports: [
+      { x: 2, y: 2, width: 12, height: 12, rx: 3 },
+      "M6 6v3",
+      "M10 6v3",
+      "M6.5 11.5h3",
+    ],
     overview: [
       { x: 1.5, y: 2.5, width: 5.5, height: 4.5, rx: 1 },
       { x: 9, y: 2.5, width: 5.5, height: 4.5, rx: 1 },
@@ -482,6 +489,7 @@ function shellWord(value) {
     editorButton,
     dirsButton,
     commandsButton,
+    portsButton,
     splitRightButton,
     splitDownButton,
     closePaneButton,
@@ -3735,6 +3743,8 @@ function shellWord(value) {
     dropBlocks(pane);
     pane.blocksLive = false;
     pane.answered = false;
+    pane.printed = "";
+    if (pane.offered && pane.offered.shell !== pane.shown) hideOffer(pane);
     resetRecord(pane);
     resetTerm(term);
     const scheme = location.protocol === "https:" ? "wss:" : "ws:";
@@ -3799,7 +3809,10 @@ function shellWord(value) {
         answered: replay ? answered : 0,
         done,
       });
-      if (!replay) pane.queue.waiting += bytes.length;
+      if (!replay) {
+        pane.queue.waiting += bytes.length;
+        watchAddresses(pane, bytes);
+      }
       giveOutput(pane);
       if (pane.queue.waiting > waitingLimit) fallBehind(pane);
     };
@@ -5066,7 +5079,16 @@ function shellWord(value) {
   // its own shells.
   const openDropdown = async (
     anchor,
-    { label, items, className = "", load, show, choose, failed },
+    {
+      label,
+      items,
+      className = "",
+      hint = "Filter",
+      load,
+      show,
+      choose,
+      failed,
+    },
   ) => {
     if (dropdown) {
       const again = dropdownAnchor === anchor;
@@ -5078,7 +5100,7 @@ function shellWord(value) {
     box.setAttribute("aria-label", label);
     const filter = makeElement("input", "terminal-dirs-filter");
     filter.type = "search";
-    filter.placeholder = "Filter";
+    filter.placeholder = hint;
     filter.setAttribute("aria-label", "Filter " + items);
     const list = makeElement("div", "terminal-dirs-list", "Loading...");
     list.setAttribute("role", "listbox");
@@ -5600,12 +5622,293 @@ function shellWord(value) {
       window.open(link.link, "_blank", "noopener");
     else goToPage(link.link);
   };
+  // Ports: a program on the server's host that listens on a port opens through rotari
+  // web itself, at a name of its own (port_relay.go), so that nothing is forwarded by hand.
+  // Only a page at localhost, there or through ssh -L, can lead the browser to that name.
+  const portsPath = "/_terminal/ports";
+  const loopbackName = /^(localhost|127(\.[0-9]+){3}|0\.0\.0\.0|\[::1?\])$/;
+  const portsOpenHere =
+    location.protocol === "http:" && loopbackName.test(location.hostname);
+  // askPorts is the server's answer, or the reason it could not be had. With an action it
+  // is a request to find, open, or remove, and the list without one.
+  const askPorts = async (action, body) => {
+    let response;
+    try {
+      response = await serverFetch(
+        portsPath + (action ? "/" + action : ""),
+        action
+          ? {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(body),
+            }
+          : undefined,
+      );
+    } catch {}
+    if (!response) return { error: "the server did not answer" };
+    if (!response.ok) {
+      const text = await response.text().catch(() => "");
+      return { error: text.trim() || "HTTP " + response.status };
+    }
+    if (response.status === 204) return {};
+    return response.json().catch(() => ({ error: "the answer was not JSON" }));
+  };
+  // openPort opens { port } or { address } in a new tab, which gets no hold on this page.
+  // The tab opens before the server is asked, since a browser may block one that opens
+  // later than the click.
+  const openPort = async (wanted) => {
+    const tab = window.open("about:blank", "_blank");
+    if (tab) tab.opener = null;
+    const answer = await askPorts("open", wanted);
+    if (answer.error) {
+      tab?.close();
+      showNote("Could not open it: " + answer.error, 8000);
+      return;
+    }
+    for (const pane of panes)
+      if (pane.offered?.port === answer.port) hideOffer(pane);
+    if (tab) tab.location.replace(answer.url);
+    else
+      showNote(
+        "The browser blocked the new tab. Allow pop-ups for this page, then open port " +
+          answer.port +
+          " again.",
+        8000,
+      );
+  };
+  const httpAddress = (uri) => {
+    try {
+      const address = new URL(uri);
+      return address.protocol === "http:" ? address : null;
+    } catch {
+      return null;
+    }
+  };
   // openWebAddress opens a web address from a shell's output in a new tab, which gets no
-  // hold on this page, once asked: any program may print one, and a link's text (OSC 8)
-  // may hide where it goes.
-  const openWebAddress = (uri) => {
-    if (confirm("Open this address in a new tab?\n\n" + uri))
-      window.open(uri, "_blank", "noopener");
+  // hold on this page. One of the server's own host opens through rotari, as this browser
+  // could not reach it. It asks first, since any program may print an address, except for
+  // one of this host whose text is what was clicked: a link's text (OSC 8) may hide where
+  // it goes.
+  const openWebAddress = async (uri, hidden = false) => {
+    const address = portsOpenHere ? httpAddress(uri) : null;
+    const own =
+      address !== null &&
+      (loopbackName.test(address.hostname) ||
+        Boolean((await askPorts("find", { addresses: [uri] })).ports?.length));
+    if (own && !hidden) await openPort({ address: uri });
+    else if (confirm("Open this address in a new tab?\n\n" + uri)) {
+      if (own) await openPort({ address: uri });
+      else window.open(uri, "_blank", "noopener");
+    }
+  };
+  // An address with a port, as a program prints where it listens. What is typed or printed
+  // is only a hint: the server says whether a program of this user answers there.
+  const printedAddress =
+    /http:\/\/(?:\[[0-9A-Fa-f:]+\]|[A-Za-z0-9._-]+):[0-9]{1,5}(?![0-9])(?:[/?#][^\s"'`<>()[\]{}|\\^]*)?/gi;
+  // Colours and links (OSC 8) in the middle of an address are not of it.
+  const escapeSequence =
+    /\x1b(?:\[[0-9:;<=>?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\))/g;
+  const printedScanLimit = 64 * 1024;
+  const printedLineLimit = 2048;
+  // A program may print its address before it listens, or take a while to load.
+  const findDelays = [300, 2000, 6000];
+  const findPause = 10000;
+  const findPending = 16;
+  const askedAddresses = new Map();
+  const offeredPorts = new Set();
+  let finding = 0;
+  // watchAddresses looks for addresses in output as it comes, a whole line at a time, and
+  // offers to open one that this host answers.
+  const watchAddresses = (pane, bytes) => {
+    if (!portsOpenHere) return;
+    const text =
+      (pane.printed || "") +
+      new TextDecoder("latin1").decode(bytes.slice(-printedScanLimit));
+    const end = text.lastIndexOf("\n") + 1;
+    pane.printed = text.slice(end).slice(-printedLineLimit);
+    const lines = text.slice(0, end);
+    if (!/http/i.test(lines)) return;
+    // The longest address of a port says the most, such as a token.
+    const wanted = new Map();
+    for (const match of lines
+      .replace(escapeSequence, "")
+      .matchAll(printedAddress)) {
+      const uri = match[0].replace(/[.,:;!?]+$/, "");
+      const host = httpAddress(uri)?.host;
+      if (host && uri.length > (wanted.get(host)?.length || 0))
+        wanted.set(host, uri);
+    }
+    const now = Date.now();
+    for (const uri of wanted.values()) {
+      if (finding >= findPending) return;
+      if (now - (askedAddresses.get(uri) ?? -Infinity) < findPause) continue;
+      askedAddresses.set(uri, now);
+      findPort(pane, pane.shown, uri);
+    }
+    for (const [uri, asked] of askedAddresses)
+      if (now - asked >= findPause) askedAddresses.delete(uri);
+  };
+  const findPort = async (pane, id, uri) => {
+    finding++;
+    try {
+      for (const delay of findDelays) {
+        await new Promise((resolve) => setTimeout(resolve, delay));
+        const found = (await askPorts("find", { addresses: [uri] })).ports?.[0];
+        if (!found) continue;
+        if (pane.shown === id) offerPort(pane, found);
+        return;
+      }
+    } finally {
+      finding--;
+    }
+  };
+  // offerPort says beside the terminal that a port can be opened, once for each start of
+  // its program.
+  const offerPort = (pane, found) => {
+    const start = found.port + ":" + found.pid;
+    if (pane.offered?.port === found.port) {
+      // The same port again, at an address that says more.
+      if (found.address.length > pane.offered.address.length)
+        pane.offered.address = found.address;
+      return;
+    }
+    if (offeredPorts.has(start)) return;
+    offeredPorts.add(start);
+    const offered = {
+      port: found.port,
+      address: found.address,
+      shell: pane.shown,
+    };
+    pane.offered = offered;
+    const open = textButton("Open", () =>
+      openPort({ address: offered.address }),
+    );
+    const dismiss = explorerIconButton("Dismiss", icons.endShell, () => {
+      hideOffer(pane);
+      pane.term?.focus();
+    });
+    pane.offer.replaceChildren(
+      makeElement(
+        "span",
+        "terminal-port-text",
+        "Port " +
+          found.port +
+          (found.program ? " (" + found.program + ")" : "") +
+          " is listening",
+      ),
+      open,
+      dismiss,
+    );
+    pane.offer.hidden = false;
+  };
+  const hideOffer = (pane) => {
+    pane.offered = null;
+    pane.offer.hidden = true;
+    pane.offer.replaceChildren();
+  };
+  // openPorts lists the ports opened from here, as they are now, to open again or remove.
+  // A number typed in the filter can be opened too.
+  const openPorts = (anchor) =>
+    openDropdown(anchor, {
+      label: "Ports",
+      items: "ports",
+      hint: "Filter, or a port to open",
+      load: () => askPorts(),
+      failed: "Cannot list the ports: ",
+      show: (list, wanted, answer) => {
+        const ports = answer.ports || [];
+        if (answer.unavailable)
+          list.append(
+            makeElement("div", "terminal-dirs-empty", answer.unavailable),
+          );
+        for (const port of ports)
+          if (
+            !wanted ||
+            String(port.port).includes(wanted) ||
+            (port.program || "").toLowerCase().includes(wanted)
+          )
+            list.append(portRow(port, anchor, Boolean(answer.unavailable)));
+        const number = /^[0-9]{1,5}$/.test(wanted) ? Number(wanted) : 0;
+        if (
+          number >= 1 &&
+          number <= 65535 &&
+          !answer.unavailable &&
+          !ports.some((port) => port.port === number)
+        )
+          list.append(portRow({ port: number, state: "" }, anchor, false));
+        if (!list.childElementCount && !wanted)
+          list.append(
+            makeElement(
+              "div",
+              "terminal-dirs-empty",
+              "No port was opened yet. Click an address that a program prints, or type its port.",
+            ),
+          );
+      },
+      choose: (row) => {
+        closeDropdown(true);
+        openPort({ port: row.port });
+      },
+    });
+  const portDetail = (port) =>
+    ({
+      running: port.program || "",
+      stopped: port.program ? "last: " + port.program : "",
+      unavailable: "another user is using this port",
+    })[port.state] || "";
+  const portRow = (port, anchor, closed) => {
+    const row = makeElement("div", "terminal-dirs-row terminal-port-row");
+    row.setAttribute("role", "option");
+    row.port = port.port;
+    const detail = makeElement(
+      "span",
+      "terminal-port-detail",
+      portDetail(port),
+    );
+    detail.title = portDetail(port);
+    row.append(
+      makeElement("span", "terminal-port-number", String(port.port)),
+      makeElement(
+        "span",
+        "terminal-port-state" +
+          (port.state === "running" ? " terminal-port-running" : ""),
+        port.state,
+      ),
+      detail,
+    );
+    const actions = makeElement(
+      "span",
+      "terminal-dirs-actions terminal-commands-actions",
+    );
+    if (closed || port.state === "stopped" || port.state === "unavailable")
+      row.setAttribute("aria-disabled", "true");
+    else {
+      const open = () => {
+        closeDropdown(true);
+        openPort({ port: port.port });
+      };
+      row.onclick = (event) => {
+        if (!event.target.closest("button")) open();
+      };
+      actions.append(textButton("Open", open));
+    }
+    if (port.state)
+      actions.append(
+        textButton("Remove", async () => {
+          const answer = await askPorts("remove", { port: port.port });
+          if (answer.error)
+            showNote(
+              "Could not remove port " + port.port + ": " + answer.error,
+              6000,
+            );
+          if (dropdown?.contains(row)) {
+            closeDropdown();
+            openPorts(anchor);
+          }
+        }),
+      );
+    row.append(actions);
+    return row;
   };
   // addressLink says what a link a program printed with OSC 8 opens: a web address, a
   // file: path the server finds on this host (a "dir" or "file" link, as a printed path
@@ -5657,7 +5960,7 @@ function shellWord(value) {
     allowNonHttpProtocols: true,
     activate: async (event, uri) => {
       const link = await addressLink(pane, uri);
-      if (link.web) openWebAddress(uri);
+      if (link.web) openWebAddress(uri, true);
       else if (link.kind === "address") showNote(link.note, 6000);
       else followOutputLink(link, event);
     },
@@ -6711,7 +7014,10 @@ function shellWord(value) {
     pane.viewport.className = "terminal-viewport";
     // The pane's state, such as its blocks, from its element.
     pane.element.terminalPane = pane;
-    pane.element.append(notice, pane.viewport);
+    pane.offer = makeElement("div", "terminal-port-offer");
+    pane.offer.setAttribute("role", "status");
+    pane.offer.hidden = true;
+    pane.element.append(notice, pane.viewport, pane.offer);
     panesBox.append(pane.element);
     takeExplorerDrops(pane);
   };
@@ -6874,6 +7180,13 @@ function shellWord(value) {
       () => openDirs(dirsButton),
       "Recent directories: where this project's shells have been, and where its runs started, to cd to",
     );
+    portsButton = iconButton(
+      "Ports",
+      icons.ports,
+      () => openPorts(portsButton),
+      "Ports of this host that were opened in the browser, to open again",
+    );
+    portsButton.disabled = false;
     commandsButton = iconButton(
       "Commands",
       icons.commands,
@@ -6941,6 +7254,7 @@ function shellWord(value) {
       launchButton,
       dirsButton,
       commandsButton,
+      portsButton,
       spacer,
       fontButton("A-", "Smaller text", -1),
       fontButton("A+", "Larger text", 1),

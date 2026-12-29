@@ -1,0 +1,530 @@
+package webui
+
+import (
+	"context"
+	"crypto/rand"
+	"errors"
+	"fmt"
+	"html"
+	"net"
+	"net/http"
+	"net/http/httputil"
+	"net/url"
+	"os"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/rotari-dev/rotari/internal/openedports"
+	"github.com/rotari-dev/rotari/internal/portlistener"
+)
+
+// A port that a program of this user listens on opens at
+// http://pPORT.localhost through the Web UI's own port, so that a browser that
+// reaches the Web UI over ssh -L reaches the program too. The name, unlike a
+// path of the Web UI, makes the program's page another site: it holds no
+// sign-in of rotari and cannot call its API, and its own paths need no prefix.
+
+const (
+	// portHostSuffix follows pPORT in a relayed port's host name. Browsers
+	// resolve every name under localhost to the machine they run on.
+	portHostSuffix = ".localhost"
+	// portEnterPath, on a relayed name, exchanges a ticket for that name's own
+	// session cookie. It is the one path the program does not receive.
+	portEnterPath = "/_rotari_port/enter"
+	// portSignInPath, on the Web UI's name, sends a signed-in browser that has
+	// no session on a relayed name back there with a ticket.
+	portSignInPath = "/_auth/port"
+
+	portSessionCookie   = "rotari_port_session"
+	portSessionLifetime = 12 * time.Hour
+	// portHomeCookie, after the session cookie's name, keeps the name the Web UI
+	// was open at, since its session is only sent there.
+	portHomeCookie     = "_home"
+	portHomeLifetime   = 365 * 24 * time.Hour
+	portTicketLifetime = time.Minute
+)
+
+var portHostForm = regexp.MustCompile(`^p([1-9][0-9]{0,4})\.localhost$`)
+
+// PortRelay relays the ports opened from the terminal panel. Whether a port
+// may be relayed is looked up for every connection to it, and nothing of a
+// connection outlives rotari web.
+type PortRelay struct {
+	store openedports.Store
+
+	mu         sync.Mutex
+	tickets    map[string]portTicket
+	sessions   map[string]portSession
+	transports map[int]*http.Transport
+}
+
+// portTicket carries a sign-in from the Web UI's name to a relayed one, once.
+type portTicket struct {
+	port    int
+	next    string
+	home    string
+	expires time.Time
+}
+
+// portSession lets one browser open one port. Its context ends with it, and
+// with the context every request and WebSocket it carries.
+type portSession struct {
+	port int
+	ctx  context.Context
+	end  context.CancelFunc
+}
+
+// NewPortRelay returns the relay that remembers the ports it opened in store.
+func NewPortRelay(store openedports.Store) *PortRelay {
+	return &PortRelay{store: store, tickets: map[string]portTicket{}, sessions: map[string]portSession{}, transports: map[int]*http.Transport{}}
+}
+
+// portRefusal is why a port is not relayed now, for whoever opens it.
+type portRefusal struct {
+	status  int
+	message string
+}
+
+func (refusal portRefusal) Error() string { return refusal.message }
+
+// Handler relays what is addressed to pPORT.localhost and hands the rest to
+// next. It goes around the guards and the sign-in of the Web UI, whose names
+// and session are not a relayed port's.
+func (relay *PortRelay) Handler(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		port, ok := relayedPort(request.Host)
+		if !ok {
+			next.ServeHTTP(writer, request)
+			return
+		}
+		relay.serve(writer, request, port)
+	})
+}
+
+// relayedPort is the port a Host of the form pPORT.localhost names.
+func relayedPort(host string) (int, bool) {
+	match := portHostForm.FindStringSubmatch(requestHostName(host))
+	if match == nil {
+		return 0, false
+	}
+	port, err := strconv.Atoi(match[1])
+	return port, err == nil && port <= 65535
+}
+
+// portAddress is a path of a relayed port as the browser that sent request
+// reaches it: at the port that brought it to the Web UI.
+func portAddress(request *http.Request, port int, path string) string {
+	return "http://" + withPortOf(request.Host, "p"+strconv.Itoa(port)+portHostSuffix) + path
+}
+
+// withPortOf is name with the port that host has.
+func withPortOf(host, name string) string {
+	if _, port, err := net.SplitHostPort(host); err == nil {
+		return net.JoinHostPort(name, port)
+	}
+	return name
+}
+
+func (relay *PortRelay) serve(writer http.ResponseWriter, request *http.Request, port int) {
+	// The session's cookie crosses plain HTTP, so only on this host, where
+	// ssh -L ends as well.
+	if !isLoopbackConnection(request) {
+		http.Error(writer, "a port opens only over a direct connection to localhost, or through ssh -L", http.StatusForbidden)
+		return
+	}
+	if request.URL.Path == portEnterPath {
+		relay.enter(writer, request, port)
+		return
+	}
+	session, ok := relay.session(request, port)
+	if !ok {
+		noCacheAuthResponse(writer)
+		if isHTMLNavigation(request) {
+			query := url.Values{"port": {strconv.Itoa(port)}, "next": {request.URL.RequestURI()}}
+			http.Redirect(writer, request, "http://"+withPortOf(request.Host, portHome(request))+portSignInPath+"?"+query.Encode(), http.StatusSeeOther)
+			return
+		}
+		http.Error(writer, "authentication required", http.StatusUnauthorized)
+		return
+	}
+	if (request.Method != http.MethodGet && request.Method != http.MethodHead || isUpgrade(request)) && fromAnotherOrigin(request) {
+		http.Error(writer, "cross-origin request from "+request.Header.Get("Origin")+" rejected", http.StatusForbidden)
+		return
+	}
+	if port == servingPort(request) {
+		http.Error(writer, ownPortRefusal(port).Error(), http.StatusForbidden)
+		return
+	}
+	ctx, cancel := context.WithCancel(request.Context())
+	defer cancel()
+	defer context.AfterFunc(session.ctx, cancel)()
+	relay.proxy(port).ServeHTTP(writer, request.WithContext(ctx))
+}
+
+// fromAnotherOrigin reports a request that a page of another origin made. The
+// session's cookie is SameSite=Lax, so a browser does not send it then; this
+// holds where one would. A page that hides its origin is taken at the
+// browser's word that it is the same.
+func fromAnotherOrigin(request *http.Request) bool {
+	origin := request.Header.Get("Origin")
+	return origin != "" && !strings.EqualFold(origin, "http://"+request.Host) && request.Header.Get("Sec-Fetch-Site") != "same-origin"
+}
+
+// servingPort is the port this server took the request on.
+func servingPort(request *http.Request) int {
+	if address, ok := request.Context().Value(http.LocalAddrContextKey).(*net.TCPAddr); ok {
+		return address.Port
+	}
+	return 0
+}
+
+func ownPortRefusal(port int) portRefusal {
+	return portRefusal{http.StatusConflict, fmt.Sprintf("Port %d is this rotari web itself.", port)}
+}
+
+// ticket returns the address that signs the browser that sent request in to
+// port and then opens next, a path there.
+func (relay *PortRelay) ticket(request *http.Request, port int, next string) string {
+	id := rand.Text()
+	now := time.Now()
+	relay.mu.Lock()
+	defer relay.mu.Unlock()
+	for old, ticket := range relay.tickets {
+		if !now.Before(ticket.expires) {
+			delete(relay.tickets, old)
+		}
+	}
+	relay.tickets[id] = portTicket{port: port, next: next, home: requestHostName(request.Host), expires: now.Add(portTicketLifetime)}
+	return portAddress(request, port, portEnterPath+"?ticket="+id)
+}
+
+// enter gives the browser its session for port in exchange for a ticket.
+func (relay *PortRelay) enter(writer http.ResponseWriter, request *http.Request, port int) {
+	noCacheAuthResponse(writer)
+	writer.Header().Set("Referrer-Policy", "no-referrer")
+	id := request.URL.Query().Get("ticket")
+	relay.mu.Lock()
+	ticket, ok := relay.tickets[id]
+	delete(relay.tickets, id)
+	relay.mu.Unlock()
+	if !ok || ticket.port != port || !time.Now().Before(ticket.expires) {
+		http.Error(writer, "This link was already used or is too old. Open the port again from the terminal's Ports list.", http.StatusForbidden)
+		return
+	}
+	value := rand.Text()
+	ctx, end := context.WithTimeout(context.Background(), portSessionLifetime)
+	relay.mu.Lock()
+	for old, session := range relay.sessions {
+		if session.ctx.Err() != nil {
+			delete(relay.sessions, old)
+		}
+	}
+	relay.sessions[value] = portSession{port: port, ctx: ctx, end: end}
+	relay.mu.Unlock()
+	http.SetCookie(writer, &http.Cookie{ // NOSONAR: only a direct loopback connection gets here, over plain HTTP, where Safari would discard a Secure cookie; see docs/SECURITY.md.
+		Name:     portCookieName(request),
+		Value:    value,
+		Path:     "/",
+		MaxAge:   int(portSessionLifetime.Seconds()),
+		HttpOnly: true,
+		// Strict would leave the cookie out of the redirect below, which starts
+		// at the Web UI, another site.
+		SameSite: http.SameSiteLaxMode,
+	})
+	http.SetCookie(writer, &http.Cookie{ // NOSONAR: as above; it holds a loopback name and no secret.
+		Name:     portCookieName(request) + portHomeCookie,
+		Value:    ticket.home,
+		Path:     "/",
+		MaxAge:   int(portHomeLifetime.Seconds()),
+		HttpOnly: true,
+		SameSite: http.SameSiteLaxMode,
+	})
+	writer.Header().Set("Location", ticket.next)
+	writer.WriteHeader(http.StatusSeeOther)
+}
+
+// portCookieName is the session's cookie at the port the browser reaches this
+// server at. Cookies do not tell ports apart, so one name for all would let
+// two rotari web, such as one here and one through ssh -L, end each other's.
+func portCookieName(request *http.Request) string {
+	if _, port, err := net.SplitHostPort(request.Host); err == nil {
+		return portSessionCookie + "_" + port
+	}
+	return portSessionCookie
+}
+
+// portHome is the Web UI's name for a browser to sign in at: the one it opened
+// the port from, or localhost.
+func portHome(request *http.Request) string {
+	if cookie, err := request.Cookie(portCookieName(request) + portHomeCookie); err == nil && cookie.Value == "127.0.0.1" {
+		return cookie.Value
+	}
+	return "localhost"
+}
+
+func (relay *PortRelay) session(request *http.Request, port int) (portSession, bool) {
+	cookie, err := request.Cookie(portCookieName(request))
+	if err != nil {
+		return portSession{}, false
+	}
+	relay.mu.Lock()
+	defer relay.mu.Unlock()
+	session, ok := relay.sessions[cookie.Value]
+	return session, ok && session.port == port && session.ctx.Err() == nil
+}
+
+// endSessions ends the sessions of port, or of every port for 0.
+func (relay *PortRelay) endSessions(port int) {
+	relay.mu.Lock()
+	defer relay.mu.Unlock()
+	for id, session := range relay.sessions {
+		if port == 0 || session.port == port {
+			session.end()
+			delete(relay.sessions, id)
+		}
+	}
+	for id, ticket := range relay.tickets {
+		if port == 0 || ticket.port == port {
+			delete(relay.tickets, id)
+		}
+	}
+}
+
+// SignOut ends every relayed page's session, as signing out of the Web UI
+// does.
+func (relay *PortRelay) SignOut() { relay.endSessions(0) }
+
+// signIn answers portSignInPath on the Web UI's name. A browser leaves the
+// Web UI's SameSite=Strict cookie out of a navigation that another site
+// started, and the relayed name is one, so without a session the page first
+// comes back here by itself, and only then is asked to sign in. Only a port
+// already in the list opens this way: a link on any page can lead here.
+func (relay *PortRelay) signIn(writer http.ResponseWriter, request *http.Request, signedIn bool) {
+	noCacheAuthResponse(writer)
+	if request.Method != http.MethodGet && request.Method != http.MethodHead {
+		writer.Header().Set("Allow", "GET, HEAD")
+		http.Error(writer, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	query := request.URL.Query()
+	port, err := strconv.Atoi(query.Get("port"))
+	if err != nil || port < 1 || port > 65535 {
+		http.Error(writer, "port must be a number from 1 to 65535", http.StatusBadRequest)
+		return
+	}
+	again := query.Has("again")
+	query.Del("again")
+	if !signedIn {
+		here := portSignInPath + "?" + query.Encode()
+		if again {
+			http.Redirect(writer, request, webLoginPath+"?next="+url.QueryEscape(here), http.StatusSeeOther)
+			return
+		}
+		target := html.EscapeString(here + "&again=1")
+		writer.Header().Set("Content-Type", "text/html; charset=utf-8")
+		writer.Header().Set("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'; base-uri 'none'")
+		_, _ = fmt.Fprintf(writer, `<!doctype html><html lang="en"><meta charset="utf-8"><title>Opening port %d</title><meta http-equiv="refresh" content="0;url=%s"><p><a href="%s">Open port %d</a></p></html>`, port, target, target, port)
+		return
+	}
+	if !isDirectLoopbackRequest(request) {
+		http.Error(writer, portsNeedLocalhost, http.StatusForbidden)
+		return
+	}
+	ports, err := relay.store.List()
+	if err != nil {
+		http.Error(writer, "could not read the opened ports: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+	if !slices.ContainsFunc(ports, func(kept openedports.Port) bool { return kept.Port == port }) {
+		http.Error(writer, fmt.Sprintf("Port %d is not in the terminal's Ports list. Open it from there first.", port), http.StatusForbidden)
+		return
+	}
+	http.Redirect(writer, request, relay.ticket(request, port, portPath(query.Get("next"))), http.StatusSeeOther)
+}
+
+// portPath is a path, with its query and fragment, to open on a relayed port,
+// or / for anything that would lead elsewhere.
+func portPath(value string) string {
+	parsed, err := url.Parse(value)
+	if err != nil || parsed.IsAbs() || parsed.Host != "" || !strings.HasPrefix(parsed.Path, "/") ||
+		strings.HasPrefix(parsed.Path, "//") || strings.Contains(value, `\`) || parsed.Path == portEnterPath {
+		return "/"
+	}
+	path := parsed.RequestURI()
+	if fragment := parsed.EscapedFragment(); fragment != "" {
+		path += "#" + fragment
+	}
+	return path
+}
+
+// portsHere looks ports up on this host.
+func portsHere(ports ...int) (map[int]portlistener.Status, error) {
+	statuses, err := portlistener.Lookup(ports...)
+	if err != nil {
+		return nil, fmt.Errorf("cannot tell who listens on a port: %w", err)
+	}
+	return statuses, nil
+}
+
+// refusePort is why port, in the state it is in, is not relayed; nil when it
+// is.
+func refusePort(port int, status portlistener.Status) error {
+	switch status.State {
+	case portlistener.Running:
+		return nil
+	case portlistener.Unavailable:
+		return portRefusal{http.StatusForbidden, fmt.Sprintf("Port %d is in use by another user on %s, so rotari does not open it.", port, thisHost())}
+	}
+	return portRefusal{http.StatusBadGateway, fmt.Sprintf("Nothing is running on port %d of %s.", port, thisHost())}
+}
+
+func thisHost() string {
+	if host, err := os.Hostname(); err == nil && host != "" {
+		return host
+	}
+	return "this host"
+}
+
+// dialPort connects to port on this host's loopback. It checks who listens
+// before, so that another user's program is never even connected to, and
+// after, since the port may have changed hands meanwhile.
+func dialPort(ctx context.Context, port int) (net.Conn, error) {
+	status, err := portStatus(port)
+	if err != nil {
+		return nil, err
+	}
+	dialer := &net.Dialer{Timeout: 5 * time.Second}
+	var problem error
+	for _, address := range status.Addresses {
+		conn, err := dialer.DialContext(ctx, "tcp", net.JoinHostPort(address, strconv.Itoa(port)))
+		if err != nil {
+			problem = err
+			continue
+		}
+		after, err := portStatus(port)
+		if err == nil && !after.Reaches(address) {
+			err = refusePort(port, portlistener.Status{State: portlistener.Unavailable})
+		}
+		if err != nil {
+			conn.Close()
+			return nil, err
+		}
+		return conn, nil
+	}
+	return nil, problem
+}
+
+// portStatus is the status of a port that may be relayed, or why it may not.
+func portStatus(port int) (portlistener.Status, error) {
+	statuses, err := portsHere(port)
+	if err != nil {
+		return portlistener.Status{}, err
+	}
+	return statuses[port], refusePort(port, statuses[port])
+}
+
+func (relay *PortRelay) transport(port int) *http.Transport {
+	relay.mu.Lock()
+	defer relay.mu.Unlock()
+	if transport := relay.transports[port]; transport != nil {
+		return transport
+	}
+	transport := &http.Transport{
+		Proxy:               nil,
+		DialContext:         func(ctx context.Context, _, _ string) (net.Conn, error) { return dialPort(ctx, port) },
+		MaxIdleConnsPerHost: 8,
+		IdleConnTimeout:     30 * time.Second,
+		// The browser and the program settle compression between them.
+		DisableCompression: true,
+	}
+	relay.transports[port] = transport
+	return transport
+}
+
+// proxy relays to port. The program is addressed as localhost:PORT, in Host
+// and in the Origin and Referer of its own pages, since many refuse any other
+// name; X-Forwarded-Host tells one that writes whole addresses what the
+// browser used.
+func (relay *PortRelay) proxy(port int) *httputil.ReverseProxy {
+	local := "localhost:" + strconv.Itoa(port)
+	return &httputil.ReverseProxy{
+		Rewrite: func(out *httputil.ProxyRequest) {
+			out.Out.URL.Scheme, out.Out.URL.Host, out.Out.Host = "http", local, local
+			public := "http://" + out.In.Host
+			for _, name := range []string{"Origin", "Referer"} {
+				if rest, ok := strings.CutPrefix(out.In.Header.Get(name), public); ok && (rest == "" || rest[0] == '/') {
+					out.Out.Header.Set(name, "http://"+local+rest)
+				}
+			}
+			out.Out.Header.Set("X-Forwarded-Host", out.In.Host)
+			out.Out.Header.Set("X-Forwarded-Proto", "http")
+			out.Out.Header.Del("X-Rotari-Token")
+			withoutRotariCookies(out.Out.Header)
+		},
+		Transport:     relay.transport(port),
+		FlushInterval: -1,
+		ModifyResponse: func(response *http.Response) error {
+			keepOnRelayedName(response.Header, port, response.Request.Header.Get("X-Forwarded-Host"))
+			return nil
+		},
+		ErrorHandler: func(writer http.ResponseWriter, _ *http.Request, err error) {
+			var refusal portRefusal
+			if errors.As(err, &refusal) {
+				noCacheAuthResponse(writer)
+				message := refusal.message
+				if refusal.status == http.StatusBadGateway {
+					message += " Start the program again, then reload this page."
+				}
+				http.Error(writer, message, refusal.status)
+				return
+			}
+			http.Error(writer, fmt.Sprintf("the program on port %d did not answer: %v", port, err), http.StatusBadGateway)
+		},
+	}
+}
+
+// withoutRotariCookies leaves out rotari's own cookies and keeps the rest as
+// the browser wrote them.
+func withoutRotariCookies(header http.Header) {
+	var kept []string
+	for _, line := range header.Values("Cookie") {
+		for part := range strings.SplitSeq(line, ";") {
+			part = strings.TrimSpace(part)
+			if name, _, _ := strings.Cut(part, "="); part != "" && !strings.HasPrefix(name, portSessionCookie) && name != webSessionCookie && name != launchAuthCookie {
+				kept = append(kept, part)
+			}
+		}
+	}
+	header.Del("Cookie")
+	if len(kept) > 0 {
+		header.Set("Cookie", strings.Join(kept, "; "))
+	}
+}
+
+// keepOnRelayedName changes what a program answered as localhost:PORT to fit
+// the name the browser knows, public: a redirect to itself, and cookies, which
+// may neither name a wider domain nor replace the relay's own.
+func keepOnRelayedName(header http.Header, port int, public string) {
+	if target, err := url.Parse(header.Get("Location")); err == nil && target.Scheme == "http" &&
+		slices.Contains([]string{"localhost", "127.0.0.1", "::1", "0.0.0.0"}, target.Hostname()) && target.Port() == strconv.Itoa(port) {
+		target.Host = public
+		header.Set("Location", target.String())
+	}
+	cookies := header.Values("Set-Cookie")
+	header.Del("Set-Cookie")
+	for _, cookie := range cookies {
+		parts := strings.Split(cookie, ";")
+		if name, _, _ := strings.Cut(parts[0], "="); strings.HasPrefix(strings.TrimSpace(name), portSessionCookie) {
+			continue
+		}
+		parts = slices.DeleteFunc(parts, func(part string) bool {
+			name, _, _ := strings.Cut(part, "=")
+			return strings.EqualFold(strings.TrimSpace(name), "domain")
+		})
+		header.Add("Set-Cookie", strings.Join(parts, ";"))
+	}
+}

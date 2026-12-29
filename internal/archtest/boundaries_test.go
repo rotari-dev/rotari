@@ -91,7 +91,19 @@ var boundaryRules = []boundaryRule{
 	{
 		pkg:       "internal/launcher",
 		reason:    "launcher runs registered commands and owns their processes, knowing nothing of jobs, runs, or HTTP",
-		allowed:   []string{"internal/trustedfile"},
+		allowed:   []string{"internal/trustedfile", "internal/portlistener"},
+		forbidden: []string{"net/http"},
+	},
+	{
+		pkg:       "internal/portlistener",
+		reason:    "portlistener says who listens on a port, knowing nothing of launches, terminals, or HTTP",
+		allowed:   []string{},
+		forbidden: []string{"net/http"},
+	},
+	{
+		pkg:       "internal/openedports",
+		reason:    "openedports keeps which ports were opened, knowing nothing of HTTP or of who listens",
+		allowed:   []string{"internal/fileops", "internal/lease"},
 		forbidden: []string{"net/http"},
 	},
 	{

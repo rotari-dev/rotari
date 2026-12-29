@@ -50,6 +50,8 @@ type AuthRecorder interface {
 type AuthOptions struct {
 	Recorder  AuthRecorder
 	OnSignOut []func()
+	// Ports signs a browser in to a relayed port; nil without a terminal.
+	Ports *PortRelay
 }
 
 type sessionDecision string
@@ -157,6 +159,10 @@ func WithAuthToken(next http.Handler, token string, options AuthOptions) http.Ha
 		launchSessionAuthenticated := launchRequest && launchSession.accepts(request, time.Now())
 		authenticated := tokenAuthenticated || sessionAuthenticated || launchSessionAuthenticated
 
+		if options.Ports != nil && request.URL.Path == portSignInPath {
+			options.Ports.signIn(writer, request, sessionAuthenticated)
+			return
+		}
 		if request.URL.Path == webLogoutPath {
 			if !authenticated {
 				http.Error(writer, "authentication required", http.StatusUnauthorized)
@@ -374,6 +380,20 @@ var proxyHeaders = []string{"Forwarded", "X-Forwarded-For", "X-Forwarded-Host", 
 // loopback name, with no proxy headers. The session cookie goes without Secure
 // there, since Safari would discard it; docs/SECURITY.md has the reasoning.
 func isDirectLoopbackRequest(request *http.Request) bool {
+	if !isLoopbackConnection(request) {
+		return false
+	}
+	host := request.Host
+	if name, _, err := net.SplitHostPort(host); err == nil {
+		host = name
+	}
+	host = strings.TrimSuffix(strings.TrimPrefix(host, "["), "]")
+	return host != "" && IsLoopbackHost(host)
+}
+
+// isLoopbackConnection reports a request from this host with no proxy
+// headers, whatever name it is addressed to.
+func isLoopbackConnection(request *http.Request) bool {
 	for _, header := range proxyHeaders {
 		if request.Header.Get(header) != "" {
 			return false
@@ -383,15 +403,8 @@ func isDirectLoopbackRequest(request *http.Request) bool {
 	if err != nil {
 		return false
 	}
-	if ip := net.ParseIP(remote); ip == nil || !ip.IsLoopback() {
-		return false
-	}
-	host := request.Host
-	if name, _, err := net.SplitHostPort(host); err == nil {
-		host = name
-	}
-	host = strings.TrimSuffix(strings.TrimPrefix(host, "["), "]")
-	return host != "" && IsLoopbackHost(host)
+	ip := net.ParseIP(remote)
+	return ip != nil && ip.IsLoopback()
 }
 
 func safeWebReturnPath(value string) string {

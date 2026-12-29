@@ -3,6 +3,9 @@ package launcher
 import (
 	"fmt"
 	"net"
+	"slices"
+
+	"github.com/rotari-dev/rotari/internal/portlistener"
 )
 
 // LoopbackHost is the only address a launched service may listen on.
@@ -29,32 +32,23 @@ func AllocatePort() (int, error) {
 // It fails when it cannot inspect listeners on this platform, so callers
 // never skip the check by accident.
 func VerifyListener(port, pgid int) error {
-	listeners, err := portListeners(port)
+	listeners, err := portlistener.Find(port)
 	if err != nil {
 		return fmt.Errorf("cannot verify which process listens on port %d: %w", port, err)
 	}
 	return checkListeners(listeners, port, pgid)
 }
 
-// portListener is one listening socket that can accept connections to
-// LoopbackHost:port.
-type portListener struct {
-	// ip is the address the socket is bound to.
-	ip net.IP
-	// pgid is the owning process's group, or 0 when the owner is not one of
-	// this user's processes.
-	pgid int
-}
-
-func checkListeners(listeners []portListener, port, pgid int) error {
+func checkListeners(listeners []portlistener.Listener, port, pgid int) error {
+	listeners = slices.DeleteFunc(slices.Clone(listeners), func(listener portlistener.Listener) bool { return !acceptsLoopback(listener.IP) })
 	exact := false
 	for _, listener := range listeners {
-		if listener.pgid != pgid {
-			return fmt.Errorf("another process listens on %s", net.JoinHostPort(listener.ip.String(), fmt.Sprint(port)))
+		if listener.PGID != pgid {
+			return fmt.Errorf("another process listens on %s", net.JoinHostPort(listener.IP.String(), fmt.Sprint(port)))
 		}
 		// Equal also matches ::ffff:127.0.0.1, which accepts the same
 		// IPv4 connections.
-		if listener.ip.Equal(net.ParseIP(LoopbackHost)) {
+		if listener.IP.Equal(net.ParseIP(LoopbackHost)) {
 			exact = true
 		}
 	}
@@ -62,7 +56,7 @@ func checkListeners(listeners []portListener, port, pgid int) error {
 		return nil
 	}
 	if len(listeners) > 0 {
-		return fmt.Errorf("the service listens on %s, not %s; bind it to %s", net.JoinHostPort(listeners[0].ip.String(), fmt.Sprint(port)), net.JoinHostPort(LoopbackHost, fmt.Sprint(port)), LoopbackHost)
+		return fmt.Errorf("the service listens on %s, not %s; bind it to %s", net.JoinHostPort(listeners[0].IP.String(), fmt.Sprint(port)), net.JoinHostPort(LoopbackHost, fmt.Sprint(port)), LoopbackHost)
 	}
 	return fmt.Errorf("no process in the launch listens on %s", net.JoinHostPort(LoopbackHost, fmt.Sprint(port)))
 }

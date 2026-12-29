@@ -354,6 +354,41 @@ counts a cluster that failed or left a run. Implemented in
 session, `TestScheduledClustersSection`, `TestPassChecksDueClusters`, and
 `TestCheckOverSSH`.
 
+**WEB-101** With the terminal on, a program of this user that listens on a
+port of the server's host opens through the Web UI's own port, at
+`http://pPORT.localhost` with the port the browser reached the Web UI at. Every
+socket that could answer a loopback connection to the port must be this
+user's, looked up on the host before and after each connection, whatever a
+shell printed; a port of another user, one nothing listens on, and the
+server's own are refused with the reason. That name is not the Web UI's: its
+requests reach no route of rotari, and it takes neither the Web UI's session
+nor an API token, only a session for that one port that a ticket, usable once
+within a minute, gives. A page there without a session goes to the Web UI and
+comes back once signed in, when the port is in the list. The session ends
+after 12 hours, on signing out, and when the port is removed, with its open
+connections. Requests other than `GET` and `HEAD`, and WebSocket handshakes,
+from another origin are refused. The program receives `localhost:PORT` as
+`Host` and in its own pages' `Origin` and `Referer`, the browser's address in
+`X-Forwarded-Host`, and none of rotari's cookies; a redirect to itself and its
+cookies stay on the relayed name. `GET /_terminal/ports` answers the opened
+ports, each `running`, `stopped`, or `unavailable` as looked up then, with its
+program's name without arguments; they are kept per host in the master
+directory until `POST /_terminal/ports/remove`. `POST /_terminal/ports/open`
+takes a `port`, or an `address` of this host as printed, and answers the `url`
+to open; `POST /_terminal/ports/find` answers which of the `addresses` given
+run now. All are the terminal's, behind its checks, and open nothing for a
+page at another address than a loopback one. The panel offers **Open** for an
+address in new output, once for each start of a program, and lists the ports.
+Implemented in [port_relay.go](../internal/webui/port_relay.go),
+[terminal_ports.go](../internal/webui/terminal_ports.go),
+[internal/portlistener](../internal/portlistener/), and
+[internal/openedports](../internal/openedports/); covered by
+`TestTerminalRelaysAPort` and `TestTerminalPortsAreListedAcrossRestarts` in
+[terminal_ports_test.go](../conformance/05-web/terminal_ports_test.go),
+`TestTerminalPortOpensInBrowser` in
+[terminal_ports_browser_test.go](../conformance/05-web/terminal_ports_browser_test.go),
+and `TestTerminalPanel`.
+
 **WEB-97** `POST /api/probe-hosts/round` with `basedir` (a registered
 basedir's ID), `executor`, `host`, and optionally `require_gpus`,
 `require_cuda`, `require_cuda_init`, `require_free`, `require_writable`, and

@@ -299,7 +299,32 @@ nothing a shell on the server could not. The directory is only output a shell pr
 say a false one, which at worst links a path wrongly, as a false mark draws a false block. A link a program prints
 with OSC 8 is asked about the same way when it is a `file:` path; the page opens no other scheme, and asks you, with
 the address shown, before opening any web address from the terminal, since any output, `cat` of a file included, can
-print one and an OSC 8 link's text can hide it.
+print one and an OSC 8 link's text can hide it. An address of this host whose own text you click opens without that
+question, as below.
+
+### Ports opened from the terminal
+
+A program that listens on a port of this host opens at `http://pPORT.localhost`, through the port of `rotari web`.
+What a shell prints decides nothing: before and after each connection, rotari checks on the host that every socket that
+could answer is yours (the socket's user in `/proc/net/tcp` on Linux; `/usr/sbin/lsof` and `/usr/sbin/netstat` on
+macOS), and connects only to a loopback address. A port of another user is refused, and so is the port of `rotari web` itself.
+
+The program's page is another site to the browser, unlike a [launched service](#launching-services-and-commands)'s. It does not get the
+Web UI's session cookie, and cannot read or call the rotari API or the terminal. It has a session of its own, for that port
+alone: the Web UI hands the browser a ticket that works once within a minute, in exchange for an `HttpOnly`,
+`SameSite=Lax` cookie that lasts up to 12 hours. An API token does not open a port. Signing out, or **Remove** in the
+list, ends the session and its open connections. A link on another page can lead a signed-in browser to a port only
+while it is in your list of opened ports.
+
+Only a direct loopback connection, `ssh -L` included, reaches a port, without `Secure` on the cookie for
+[the reason given above](#why-the-session-cookie-has-no-secure-on-direct-localhost). Requests that another origin
+makes, other than `GET` and `HEAD`, and its WebSocket handshakes are refused. The program receives neither rotari's cookies
+nor its token. It is told that it was asked for as `localhost:PORT`, in `Host` and its own pages' `Origin`, with the
+browser's address in `X-Forwarded-Host`; a program that relies on `Host` to tell local use apart from remote use therefore
+sees local use, which your sign-in stands for.
+
+The program's own port stays open to other users of the host, as it is without rotari. The list keeps port numbers and
+program names, without their arguments, in `web/HOST.ports.json` of the master directory, readable only by you.
 
 So that bash and zsh print those marks, rotari starts them with its own startup files (`--terminal-shell-integration`,
 on by default), kept under your cache directory in directories that must be yours and that only you can write, so

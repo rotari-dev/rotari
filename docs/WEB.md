@@ -566,6 +566,42 @@ A relative path is taken from the directory of the prompt (OSC 7) its command
 ran from, so after `cd sub && ls`, paths in `sub` are not found. Paths printed
 by another host over `ssh` are not links when its shell reports its directory.
 
+### Opening a program that listens on a port
+
+When a program in a shell prints where it listens, such as
+`http://127.0.0.1:8000`, the pane offers **Open**. It, or a click on the
+address, opens the program in a new tab, through the port `rotari web` already
+uses:
+
+```text
+http://p8000.localhost:8787/
+```
+
+So over `ssh -L 8787:localhost:8787`, nothing else needs forwarding.
+
+**Ports** in the terminal's bar lists the ports opened this way, as they are now:
+
+| State | |
+|---|---|
+| running | Opens the program named beside it. |
+| stopped | Nothing listens there. Start the program again and it opens at the same address. |
+| unavailable | Another user's program has the port. It is never opened. |
+
+To open a port that no shell printed, type its number there. A port stays in the
+list, also after `rotari web` restarts, until you **Remove** it, which closes it
+too. A program that keeps running, under `nohup`, `tmux`, or `rotari run` on this
+host, opens again at the same address once `rotari web` is back and you have
+signed in.
+
+- Open the Web UI itself as `localhost` or `127.0.0.1`; at any other address, HTTPS included,
+  ports do not open.
+- Only your own programs on the host that runs `rotari web` open, not those on a
+  compute node, nor in a container whose port another user, such as root, holds.
+- Only HTTP and WebSocket pass. A page with another address fixed in it, such as
+  `http://localhost:9000` for its API, does not reach it.
+- The name needs a browser that takes every name under `localhost` as its own
+  computer, as Chrome and Firefox do.
+
 ### Command blocks and shell integration
 
 In bash and zsh, each command's output is a block, with a dot for how it ended:

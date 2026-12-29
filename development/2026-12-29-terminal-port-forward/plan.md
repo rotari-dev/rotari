@@ -1,9 +1,9 @@
 # Plan: Forward ports that the Web terminal shows
 
 Created: 2026-12-29 (before implementation)
-Status: Agreed with the user on 2026-12-29; nothing is implemented. To be planned after
-[periodic work](../2026-12-29-periodic-tasks/plan.md) and
-[continuation](../2026-12-29-remote-continue/plan.md).
+Status: implemented 2026-12-29, except the check in the user's own browser
+over `ssh -L`, and in Safari. See the [work log](work-log.md) and "Settled
+while building".
 
 ## Request
 
@@ -69,13 +69,39 @@ Ports
 An address of this host that a shell prints offers **Open** beside the
 terminal, and a click on the address opens it through the relay.
 
-## To check or settle while building
+## Settled while building
 
-- `*.localhost` in Safari, and in Chrome and Firefox through `ssh -L`.
-- How the relayed name gets its own sign-in without exposing the Web UI's.
-- What an application that checks `Host` or `Origin` is sent.
-- Finding a port's owner and program on macOS as well as Linux.
-- Where the list goes in the terminal panel.
+- **Browsers:** Chromium 161 opens `*.localhost`, WebSocket included. Safari
+  and Firefox were not tried, nor any browser through a real `ssh -L`.
+- **Sign-in:** the relayed name has a cookie of its own, for one port. The Web
+  UI gives the browser a ticket, usable once within a minute, that starts it.
+  A page there whose session is gone goes to the Web UI and back by itself. The
+  Web UI's `SameSite=Strict` cookie is left out when another site leads there,
+  so the Web UI's side first loads itself once more. Only a port in the list
+  opens this way, since a link on any page can lead there.
+- **Another cookie remembers the name** (`localhost` or `127.0.0.1`) the Web
+  UI was open at, since its session is only sent there. Both cookies' names
+  hold the Web UI's port: cookies do not tell ports apart, so two `rotari web`
+  would end each other's sessions.
+- **`Host` and `Origin`:** the application is told `localhost:PORT` in both,
+  since Jupyter refuses other hosts, and the browser's address in
+  `X-Forwarded-Host`, from which Gradio builds its addresses. An application
+  that compares `Origin` with `X-Forwarded-Host`, as Next.js server actions do,
+  may refuse its own page.
+- **Whose port it is:** the socket's user in `/proc/net/tcp` on Linux; on macOS
+  `lsof`, which lists only the user's own, against `netstat`, which lists all.
+  The macOS part is tested on sample output only. The lookup was the
+  launcher's and moved to `internal/portlistener`.
+- **IPv6:** a program on `::1` alone, as some take `localhost`, opens too.
+- **Program names** leave out arguments, which may hold a token: `tensorboard`,
+  `python app.py`, `python -m http.server`.
+- **The list** is a dropdown in the terminal's bar, where a typed number opens
+  a port no shell printed. **Remove** also ends the port's session.
+- **Open** is offered for new output only, once for each start of a program,
+  after the server confirmed that the port runs. A click on an address of this
+  host does not ask first, except on a link whose text may hide it (OSC 8).
+- **At an address other than a loopback one**, ports do not open and the list
+  says why.
 
 ## Non-goals of the first version
 

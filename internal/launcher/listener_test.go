@@ -1,7 +1,6 @@
 package launcher
 
 import (
-	"errors"
 	"net"
 	"os/exec"
 	"path/filepath"
@@ -11,6 +10,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/rotari-dev/rotari/internal/portlistener"
 )
 
 // startListener runs the test binary as a listener on host inside a
@@ -74,7 +75,7 @@ func logListenerFacts(t *testing.T, port, launchGroup int) {
 			}
 		}
 	}
-	listeners, err := portListeners(port)
+	listeners, err := portlistener.Find(port)
 	t.Logf("listeners on port %d as read: %+v (error %v); the launch's group is %d", port, listeners, err, launchGroup)
 }
 
@@ -133,31 +134,18 @@ func TestVerifyListenerRejectsMissingListener(t *testing.T) {
 	t.Fatal("every allocated port was taken by another listener")
 }
 
-func TestParseLsofListeners(t *testing.T) {
+func TestCheckListeners(t *testing.T) {
 	t.Parallel()
-	output := "p100\nf5\nn127.0.0.1:8000\np200\nf6\nn*:8000\nf7\nn[::1]:8000\np300\nf8\nn127.0.0.1:9000\np400\n"
-	groups := map[int]int{100: 100, 200: 7}
-	groupOf := func(pid int) (int, error) {
-		if pgid, ok := groups[pid]; ok {
-			return pgid, nil
-		}
-		return 0, errors.New("no such process")
-	}
-	listeners, err := parseLsofListeners([]byte(output), 8000, groupOf)
-	if err != nil {
-		t.Fatal(err)
-	}
-	// [::1] does not accept connections to 127.0.0.1, and port 9000 is
-	// another port.
-	if len(listeners) != 2 ||
-		!listeners[0].ip.Equal(net.ParseIP("127.0.0.1")) || listeners[0].pgid != 100 ||
-		!listeners[1].ip.IsUnspecified() || listeners[1].pgid != 7 {
-		t.Fatalf("parseLsofListeners() = %+v", listeners)
+	listeners := []portlistener.Listener{
+		{IP: net.ParseIP("127.0.0.1"), PGID: 100},
+		// [::1] does not accept connections to 127.0.0.1.
+		{IP: net.ParseIP("::1"), PGID: 7},
+		{IP: net.IPv4zero, PGID: 7},
 	}
 	if err := checkListeners(listeners, 8000, 100); err == nil || !strings.Contains(err.Error(), "another process") {
 		t.Fatalf("checkListeners() = %v, want the wildcard listener of group 7 rejected", err)
 	}
-	if err := checkListeners(listeners[:1], 8000, 100); err != nil {
+	if err := checkListeners(listeners[:2], 8000, 100); err != nil {
 		t.Fatal(err)
 	}
 }

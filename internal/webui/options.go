@@ -68,6 +68,9 @@ type Options struct {
 	Launches *LaunchOptions
 	// Terminal is set when rotari web runs with --allow-terminal.
 	Terminal *terminal.Keeper
+	// Ports opens ports from the terminal panel; set with Terminal. Its Handler
+	// goes around the server's.
+	Ports *PortRelay
 	// Scheduler is set when rotari web runs with --allow-exec: it does the
 	// periodic work, the scheduled host probes of the listed state directories
 	// and the checks of Clusters.

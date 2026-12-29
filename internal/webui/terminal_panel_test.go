@@ -186,6 +186,17 @@ const load = (file, { opener = null, stubs = true, stored = '', height = '', hid
           return Promise.resolve({ ok: true, status: 204 });
         }
         if (address.startsWith('/_terminal/shells')) return fakeShells(address, init.method || 'GET', init.body);
+        if (address.startsWith('/_terminal/ports')) {
+          const action = address.slice('/_terminal/ports'.length + 1);
+          const asked = init.body ? JSON.parse(init.body) : undefined;
+          (server.portAsks ||= []).push([action, asked]);
+          if (server.portsError) return Promise.resolve({ ok: false, status: 409, text: async () => server.portsError });
+          if (action === 'remove') { server.ports = server.ports.filter((port) => port.port !== asked.port); return Promise.resolve({ ok: true, status: 204 }); }
+          const answer = action === 'open' ? { url: 'http://p' + (asked.port || new URL(asked.address).port) + '.localhost:9/enter', port: asked.port || Number(new URL(asked.address).port) }
+            : action === 'find' ? { ports: asked.addresses.filter((text) => server.listening?.[new URL(text).host]).map((text) => ({ address: text, ...server.listening[new URL(text).host] })) }
+            : { ports: server.ports || [], ...(server.portsUnavailable ? { unavailable: server.portsUnavailable } : {}) };
+          return Promise.resolve({ ok: true, status: 200, json: async () => answer });
+        }
         if (address === '/_terminal/projects') {
           requests.push('GET ' + address);
           if (server.projectStates === undefined) return new Promise(() => {});
@@ -436,6 +447,106 @@ const load = (file, { opener = null, stubs = true, stored = '', height = '', hid
   assert.equal(off.document.getElementById('terminal-button'), null);
   assert.equal(off.sockets.length, 0, 'connected with no terminal on offer');
   assert.deepEqual(off.alive, [], 'a page with no terminal kept shells alive');
+
+// Ports: an address of this host in new output, coloured or cut in two, offers Open once
+  // for a start of its program; one in the replay, elsewhere, or that nobody answers does not.
+  {
+    const p = load(process.argv[1], { shells: [plain('1', 1)] });
+    await wait(20);
+    p.document.getElementById('terminal-button').click();
+    await wait(20);
+    const print = (text) => p.sockets[0].onmessage({ data: new TextEncoder().encode(text).buffer });
+    const offer = () => p.document.querySelector('.terminal-port-offer');
+    const asked = (action) => (p.server.portAsks || []).filter(([name]) => name === action).map(([, body]) => body);
+    p.server.listening = { 'localhost:5173': { port: 5173, pid: 7, program: 'vite' }, '127.0.0.1:8888': { port: 8888, pid: 9, program: 'jupyter-lab' } };
+    p.sockets[0].onopen();
+    print('replayed http://localhost:5173/\r\n');
+    print('see https://localhost:5173/ and http://localhost/x\r\n');
+    await wait(400);
+    assert.deepEqual(asked('find'), [], 'asked about a replayed address or one with no port');
+    print('  Local: http://localhost:\x1b[1m51');
+    print('73\x1b[22m/app.\r\nhttp://localhost:4000/ is not up\r\n');
+    await wait(400);
+    assert.deepEqual(asked('find').map((body) => body.addresses[0]), ['http://localhost:5173/app', 'http://localhost:4000/']);
+    assert.equal(offer().hidden, false);
+    assert.match(offer().textContent, /Port 5173 \(vite\) is listening/);
+    offer().querySelector('[aria-label=Dismiss]').click();
+    assert.equal(offer().hidden, true);
+    print('again http://localhost:5173/other\r\n');
+    await wait(400);
+    assert.equal(offer().hidden, true, 'the same start of a program was offered twice');
+    p.server.listening['localhost:5173'].pid = 8;
+    print('restarted http://localhost:5173/new\r\n');
+    await wait(400);
+    assert.equal(offer().hidden, false, 'a new start of a program was not offered');
+
+    // Open takes its tab at the click, and gives it no hold on this page.
+    const tabs = [], confirmed = [];
+    const openTab = (url) => { const tab = { url, opener: p.window, location: { replace: (to) => { tab.url = to; } }, close: () => { tab.closed = true; } }; tabs.push(tab); return tab; };
+    p.window.open = openTab;
+    p.window.confirm = (text) => { confirmed.push(text); return false; };
+    [...offer().querySelectorAll('button')].find((item) => item.textContent === 'Open').click();
+    assert.equal(tabs.length, 1, 'the tab waited for the server');
+    await wait(10);
+    assert.deepEqual([tabs[0].url, tabs[0].opener], ['http://p5173.localhost:9/enter', null]);
+    assert.deepEqual(asked('open'), [{ address: 'http://localhost:5173/new' }]);
+    assert.equal(offer().hidden, true, 'an opened port was still offered');
+
+    // A printed address of this host opens at a click without asking, by a name of the
+    // host's only when a program answers there; behind a link's own text (OSC 8) it asks.
+    const follow = p.terminals[0].addons.find((addon) => addon.handler).handler;
+    follow({}, 'http://127.0.0.1:8888/lab?token=x');
+    await wait(10);
+    p.server.listening['ks001:8888'] = { port: 8888, pid: 9 };
+    follow({}, 'http://ks001:8888/');
+    await wait(10);
+    assert.deepEqual(asked('open').slice(1), [{ address: 'http://127.0.0.1:8888/lab?token=x' }, { address: 'http://ks001:8888/' }]);
+    assert.deepEqual(confirmed, []);
+    follow({}, 'http://elsewhere:8888/');
+    p.terminals[0].options.linkHandler.activate({}, 'http://localhost:8888/hidden');
+    await wait(10);
+    assert.deepEqual(confirmed.map((text) => text.split('\n\n')[1]).sort(), ['http://elsewhere:8888/', 'http://localhost:8888/hidden']);
+    assert.equal(asked('open').length, 3, 'opened what was not agreed to');
+
+    // One that cannot open closes its tab and says why.
+    p.server.portsError = 'Nothing is running on port 8888 of ks001.';
+    follow({}, 'http://127.0.0.1:8888/');
+    await wait(10);
+    assert.equal(tabs.at(-1).closed, true);
+    assert.match(p.document.querySelector('.terminal-send-note').textContent, /Nothing is running on port 8888/);
+    p.server.portsError = '';
+
+    // The list: what runs opens, what does not can only be removed, and a typed number opens.
+    const portsButton = [...p.document.querySelectorAll('.terminal-bar button')].find((item) => item.getAttribute('aria-label') === 'Ports');
+    const rows = () => [...p.document.querySelectorAll('.terminal-port-row')].map((row) => [...row.querySelectorAll('span:not(.terminal-dirs-actions), button')].map((item) => item.textContent).join('|'));
+    portsButton.click();
+    await wait(10);
+    assert.match(p.document.querySelector('.terminal-dirs-list').textContent, /No port was opened yet/);
+    portsButton.click();
+    p.server.ports = [{ port: 5173, state: 'running', program: 'vite' }, { port: 6006, state: 'stopped', program: 'tensorboard' }, { port: 8080, state: 'unavailable' }];
+    portsButton.click();
+    await wait(10);
+    assert.deepEqual(rows(), ['5173|running|vite|Open|Remove', '6006|stopped|last: tensorboard|Remove', '8080|unavailable|another user is using this port|Remove']);
+    const filter = p.document.querySelector('.terminal-dirs-filter');
+    filter.value = '9000';
+    filter.oninput();
+    assert.deepEqual(rows(), ['9000|||Open']);
+    filter.dispatchEvent(new p.window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    await wait(10);
+    assert.deepEqual(asked('open').at(-1), { port: 9000 });
+    portsButton.click();
+    await wait(10);
+    [...p.document.querySelectorAll('.terminal-port-row')][1].querySelector('button').click();
+    await wait(10);
+    assert.deepEqual(asked('remove'), [{ port: 6006 }]);
+    assert.deepEqual(rows().map((row) => row.split('|')[0]), ['5173', '8080'], 'the list was not read again');
+    portsButton.click();
+    p.server.portsUnavailable = 'Ports open only at localhost.';
+    portsButton.click();
+    await wait(10);
+    assert.match(p.document.querySelector('.terminal-dirs-list').textContent, /^Ports open only at localhost/);
+    assert.equal(rows().some((row) => row.includes('Open')), false, 'Open was offered where it cannot work');
+  }
 
   const { window, document, sockets, written, terminals, requests, polls, server, fits } = load(process.argv[1], { limit: 2 });
   await wait(50);

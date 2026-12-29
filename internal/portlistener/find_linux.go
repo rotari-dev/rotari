@@ -1,4 +1,4 @@
-package launcher
+package portlistener
 
 import (
 	"bufio"
@@ -7,6 +7,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -14,36 +15,39 @@ import (
 // tcpListenState is TCP_LISTEN in /proc/net/tcp's st column.
 const tcpListenState = "0A"
 
-// portListeners reads listening sockets from /proc/net/tcp and tcp6 and
-// finds their owners among this user's processes. A socket owned by another
-// user, whose /proc/PID/fd cannot be read, keeps pgid 0.
-func portListeners(port int) ([]portListener, error) {
-	inodes := map[string]net.IP{}
+// Find reads listening sockets from /proc/net/tcp and tcp6, whoever owns
+// them, and finds their holders among this user's processes. The kernel's own
+// record of a socket's user says whose it is, so one held by a process whose
+// /proc/PID/fd cannot be read is still told apart.
+func Find(ports ...int) ([]Listener, error) {
+	sockets := map[string]*Listener{}
 	for _, table := range []string{"/proc/net/tcp", "/proc/net/tcp6"} {
-		if err := readListenTable(table, port, inodes); err != nil {
+		if err := readListenTable(table, ports, os.Geteuid(), sockets); err != nil {
 			if os.IsNotExist(err) && table == "/proc/net/tcp6" {
 				continue
 			}
 			return nil, err
 		}
 	}
-	if len(inodes) == 0 {
+	if len(sockets) == 0 {
 		return nil, nil
 	}
-	owners, err := socketOwnerGroups(inodes)
-	if err != nil {
+	if err := findHolders(sockets); err != nil {
 		return nil, err
 	}
-	listeners := make([]portListener, 0, len(inodes))
-	for inode, ip := range inodes {
-		listeners = append(listeners, portListener{ip: ip, pgid: owners[inode]})
+	listeners := make([]Listener, 0, len(sockets))
+	for _, listener := range sockets {
+		listeners = append(listeners, *listener)
 	}
 	return listeners, nil
 }
 
-// readListenTable adds the inode and address of each listening socket on
-// port that accepts loopback connections.
-func readListenTable(path string, port int, inodes map[string]net.IP) error {
+// findAll is Find, which misses no one's sockets here.
+func findAll(ports []int) ([]Listener, error) { return Find(ports...) }
+
+// readListenTable adds, by inode, each listening socket on one of ports that
+// accepts loopback connections.
+func readListenTable(path string, ports []int, user int, sockets map[string]*Listener) error {
 	file, err := os.Open(path)
 	if err != nil {
 		return err
@@ -61,8 +65,8 @@ func readListenTable(path string, port int, inodes map[string]net.IP) error {
 		if !ok {
 			continue
 		}
-		localPort, err := strconv.ParseUint(hexPort, 16, 16)
-		if err != nil || int(localPort) != port {
+		port, err := strconv.ParseUint(hexPort, 16, 16)
+		if err != nil || !slices.Contains(ports, int(port)) {
 			continue
 		}
 		ip, err := parseProcIP(hexIP)
@@ -70,7 +74,7 @@ func readListenTable(path string, port int, inodes map[string]net.IP) error {
 			return fmt.Errorf("parse %s: %w", path, err)
 		}
 		if acceptsLoopback(ip) && fields[9] != "0" {
-			inodes[fields[9]] = ip
+			sockets[fields[9]] = &Listener{Port: int(port), IP: ip, Own: fields[7] == strconv.Itoa(user)}
 		}
 	}
 	return scanner.Err()
@@ -92,14 +96,12 @@ func parseProcIP(text string) (net.IP, error) {
 	return ip, nil
 }
 
-// socketOwnerGroups maps each socket inode to the process group of a
-// process that holds it.
-func socketOwnerGroups(inodes map[string]net.IP) (map[string]int, error) {
+// findHolders sets the process, and its group, that holds each socket.
+func findHolders(sockets map[string]*Listener) error {
 	entries, err := os.ReadDir("/proc")
 	if err != nil {
-		return nil, err
+		return err
 	}
-	owners := map[string]int{}
 	for _, entry := range entries {
 		pid, err := strconv.Atoi(entry.Name())
 		if err != nil {
@@ -120,8 +122,8 @@ func socketOwnerGroups(inodes map[string]net.IP) (map[string]int, error) {
 			if !ok {
 				continue
 			}
-			inode = strings.TrimSuffix(inode, "]")
-			if _, wanted := inodes[inode]; !wanted {
+			socket := sockets[strings.TrimSuffix(inode, "]")]
+			if socket == nil {
 				continue
 			}
 			if pgid == 0 {
@@ -129,16 +131,16 @@ func socketOwnerGroups(inodes map[string]net.IP) (map[string]int, error) {
 					break
 				}
 			}
-			// Every holder must be in the group: a socket shared with an
-			// outside process is not owned by the launch.
-			if previous, seen := owners[inode]; seen && previous != pgid {
-				owners[inode] = -1
-			} else {
-				owners[inode] = pgid
+			switch {
+			case socket.PID == 0:
+				socket.PID, socket.PGID = pid, pgid
+			case socket.PGID != pgid:
+				// A socket shared between groups belongs to neither.
+				socket.PGID = -1
 			}
 		}
 	}
-	return owners, nil
+	return nil
 }
 
 // processGroup reads the process group from /proc/PID/stat. The command

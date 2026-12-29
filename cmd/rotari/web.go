@@ -410,6 +410,10 @@ func serveWeb(flags webCommandFlags, baseDir string, options webui.Options) int 
 		}
 		defer keeper.Close()
 		options.Terminal = keeper
+		if options.Ports, err = newWebPorts(masterDir); err != nil {
+			printErrorf("cannot enable the terminal's ports: %v%s", err, webDefaultOffHint(flags, "allow-terminal"))
+			return 1
+		}
 	}
 	if webRequiresToken(flags) && flags.authToken == "" {
 		var err error
@@ -470,15 +474,18 @@ func serveWeb(flags webCommandFlags, baseDir string, options webui.Options) int 
 	if flags.authToken != "" {
 		var onSignOut []func()
 		if options.Terminal != nil {
-			onSignOut = append(onSignOut, options.Terminal.EndAll)
+			onSignOut = append(onSignOut, options.Terminal.EndAll, options.Ports.SignOut)
 		}
-		handler = webui.WithAuthToken(handler, flags.authToken, webui.AuthOptions{Recorder: webLog, OnSignOut: onSignOut})
+		handler = webui.WithAuthToken(handler, flags.authToken, webui.AuthOptions{Recorder: webLog, OnSignOut: onSignOut, Ports: options.Ports})
 	}
 	// Every state-changing request, whatever the flags; launching and the
 	// terminal check every request.
 	handler = webui.WithControlGuard(handler, execAllowedHosts(flags))
 	if flags.allowExec || flags.allowTerminal {
 		handler = webui.WithExecGuard(handler, execAllowedHosts(flags))
+	}
+	if options.Ports != nil {
+		handler = options.Ports.Handler(handler)
 	}
 	listener, err := webui.Listen(flags.host, flags.port, !flags.portExplicit)
 	if err != nil {

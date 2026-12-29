@@ -8,7 +8,9 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/rotari-dev/rotari/internal/openedports"
 	"github.com/rotari-dev/rotari/internal/terminal"
+	"github.com/rotari-dev/rotari/internal/webui"
 )
 
 // Defaults of the Web UI's shells.
@@ -99,6 +101,20 @@ func newWebTerminalSettings(idleLimit time.Duration, shellLimit, groupLimit int,
 		}
 	}
 	return settings, nil
+}
+
+// newWebPorts returns the relay of the ports opened from the terminal, which
+// remembers them for this host under masterDir.
+func newWebPorts(masterDir string) (*webui.PortRelay, error) {
+	host, err := os.Hostname()
+	if err != nil {
+		return nil, fmt.Errorf("read this host's name: %w", err)
+	}
+	store, err := openedports.For(masterDir, host)
+	if err != nil {
+		return nil, err
+	}
+	return webui.NewPortRelay(store), nil
 }
 
 // newWebTerminal returns the keeper of the Web UI's shells. Each starts in the home

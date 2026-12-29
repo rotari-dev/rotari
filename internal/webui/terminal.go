@@ -132,6 +132,8 @@ func (s site) serveTerminal(writer http.ResponseWriter, request *http.Request) {
 		s.serveTerminalAlive(writer, request)
 	case path == terminalOrderPath:
 		s.serveTerminalOrder(writer, request)
+	case path == terminalPortsPath || strings.HasPrefix(path, terminalPortsPath+"/"):
+		s.serveTerminalPorts(writer, request, strings.TrimPrefix(path, terminalPortsPath))
 	case path == terminalProjectsPath:
 		s.serveTerminalProjects(writer, request)
 	case path == terminalFilesPath:
