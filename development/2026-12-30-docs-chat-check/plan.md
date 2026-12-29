@@ -1,15 +1,15 @@
 # Plan: check the documentation by asking AI chats about it
 
 Created: 2026-12-30
-Status: Three rounds done on 2026-12-30. Whether to repeat it is undecided.
+Status: Done on 2026-12-30, in three rounds. To be repeated only for a release that
+changes how rotari is used.
 
 ## Purpose
 
 Context7 and DeepWiki answer questions about rotari from this repository. Their
 wrong answers can point to documentation that is wrong, missing, or easy to
 misread. This records how the first round was done, what it found, and what it
-did not show, so that a later round can be compared with it. It is a trial, not
-an established procedure.
+did not show, so that a later round can be compared with it.
 
 ## Method
 
@@ -84,8 +84,12 @@ blocked, and `retry` carried the `unknown` job instead of running it.
   evidence. Twelve questions cover a small part of the guides.
 - The person asking also chose the questions and judged the answers.
 
-## Remaining
+## Decision
 
-Decide whether to repeat this, for example before a release, or to compare
-`--help` with the guides instead. The results of the later rounds are in the
-[work log](work-log.md).
+The user decided on 2026-12-30 to repeat this with about ten questions before a
+release, or when the way rotari is used changes much, and not for every change.
+It found real mistakes, but checking the answers takes work. The step is in
+[changes/README.md](../../changes/README.md#checking-the-documentation-with-an-ai-chat).
+
+Comparing `--help` with the guides directly was not tried. The results of the
+later rounds are in the [work log](work-log.md).

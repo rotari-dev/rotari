@@ -84,4 +84,4 @@
 - **Plan impact:** pointing to the new section from the pages read first made
   the answers use it. Asking twice showed an error that one answer would have
   hidden. Context7 read this push after about 20 minutes, not six.
-- **Remaining:** whether to repeat this check is still undecided.
+- **Remaining:** none; the [plan](plan.md#decision) says when to repeat it.
