@@ -30,6 +30,7 @@
     "assets/web_app_home.js",
     "assets/web_app_stickies.js",
     "assets/web_app_recent_views.js",
+    "assets/web_app_tooltips.js",
     "assets/web_app_bootstrap.js"
   ]
 }

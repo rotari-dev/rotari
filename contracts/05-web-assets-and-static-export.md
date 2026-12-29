@@ -761,6 +761,26 @@ hover and can be dragged to resize the sidebar; a label too long for the
 width ends with an ellipsis. These rules apply to both the application page
 and the server-rendered Recent jobs page.
 
+**WEB-104** The application pages, live and exported, have one tooltip, for
+the element the pointer rests on or the keyboard focuses. It shows an
+explanation from the list in
+[web_app_tooltips.js](../internal/webui/assets/web_app_tooltips.js) (sidebar
+views, top bar, a run's and job's buttons, queue rows, column headings), what
+a status pill's status means, or else the element's `title`. An explanation
+takes a title's place, except on a disabled element, whose title gives the
+reason and follows it. While an element has the tooltip its `title` is empty,
+so that the browser shows none, and it is back, with any change the page made
+meanwhile, once the pointer or focus leaves. The tooltip stays when a poll
+draws the page again under a resting pointer, and closes on a key or a press.
+It is not shown for touch or in a terminal's screen. **Explain what the
+pointer is on** in Settings, kept per browser, turns it off, and the browser
+then shows the titles. Recent jobs and the other pages with a frame of their
+own do not have it. Covered by `TestTooltipsShowTitlesAndExplanations` and
+`TestTooltipHelpNamesElementsThePagesHave` in
+[tooltips_test.go](../internal/webui/tooltips_test.go), and
+`TestTooltipsExplainInBrowser` in
+[tooltips_browser_test.go](../conformance/05-web/tooltips_browser_test.go).
+
 **WEB-99** Between Views and the basedir list, the sidebar of the live
 application pages and of Recent jobs has **Recently viewed**: the project and
 run pages last opened in this browser, newest first, so the first is the one

@@ -187,7 +187,9 @@ async function copyJobsValue(button) {
   }
   // Show the same check-mark feedback as the main Web UI, then
   // restore the button.
-  const title = button.dataset.copyTitle || button.title;
+  // A tooltip empties the title while it shows it (web_app_tooltips.js).
+  const title =
+    button.dataset.copyTitle || button.dataset.tooltipTitle || button.title;
   button.dataset.copyTitle = title;
   button.classList.add("copied");
   button.title = "Copied!";

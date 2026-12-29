@@ -265,6 +265,7 @@ render = function () {
   focusHistorySearchJob();
 };
 initOrbitGame();
+initTooltips();
 // Run pages offer Launch once the server says launching is available.
 loadLauncherAvailability().then(() => {
   if (state) render();

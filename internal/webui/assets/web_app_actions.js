@@ -62,10 +62,11 @@ function updateSelectedRunControlButtons() {
   if (resubmit) {
     const live = selected.length > 0 && selected[0].run.running;
     resubmit.disabled = runJobControlBusy || !live;
-    resubmit.title =
-      live || !selected.length
-        ? "Run the selected jobs again in this run, optionally with other executor options"
-        : "The run has ended: rerun these jobs with rotari retry";
+    resubmit.title = live
+      ? "Run the selected jobs again in this run, optionally with other executor options"
+      : selected.length
+        ? "The run has ended: rerun these jobs with rotari retry"
+        : "Check the jobs to run again first.";
   }
   if (suspendResume) {
     suspendResume.disabled =

@@ -1014,7 +1014,7 @@ function usageDrawTable(page) {
     "</span></div>" +
     '<div class="usage-table-scroll"><table class="runs usage-groups"><thead><tr>' +
     data.by.map((key) => "<th>" + esc(usageKeyLabel(key)) + "</th>").join("") +
-    '<th class="usage-number">Jobs</th><th class="usage-number">Attempts</th><th class="usage-number">Failed</th><th class="usage-number">Wall</th><th class="usage-number">CPU core-hours</th><th class="usage-number">CPU unknown</th><th class="usage-number">GPU hours</th><th class="usage-number">GPU unknown</th></tr></thead><tbody>' +
+    '<th class="usage-number">Jobs</th><th class="usage-number">Attempts</th><th class="usage-number">Failed</th><th class="usage-number" title="Time from start to end, added up over the attempts">Wall</th><th class="usage-number" title="Wall time × the CPUs recorded as allocated, not how busy they were">CPU core-hours</th><th class="usage-number" title="Jobs with no recorded CPU count, which are in no core-hours">CPU unknown</th><th class="usage-number" title="Wall time × the GPUs recorded as allocated, not how busy they were">GPU hours</th><th class="usage-number" title="Attempts with no recorded GPU count, which are in no GPU hours">GPU unknown</th></tr></thead><tbody>' +
     rows +
     '</tbody><tfoot><tr class="usage-total"><th>total</th>' +
     "<td></td>".repeat(data.by.length - 1) +

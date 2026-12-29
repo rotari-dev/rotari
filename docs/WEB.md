@@ -439,6 +439,12 @@ the [FAQ](FAQ.md#is-rotari-web-safe-to-expose-beyond-127001).
   not undo a line added to it since. When the note was edited in the browser
   at the same time, the text in the state directory wins and the note shows
   it.
+- **Explanations:** rest the pointer on a link in the sidebar, a button, a
+  status, or a column heading, or move to it with the keyboard, and it says
+  what it is for; a disabled button also says why it is disabled. Escape
+  hides it. **Settings** > **Explain what the pointer is on** turns this off
+  in this browser. Recent jobs and the Table viewer show only the browser's
+  own tooltips.
 - **Settings:** [Masterdir](#switching-masterdirs), theme, editor, **Stop server** (with job control), and the
   version and path of the running `rotari`, with **Check for updates**. A release build also links its own
   **Release notes** on GitHub, as the second line of `rotari version` does; the link asks nothing of the

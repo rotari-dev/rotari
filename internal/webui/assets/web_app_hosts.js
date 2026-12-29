@@ -797,7 +797,7 @@ function hostsDrawTable(page) {
     "</span></div>" +
     missingNote +
     '<div class="usage-table-scroll"><table class="runs hosts-hosts"><thead><tr>' +
-    '<th>Host</th><th class="usage-number">Attempts</th><th class="usage-number">Failed</th><th class="usage-number">Succeeded</th><th class="usage-number">Running</th><th>Causes</th><th>Possible node issue</th><th>Probe</th><th>Last seen</th>' +
+    '<th>Host</th><th class="usage-number">Attempts</th><th class="usage-number">Failed</th><th class="usage-number">Succeeded</th><th class="usage-number">Running</th><th title="Why the failed attempts failed, as their logs and records show">Causes</th><th title="Runs in which jobs failed on this host in a way that points at the host rather than the job">Possible node issue</th><th title="What the newest rotari probe saw on the host. Probe now checks it again.">Probe</th><th>Last seen</th>' +
     "</tr></thead><tbody>" +
     rows +
     "</tbody></table></div>";

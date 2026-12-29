@@ -812,6 +812,13 @@ html.stickies-menu-open .content > .topbar {
   padding: 3px 8px;
   font-size: 12px;
 }
+.tooltips-choice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-2);
+  font-size: 13px;
+}
 .settings-actions {
   display: flex;
   flex-direction: column;

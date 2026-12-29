@@ -144,6 +144,8 @@ flowchart LR
    The sidebar's Recently viewed
    ([web_app_recent_views.js](../internal/webui/assets/web_app_recent_views.js),
    also on Recent jobs) is kept in the browser's local storage only.
+   [web_app_tooltips.js](../internal/webui/assets/web_app_tooltips.js) holds the
+   application pages' tooltip and the list of what it explains.
    It lists registered basedirs and lightweight project/run metadata, checks
    project locks across the selected basedir, and loads a project's queue and
    run summaries only when that project is opened. Job/attempt details load
