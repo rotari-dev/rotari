@@ -1,16 +1,16 @@
 # Plan: One place for periodic work in `rotari web`
 
 Created: 2026-12-29 (before implementation)
-Status: Steps 1 and 3 are implemented, with the probes as the only kind;
-step 2, continuation, is not.
+Status: implemented 2026-12-29; step 2, continuation, under
+[its own plan](../2026-12-29-remote-continue/plan.md).
 
 ## Purpose
 
 `rotari web` already submits scheduled host probes
 ([plan](../2026-12-23-scheduled-node-probes/plan.md)). Continuing interrupted
 runs ([plan](../2026-12-29-remote-continue/plan.md)) is the second kind of
-periodic work, and [scheduled runs](../2026-12-26-scheduled-runs/plan.md), on
-hold, would be a third. Take the part they share out of `internal/probehosts`
+periodic work, and [the user's own commands](../2026-12-26-scheduled-runs/plan.md),
+planned only, would be a third. Take the part they share out of `internal/probehosts`
 and show all periodic work in one place, instead of building it again per kind.
 
 ## Decided
