@@ -74,7 +74,9 @@ const check = async (page) => {
     await until('the shell again', shell);
     await interrupt();
     await typeLine('echo "stopped-$((1+1))"');
-    figures.stoppedMs = await until('the prompt after Ctrl-C', tail + '.includes("stopped-2")');
+    // The line can reach the terminal before the shell prints its prompt, which then stands
+    // before the result.
+    figures.stoppedMs = await until('the result after Ctrl-C', tail + '.some((text) => text.endsWith("stopped-2"))');
   } else {
     // Whole lines of 99 bytes, so that what follows starts a line of its own.
     // Fill the replay with the page away, then come back with output still arriving.
