@@ -105,7 +105,8 @@ requests and pushes to `main`.
 - `check.sh`: run the repository's full validation checks.
 - `scheduler-integration.sh`: start a Slurm, PBS, SGE, or LSF container and
   run the scheduler container tests against it. It downloads a pinned Python
-  for the Python client's test, as the images' own is too old. The scheduler
+  for the Python client's test, as the images' own is too old; where that
+  download fails, pass the file as `SCHEDULER_PYTHON_ARCHIVE`. The scheduler
   integration workflow runs it with `SCHEDULER_TEST_RUNNER=gotestsum`. LSF
   Community Edition must be downloaded from IBM first and passed with
   `lsf --accept-license PACKAGE`; the image built from `lsf/` contains no LSF

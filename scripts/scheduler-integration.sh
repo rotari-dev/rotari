@@ -16,6 +16,7 @@ usage: $0 slurm|pbs|sge [GO_TEST_ARGS...]
   LSF_DISTRIBUTION  file name of the LSF distribution archive, when the package has several
   SLURM_VERSION  label in scripts/slurm/versions to test (default: its first, newest)
   SLURM_IMAGE  Slurm image to use instead of the one scripts/scheduler-image.sh gives
+  SCHEDULER_PYTHON_ARCHIVE  the Python archive, already downloaded, for a machine that cannot
   SCHEDULER_TEST_RUNNER  go (default) or gotestsum, which reads GOTESTSUM_FORMAT
 EOF
 }
@@ -118,15 +119,23 @@ trap cleanup EXIT
 install_python() {
     local version=3.12.16 release=20261215
     local sha256=482ab7e324d42b0701f9ae88a8a86e9591b84a9a89d69e91d760796474609aad
-    local archive="$work/python.tar.gz"
+    local archive=${SCHEDULER_PYTHON_ARCHIVE:-}
     local url="https://github.com/astral-sh/python-build-standalone/releases/download/${release}/cpython-${version}%2B${release}-x86_64-unknown-linux-gnu-install_only_stripped.tar.gz"
-    curl --fail --silent --show-error --location --retry 5 --output "$archive" "$url" || return 1
-    if ! echo "$sha256  $archive" | sha256sum --check --status; then
-        echo "got something other than the Python archive from $url" >&2
-        echo "($(wc -c <"$archive") bytes; a proxy or a network's sign-in page may have answered). It starts with:" >&2
-        head -c 300 "$archive" | tr -cd '[:print:]\n' >&2
-        echo >&2
-        return 1
+    if [[ -n "$archive" ]]; then
+        if ! echo "$sha256  $archive" | sha256sum --check --status; then
+            echo "SCHEDULER_PYTHON_ARCHIVE=$archive is not the file from $url" >&2
+            exit 1
+        fi
+    else
+        archive="$work/python.tar.gz"
+        curl --fail --silent --show-error --location --retry 5 --output "$archive" "$url" || return 1
+        if ! echo "$sha256  $archive" | sha256sum --check --status; then
+            echo "got something other than the Python archive from $url" >&2
+            echo "($(wc -c <"$archive") bytes; a proxy or a network's sign-in page may have answered). It starts with:" >&2
+            head -c 300 "$archive" | tr -cd '[:print:]\n' >&2
+            echo >&2
+            return 1
+        fi
     fi
     tar -xzf "$archive" -C "$state_dir" || return 1
     cp -R "$workspace/python/rotari" "$state_dir/python/lib/python${version%.*}/site-packages/"
@@ -134,6 +143,7 @@ install_python() {
 # The other tests run without it; the function job test then fails.
 if ! install_python; then
     echo "continuing without Python: TestSchedulerContainerRunsPythonFunctions will fail" >&2
+    echo "to run it, download the archive elsewhere and name it in SCHEDULER_PYTHON_ARCHIVE" >&2
     rm -rf "$state_dir/python"
 fi
 
