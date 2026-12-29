@@ -19,6 +19,7 @@ import pathlib
 import pickle
 import shutil
 import sys
+import time
 import traceback
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from concurrent.futures.process import BrokenProcessPool
@@ -90,13 +91,17 @@ def _check_source(saved: dict, directory: pathlib.Path, smoke: bool) -> None:
 
 
 def _call(function, args, kwargs) -> Result:
+    started = time.monotonic()
     try:
         value = function(*args, **kwargs)
+        seconds = time.monotonic() - started
         data = dumps(value)
-        _heading(f"returned {describe(value)}")
+        _heading(f"returned {describe(value)} in {seconds:.1f} s")
         return True, data, None
     except (Exception, SystemExit) as error:
         text = traceback.format_exc()
+        # Before the traceback, so that a log's last lines say what was raised.
+        _heading(f"failed after {time.monotonic() - started:.1f} s")
         print(text, end="", file=sys.stderr, flush=True)
         try:
             return False, dumps(error), text

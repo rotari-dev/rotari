@@ -362,14 +362,18 @@ def short(value: object) -> str:
 
 
 def describe(value: object) -> str:
-    """Give a value's type, and the value itself if it is small and plain."""
+    """Give a value's type, and its content if it is small and plain or a dict."""
 
-    name = type(value).__name__
     if value is None:
         return "None"
-    text = _small_text(value)
-    if text is not None:
-        return f"{name}: {text}"
+    text = _content_text(value)
+    return _size_text(value) if text is None else f"{type(value).__name__}: {text}"
+
+
+def _size_text(value: object) -> str:
+    """Give a value's type and its shape or length, if it has one."""
+
+    name = type(value).__name__
     try:
         shape = getattr(value, "shape", None)
         if shape is not None and tuple(shape) == ():
@@ -388,6 +392,33 @@ def _small_text(value: object) -> str | None:
     return text if text is not None and len(text) <= 200 else None
 
 
+def _content_text(value: object) -> str | None:
+    """Show a small plain value whole, and any other dict by its entries."""
+
+    text = _small_text(value)
+    if text is not None or type(value) is not dict:
+        return text
+    entries: list[str] = []
+    length = 0
+    for key, item in value.items():
+        if len(entries) == 20 or length > 400:
+            entries.append("...")
+            break
+        entries.append(f"{_entry_text(key)}: {_entry_text(item)}")
+        length += len(entries[-1])
+    return f"{{{', '.join(entries)}}}"
+
+
+def _entry_text(value: object) -> str:
+    if type(value) is str and len(value) > 80:
+        # Long paths often differ only at their end.
+        return repr(f"{value[:30]}...{value[-47:]}")
+    text = _small_text(value)
+    if text is not None and len(text) <= 100:
+        return text
+    return f"<{_size_text(value)}>"
+
+
 def call_text(
     function: Callable[..., object],
     args: Sequence[object],
@@ -396,7 +427,7 @@ def call_text(
     """Show a call as it would be written, with large arguments described."""
 
     def text(value: object) -> str:
-        return _small_text(value) or f"<{describe(value)}>"
+        return _content_text(value) or f"<{describe(value)}>"
 
     values = [text(value) for value in args]
     values += [f"{key}={text(value)}" for key, value in kwargs.items()]
@@ -426,6 +457,8 @@ def _is_plain(value: object, limit: int) -> bool:
         return True
     if type(value) in (str, bytes):
         return len(value) <= 200  # type: ignore[arg-type]
+    if type(value) in (pathlib.PosixPath, pathlib.WindowsPath):
+        return len(str(value)) <= 200
     if type(value) not in (list, tuple, set, frozenset, dict):
         return False
     if len(value) > limit:  # type: ignore[arg-type]

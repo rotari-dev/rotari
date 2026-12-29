@@ -36,7 +36,9 @@ and functions and commands in one run.
   value is not rerun by a later run once its file has changed, unless
   `ROTARI_FUNCTION_ALLOW_STALE=1`.
 - **The log says what ran.** The function with its file and line, each call,
-  and the type of what it returned, with small plain values themselves.
+  and the type of what it returned, with small plain values themselves, a dict's
+  entries, and the call's duration. A `label=` for items was left out: a dict
+  whose entries are shown usually identifies its item.
 - **`result()` finds the run itself**: the last started one with the job, so a
   retry from any interface counts. A job taken from a run's list keeps to that
   run.

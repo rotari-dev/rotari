@@ -6,6 +6,7 @@ import importlib
 import json
 import os
 import pathlib
+import re
 import signal
 import subprocess
 import sys
@@ -286,9 +287,10 @@ def test_log_shows_each_item_with_its_output_in_order(project, module):
     expected = [
         "===== rotari: item 0: loud(1) =====",
         "in 1",
-        "===== rotari: returned None =====",
+        "===== rotari: returned None in ",
         "===== rotari: item 1: loud(0) =====",
         "in 0",
+        "===== rotari: failed after ",
         "ZeroDivisionError",
         "===== rotari: item 2: loud(2) =====",
         "in 2",
@@ -335,6 +337,9 @@ class Broken:
         raise RuntimeError("no repr")
 
 
+POSIX_PATH = type(pathlib.Path()).__name__
+
+
 @pytest.mark.parametrize(
     ("value", "text"),
     [
@@ -342,6 +347,26 @@ class Broken:
         (0.93, "float: 0.93"),
         ("two\nlines", r"str: 'two\nlines'"),
         ({"loss": 0.1, "best": [1, 2]}, "dict: {'loss': 0.1, 'best': [1, 2]}"),
+        (pathlib.Path("a.wav"), f"{POSIX_PATH}: {POSIX_PATH}('a.wav')"),
+        (
+            {
+                "id": "S01",
+                "audio": Array(3, 4),
+                "text": [0] * 60,
+                "more": {"a": Array(2)},
+            },
+            "dict: {'id': 'S01', 'audio': <Array (shape (3, 4), float32)>, "
+            "'text': <list (length 60)>, 'more': <dict (length 1)>}",
+        ),
+        (
+            {"wav": "/data/" + "x" * 200 + "/S01.wav", "broken": Broken()},
+            f"dict: {{'wav': '/data/{'x' * 24}...{'x' * 39}/S01.wav', "
+            "'broken': <Broken>}",
+        ),
+        (
+            dict.fromkeys(range(1000), 0),
+            f"dict: {{{', '.join(f'{key}: 0' for key in range(20))}, ...}}",
+        ),
         ("x" * 1000, "str (length 1000)"),
         (list(range(1000)), "list (length 1000)"),
         ([10**90, 10**90, 10**90], "list (length 3)"),
@@ -359,6 +384,33 @@ def test_describe_accepts_a_list_in_itself():
     value = []
     value.append(value)
     assert functions_module.describe(value) == "list (length 1)"
+
+
+def test_describe_bounds_a_dict_with_long_entries():
+    value = {f"{key}" * 300: "x" * 300 for key in range(1000)}
+    assert len(functions_module.describe(value)) < 700
+    value["self"] = value
+    assert functions_module.describe({"self": value, "a": Broken()}) == (
+        "dict: {'self': <dict (length 1001)>, 'a': <Broken>}"
+    )
+
+
+def test_log_says_how_long_each_call_took(project, module):
+    path = pathlib.Path(module.__file__)
+    path.write_text(
+        path.read_text()
+        + "\ndef slow(x):\n    import time\n    time.sleep(0.3)\n    return 1 / x\n"
+    )
+    importlib.reload(module)
+    jobs = project.map_function(module.slow, [1, 0], num_jobs=1)
+    project.run(async_=True).wait()
+    log = job_log(project, jobs.jobs[0])
+    returned = re.search(r"rotari: returned float: 1.0 in (.*) s =====", log)
+    failed = re.search(r"rotari: failed after (.*) s =====", log)
+    assert returned, log
+    assert float(returned[1]) >= 0.3
+    assert failed, log
+    assert float(failed[1]) >= 0.3
 
 
 def job_log(project, job):
@@ -392,7 +444,7 @@ def test_log_names_the_function_its_file_and_the_call(project, module):
     origin = f"function jobcode.decorated, {source}:{line} (imported)"
     assert f"===== rotari: {origin} =====" in log
     call = "decorated(<list (length 1000)>, flag=True)"
-    assert f"===== rotari: {call} =====\n===== rotari: returned int: -1 =====" in log
+    assert f"===== rotari: {call} =====\n===== rotari: returned int: -1 in " in log
     # The decorator is in contextlib, whose file did not change.
     assert f"{source} changed after the job was added" in log
 
@@ -450,7 +502,7 @@ def test_workers_overlap_and_keep_each_items_output_together(
             block = [
                 f"===== rotari: item {index}: meet('{name}') =====",
                 *(line.format(name) for line in lines),
-                f"===== rotari: returned str: '{name}' =====",
+                f"===== rotari: returned str: '{name}' in ",
             ]
             assert "\n".join(block) in log
 

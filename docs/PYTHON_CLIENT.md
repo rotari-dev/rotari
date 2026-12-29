@@ -92,6 +92,19 @@ and warns in the log if it knows that the job has fewer. All workers of a job
 see the same GPUs: to use several, give each job one, as with `num_jobs=4` and
 `executor_options=["--gres=gpu:1"]`.
 
+Items are divided among the jobs when you add them, so a job with slow items does
+not pass any on to the others. If the times differ much, give each item its own
+job and limit how many run at once:
+
+```python
+jobs = rotari.map_function(evaluate, files, num_jobs=len(files), executor="slurm")
+rotari.run(async_=True, slurm_concurrency=4)
+```
+
+Each job then starts Python and waits in the scheduler's queue for one item, so
+this does not suit many short calls. For those, use workers that stay, as with
+[Dask or Ray](PYTHON_FRAMEWORKS.md).
+
 A job goes on after a call fails, and then fails itself. If a worker process
 dies, for example out of memory, the job stops. A retry of the job makes only
 the calls that have not succeeded. State, logs, and usage are those of the
@@ -120,18 +133,23 @@ as after its own time limit, raises `JobError`, as a failed command does.
 ### What the log shows
 
 Besides the function's own output, the job's log says which function ran, from
-which file and line, and for each call its arguments and what it returned:
+which file and line, and for each call its arguments, what it returned, and how
+long it took:
 
 ```text
 ===== rotari: function train.train, /work/train.py:12 (imported) =====
 ===== rotari: item 0: train({'lr': 0.1}) =====
 training
-===== rotari: returned dict: {'loss': 0.21} =====
+===== rotari: returned dict: {'loss': 0.21} in 12.3 s =====
 ```
 
 `item` numbers are positions in the items of `map_function()`. A value is shown
-if it is small and built of basic types; others get their type and length or
-shape. These lines stay in the log, so do not pass or return a secret.
+if it is small and built of basic types and paths; others get their type and
+length or shape. A dict shows its first entries in this way, with long strings
+shortened, so include what identifies an item, such as
+`{"session": "S01", "audio": samples}`. For a call that raises, the log says
+`failed after 3.2 s` and gives the traceback. These lines stay in the log, so do
+not pass or return a secret.
 
 With `num_workers`, an item's lines are added to the log when its call ends, so
 that they stay together. Until then they are in `items/` in the attempt's
