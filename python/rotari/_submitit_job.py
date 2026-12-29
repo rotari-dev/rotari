@@ -3,6 +3,10 @@
 A job runs ``python -m rotari._submitit_job SETTINGS``, which starts one process
 for each task, with srun on Slurm. A task runs submitit's own code, which writes
 the result to submitit's folder.
+
+Sonar reports the commands made from SETTINGS as argument injection. They are
+intended, and marked NOSONAR: rotari.submitit wrote SETTINGS into the job's own
+command, and whoever can change that can already make the job run any command.
 """
 
 from __future__ import annotations
@@ -98,10 +102,10 @@ def _start(settings: Mapping[str, Any]) -> list[subprocess.Popen[bytes]]:
         # srun does not take this from the job.
         if "SLURM_CPUS_PER_TASK" in os.environ:
             environ.setdefault("SRUN_CPUS_PER_TASK", os.environ["SLURM_CPUS_PER_TASK"])
-        return [subprocess.Popen(command, env=environ)]
+        return [subprocess.Popen(command, env=environ)]  # NOSONAR
     count = settings["num_tasks"]
     return [
-        subprocess.Popen(
+        subprocess.Popen(  # NOSONAR
             task,
             env={
                 **environ,

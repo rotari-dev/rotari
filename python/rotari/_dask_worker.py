@@ -14,7 +14,9 @@ import sys
 
 def main() -> None:
     # The first argument is a file with the script's sys.path; Dask takes the rest.
-    added = json.loads(pathlib.Path(sys.argv.pop(1)).read_text(encoding="utf-8"))
+    # dask_cluster made the file and wrote its path into the job's own command.
+    search_path = pathlib.Path(sys.argv.pop(1))
+    added = json.loads(search_path.read_text(encoding="utf-8"))  # NOSONAR
     sys.path[:] = [*added, *(path for path in sys.path if path not in added)]
 
     # As Dask's nanny does: num_threads says how many threads a worker uses.
