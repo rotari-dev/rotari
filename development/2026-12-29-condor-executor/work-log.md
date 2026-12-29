@@ -1,6 +1,6 @@
 # Work log: HTCondor executor for pools with a shared filesystem
 
-## 2026-12-29 12:36:51 +09:00 — Run jobs on HTCondor pools with a shared filesystem
+## 2026-12-29 12:36:51 +09:00 — `526e1940` Run jobs on HTCondor pools with a shared filesystem
 
 - **Change:** a `condor` executor (`internal/executor/condor.go`): submit,
   poll, cancel, suspend, resume, and reattach through the `condor_*` commands,
