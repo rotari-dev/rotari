@@ -316,6 +316,12 @@ alone: the Web UI hands the browser a ticket that works once within a minute, in
 list, ends the session and its open connections. A link on another page can lead a signed-in browser to a port only
 while it is in your **Ports** list, whether you opened it or added it there.
 
+In a tab of the Web UI, the page is in a frame of another site, where a browser sends no `SameSite=Lax` cookie. A session that
+begins there has a `SameSite=None; Secure; Partitioned` one instead, which a browser that supports `Partitioned` sends only
+within the Web UI's own site, and the program's cookies are given the same attributes. For that session alone,
+rotari removes the program's `X-Frame-Options` and `frame-ancestors` and allows only the Web UI at `localhost` and
+`127.0.0.1`, and the page itself, to frame it. In any session, a request that another site's page makes, other than following a link, is refused.
+
 Only a direct loopback connection, `ssh -L` included, reaches a port, without `Secure` on the cookie for
 [the reason given above](#why-the-session-cookie-has-no-secure-on-direct-localhost). Requests that another origin
 makes, other than `GET` and `HEAD`, and its WebSocket handshakes are refused. The program receives neither rotari's cookies

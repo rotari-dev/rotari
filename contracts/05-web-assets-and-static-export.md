@@ -364,7 +364,8 @@ server's own are refused with the reason. That name is not the Web UI's: its
 requests reach no route of rotari, and it takes neither the Web UI's session
 nor an API token, only a session for that one port that a ticket, usable once
 within a minute, gives. A page there without a session goes to the Web UI and
-comes back once signed in, when the port is in the list. The session ends
+comes back once signed in, through a page rather than a redirect since the
+sign-in form allows no other site, when the port is in the list. The session ends
 after 12 hours, on signing out, and when the port is removed, with its open
 connections. Requests other than `GET` and `HEAD`, and WebSocket handshakes,
 from another origin are refused. The program receives `localhost:PORT` as
@@ -407,6 +408,28 @@ in the terminal's bar. Implemented in
 [web_shell.js](../internal/webui/assets/web_shell.js); covered by
 `TestTerminalPortsAreAddedAndEdited`, `TestTerminalPortOpensInBrowser`,
 `TestTerminalPanel`, and `TestStoreKeepsWhatTheUserSet`.
+
+**WEB-103** A port (WEB-101) opens as a tab of `/_views/` (WEB-98) wherever a
+view would: on a page with the Settings choice, unless it says browser tabs or
+the click has Ctrl, Cmd, or Shift held. The tab's address is the Web UI's
+`/_auth/port?port=N&next=PATH`, the `tab` that `POST /_terminal/ports/open`
+answers beside `url`, so a reload gets a new session. One port has one tab,
+named as the list names it; opening another path goes there in that tab. A
+session that begins in a frame (`Sec-Fetch-Dest: iframe`) has a
+`SameSite=None; Secure; Partitioned` cookie, and the browser is asked once
+whether it kept it: if not, the tab links to a browser tab instead of coming
+back for tickets without end. For such a session only, the program's
+`X-Frame-Options` and `frame-ancestors` give way to one that allows the page
+itself and the Web UI at `localhost` and `127.0.0.1`, the rest of its policy
+stays, and its cookies get the same attributes. In every session, a request
+that a page of another site makes, other than a navigation, is refused.
+`/_views/` may frame `*.localhost` at its own port only with the terminal on
+and over a direct loopback connection. Implemented in
+[port_relay.go](../internal/webui/port_relay.go),
+[view_tabs.js](../internal/webui/assets/view_tabs.js), and
+[web_shell.js](../internal/webui/assets/web_shell.js); covered by
+`TestTerminalPortInATab`, `TestTerminalPortOpensInBrowser`, and
+`TestTerminalPanel`.
 
 **WEB-97** `POST /api/probe-hosts/round` with `basedir` (a registered
 basedir's ID), `executor`, `host`, and optionally `require_gpus`,

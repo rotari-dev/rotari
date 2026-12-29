@@ -33,7 +33,8 @@ const (
 	// resolve every name under localhost to the machine they run on.
 	portHostSuffix = ".localhost"
 	// portEnterPath, on a relayed name, exchanges a ticket for that name's own
-	// session cookie. It is the one path the program does not receive.
+	// session cookie, and then checks that a tab's browser kept it. It is the one
+	// path the program does not receive.
 	portEnterPath = "/_rotari_port/enter"
 	// portSignInPath, on the Web UI's name, sends a signed-in browser that has
 	// no session on a relayed name back there with a ticket.
@@ -74,8 +75,11 @@ type portTicket struct {
 // with the context every request and WebSocket it carries.
 type portSession struct {
 	port int
-	ctx  context.Context
-	end  context.CancelFunc
+	// framed is set for a session that began in a tab of the Web UI, where the
+	// browser sends only cookies made for a page within another site's.
+	framed bool
+	ctx    context.Context
+	end    context.CancelFunc
 }
 
 // NewPortRelay returns the relay that remembers the ports it opened in store.
@@ -155,6 +159,12 @@ func (relay *PortRelay) serve(writer http.ResponseWriter, request *http.Request,
 		http.Error(writer, "cross-origin request from "+request.Header.Get("Origin")+" rejected", http.StatusForbidden)
 		return
 	}
+	// Lax keeps the cookie of a browser tab from what another site's page
+	// embeds; that of a Web UI tab would be sent there.
+	if fromAnotherSite(request) {
+		http.Error(writer, "request from another site's page rejected", http.StatusForbidden)
+		return
+	}
 	if port == servingPort(request) {
 		http.Error(writer, ownPortRefusal(port).Error(), http.StatusForbidden)
 		return
@@ -162,7 +172,7 @@ func (relay *PortRelay) serve(writer http.ResponseWriter, request *http.Request,
 	ctx, cancel := context.WithCancel(request.Context())
 	defer cancel()
 	defer context.AfterFunc(session.ctx, cancel)()
-	relay.proxy(port).ServeHTTP(writer, request.WithContext(ctx))
+	relay.proxy(port, session.framed).ServeHTTP(writer, request.WithContext(ctx))
 }
 
 // fromAnotherOrigin reports a request that a page of another origin made. The
@@ -172,6 +182,21 @@ func (relay *PortRelay) serve(writer http.ResponseWriter, request *http.Request,
 func fromAnotherOrigin(request *http.Request) bool {
 	origin := request.Header.Get("Origin")
 	return origin != "" && !strings.EqualFold(origin, "http://"+request.Host) && request.Header.Get("Sec-Fetch-Site") != "same-origin"
+}
+
+// fromAnotherSite reports a request, other than following a link, that a page of
+// another site made. A WebSocket is judged by its Origin.
+func fromAnotherSite(request *http.Request) bool {
+	switch request.Header.Get("Sec-Fetch-Site") {
+	case "", "none", "same-origin":
+		return false
+	}
+	return request.Header.Get("Sec-Fetch-Mode") != "navigate" && !isUpgrade(request)
+}
+
+// isFramed reports a page asked for by a frame, as a tab of the Web UI is.
+func isFramed(request *http.Request) bool {
+	return request.Header.Get("Sec-Fetch-Dest") == "iframe"
 }
 
 // servingPort is the port this server took the request on.
@@ -206,7 +231,13 @@ func (relay *PortRelay) ticket(request *http.Request, port int, next string) str
 func (relay *PortRelay) enter(writer http.ResponseWriter, request *http.Request, port int) {
 	noCacheAuthResponse(writer)
 	writer.Header().Set("Referrer-Policy", "no-referrer")
-	id := request.URL.Query().Get("ticket")
+	query := request.URL.Query()
+	if query.Has("kept") {
+		relay.checkKept(writer, request, port, portPath(query.Get("next")))
+		return
+	}
+	id := query.Get("ticket")
+	framed := isFramed(request)
 	relay.mu.Lock()
 	ticket, ok := relay.tickets[id]
 	delete(relay.tickets, id)
@@ -223,28 +254,50 @@ func (relay *PortRelay) enter(writer http.ResponseWriter, request *http.Request,
 			delete(relay.sessions, old)
 		}
 	}
-	relay.sessions[value] = portSession{port: port, ctx: ctx, end: end}
+	relay.sessions[value] = portSession{port: port, framed: framed, ctx: ctx, end: end}
 	relay.mu.Unlock()
-	http.SetCookie(writer, &http.Cookie{ // NOSONAR: only a direct loopback connection gets here, over plain HTTP, where Safari would discard a Secure cookie; see docs/SECURITY.md.
-		Name:     portCookieName(request),
-		Value:    value,
-		Path:     "/",
-		MaxAge:   int(portSessionLifetime.Seconds()),
-		HttpOnly: true,
-		// Strict would leave the cookie out of the redirect below, which starts
-		// at the Web UI, another site.
-		SameSite: http.SameSiteLaxMode,
-	})
-	http.SetCookie(writer, &http.Cookie{ // NOSONAR: as above; it holds a loopback name and no secret.
-		Name:     portCookieName(request) + portHomeCookie,
-		Value:    ticket.home,
-		Path:     "/",
-		MaxAge:   int(portHomeLifetime.Seconds()),
-		HttpOnly: true,
-		SameSite: http.SameSiteLaxMode,
-	})
-	writer.Header().Set("Location", ticket.next)
+	setCookie := func(name, value string, lifetime time.Duration) {
+		cookie := &http.Cookie{ // NOSONAR: only a direct loopback connection gets here, over plain HTTP, where Safari would discard a Secure cookie; see docs/SECURITY.md.
+			Name:     name,
+			Value:    value,
+			Path:     "/",
+			MaxAge:   int(lifetime.Seconds()),
+			HttpOnly: true,
+			// Strict would leave the cookie out of the redirect below, which
+			// starts at the Web UI, another site.
+			SameSite: http.SameSiteLaxMode,
+		}
+		if framed {
+			// Partitioned keeps it to frames within the Web UI's own site.
+			cookie.SameSite, cookie.Secure, cookie.Partitioned = http.SameSiteNoneMode, true, true
+		}
+		http.SetCookie(writer, cookie)
+	}
+	setCookie(portCookieName(request), value, portSessionLifetime)
+	setCookie(portCookieName(request)+portHomeCookie, ticket.home, portHomeLifetime)
+	next := ticket.next
+	if framed {
+		// Without the cookie, the page would come back for another ticket
+		// without end.
+		next = portEnterPath + "?" + url.Values{"kept": {""}, "next": {next}}.Encode()
+	}
+	writer.Header().Set("Location", next)
 	writer.WriteHeader(http.StatusSeeOther)
+}
+
+// checkKept goes on to next in a tab whose browser kept the session, and
+// otherwise offers a browser tab.
+func (relay *PortRelay) checkKept(writer http.ResponseWriter, request *http.Request, port int, next string) {
+	if _, ok := relay.session(request, port); ok {
+		writer.Header().Set("Location", next)
+		writer.WriteHeader(http.StatusSeeOther)
+		return
+	}
+	target := portAddress(request, port, next)
+	writer.Header().Set("Content-Type", "text/html; charset=utf-8")
+	writer.Header().Set("Content-Security-Policy", "default-src 'none'; base-uri 'none'")
+	writer.WriteHeader(http.StatusForbidden)
+	_, _ = fmt.Fprintf(writer, `<!doctype html><html lang="en"><meta charset="utf-8"><title>Port %d</title><p>This browser does not keep the sign-in of a port inside a tab of the Web UI. <a href="%s" target="_blank" rel="noopener">Open port %d in a browser tab</a></p></html>`, port, html.EscapeString(target), port)
 }
 
 // portCookieName is the session's cookie at the port the browser reaches this
@@ -303,6 +356,10 @@ func (relay *PortRelay) SignOut() { relay.endSessions(0) }
 // started, and the relayed name is one, so without a session the page first
 // comes back here by itself, and only then is asked to sign in. Only a port
 // already in the list opens this way: a link on any page can lead here.
+//
+// With again it answers a page that goes on to the port, not a redirect: one
+// that follows the sign-in form would be held to the form's form-action, which
+// allows no other site.
 func (relay *PortRelay) signIn(writer http.ResponseWriter, request *http.Request, signedIn bool) {
 	noCacheAuthResponse(writer)
 	if request.Method != http.MethodGet && request.Method != http.MethodHead {
@@ -321,13 +378,10 @@ func (relay *PortRelay) signIn(writer http.ResponseWriter, request *http.Request
 	if !signedIn {
 		here := portSignInPath + "?" + query.Encode()
 		if again {
-			http.Redirect(writer, request, webLoginPath+"?next="+url.QueryEscape(here), http.StatusSeeOther)
+			http.Redirect(writer, request, webLoginPath+"?next="+url.QueryEscape(here+"&again=1"), http.StatusSeeOther)
 			return
 		}
-		target := html.EscapeString(here + "&again=1")
-		writer.Header().Set("Content-Type", "text/html; charset=utf-8")
-		writer.Header().Set("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'; base-uri 'none'")
-		_, _ = fmt.Fprintf(writer, `<!doctype html><html lang="en"><meta charset="utf-8"><title>Opening port %d</title><meta http-equiv="refresh" content="0;url=%s"><p><a href="%s">Open port %d</a></p></html>`, port, target, target, port)
+		goOnToPort(writer, port, here+"&again=1")
 		return
 	}
 	if !isDirectLoopbackRequest(request) {
@@ -343,7 +397,20 @@ func (relay *PortRelay) signIn(writer http.ResponseWriter, request *http.Request
 		http.Error(writer, fmt.Sprintf("Port %d is not in the Ports list of the Web UI. Open it from there first.", port), http.StatusForbidden)
 		return
 	}
-	http.Redirect(writer, request, relay.ticket(request, port, portPath(query.Get("next"))), http.StatusSeeOther)
+	target := relay.ticket(request, port, portPath(query.Get("next")))
+	if again {
+		goOnToPort(writer, port, target)
+		return
+	}
+	http.Redirect(writer, request, target, http.StatusSeeOther)
+}
+
+// goOnToPort answers a page of the Web UI that leads on to target by itself.
+func goOnToPort(writer http.ResponseWriter, port int, target string) {
+	target = html.EscapeString(target)
+	writer.Header().Set("Content-Type", "text/html; charset=utf-8")
+	writer.Header().Set("Content-Security-Policy", "default-src 'none'; frame-ancestors 'self'; base-uri 'none'")
+	_, _ = fmt.Fprintf(writer, `<!doctype html><html lang="en"><meta charset="utf-8"><title>Opening port %d</title><meta http-equiv="refresh" content="0;url=%s"><p><a href="%s">Open port %d</a></p></html>`, port, target, target, port)
 }
 
 // portPath is a path, with its query and fragment, to open on a relayed port,
@@ -448,8 +515,8 @@ func (relay *PortRelay) transport(port int) *http.Transport {
 // proxy relays to port. The program is addressed as localhost:PORT, in Host
 // and in the Origin and Referer of its own pages, since many refuse any other
 // name; X-Forwarded-Host tells one that writes whole addresses what the
-// browser used.
-func (relay *PortRelay) proxy(port int) *httputil.ReverseProxy {
+// browser used. framed answers a tab of the Web UI.
+func (relay *PortRelay) proxy(port int, framed bool) *httputil.ReverseProxy {
 	local := "localhost:" + strconv.Itoa(port)
 	return &httputil.ReverseProxy{
 		Rewrite: func(out *httputil.ProxyRequest) {
@@ -468,7 +535,11 @@ func (relay *PortRelay) proxy(port int) *httputil.ReverseProxy {
 		Transport:     relay.transport(port),
 		FlushInterval: -1,
 		ModifyResponse: func(response *http.Response) error {
-			keepOnRelayedName(response.Header, port, response.Request.Header.Get("X-Forwarded-Host"))
+			public := response.Request.Header.Get("X-Forwarded-Host")
+			keepOnRelayedName(response.Header, port, public)
+			if framed {
+				allowInTab(response.Header, public)
+			}
 			return nil
 		},
 		ErrorHandler: func(writer http.ResponseWriter, _ *http.Request, err error) {
@@ -503,6 +574,47 @@ func withoutRotariCookies(header http.Header) {
 	if len(kept) > 0 {
 		header.Set("Cookie", strings.Join(kept, "; "))
 	}
+}
+
+// allowInTab lets a program's page show in a tab of the Web UI, and in frames
+// of its own there, whatever it says of frames, and in no other page's. Its
+// cookies become ones that the browser sends there.
+func allowInTab(header http.Header, public string) {
+	header.Del("X-Frame-Options")
+	policies := header.Values("Content-Security-Policy")
+	header.Del("Content-Security-Policy")
+	for _, policy := range policies {
+		// A comma separates whole policies, and is in none.
+		for part := range strings.SplitSeq(policy, ",") {
+			directives := slices.DeleteFunc(strings.Split(part, ";"), func(directive string) bool {
+				name, _, _ := strings.Cut(strings.TrimSpace(directive), " ")
+				return name == "" || strings.EqualFold(name, "frame-ancestors")
+			})
+			if len(directives) > 0 {
+				header.Add("Content-Security-Policy", strings.Join(directives, ";"))
+			}
+		}
+	}
+	header.Add("Content-Security-Policy", "frame-ancestors 'self' http://"+withPortOf(public, "localhost")+" http://"+withPortOf(public, "127.0.0.1"))
+	cookies := header.Values("Set-Cookie")
+	header.Del("Set-Cookie")
+	for _, cookie := range cookies {
+		parts := slices.DeleteFunc(strings.Split(cookie, ";"), func(part string) bool {
+			name, _, _ := strings.Cut(part, "=")
+			switch strings.ToLower(strings.TrimSpace(name)) {
+			case "samesite", "secure", "partitioned":
+				return true
+			}
+			return false
+		})
+		header.Add("Set-Cookie", strings.Join(parts, ";")+"; SameSite=None; Secure; Partitioned")
+	}
+}
+
+// portTabAddress is the Web UI's address that opens path of a port, in a tab
+// of the Web UI and again whenever that tab loads.
+func portTabAddress(port int, path string) string {
+	return portSignInPath + "?" + url.Values{"port": {strconv.Itoa(port)}, "next": {path}}.Encode()
 }
 
 // keepOnRelayedName changes what a program answered as localhost:PORT to fit

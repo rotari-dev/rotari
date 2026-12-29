@@ -570,7 +570,8 @@ by another host over `ssh` are not links when its shell reports its directory.
 
 When a program in a shell prints where it listens, such as
 `http://127.0.0.1:8000`, the pane offers **Open**. It, or a click on the
-address, opens the program in a new tab, through the port `rotari web` already
+address, opens the program in a [tab of the Web UI](#viewers-and-apps-in-tabs),
+or in a browser tab with Ctrl or Cmd held, through the port `rotari web` already
 uses:
 
 ```text
@@ -603,6 +604,10 @@ signed in.
   compute node, nor in a container whose port another user, such as root, holds.
 - Only HTTP and WebSocket pass. A page with another address fixed in it, such as
   `http://localhost:9000` for its API, does not reach it.
+- In a tab of the Web UI, a page shows even if it refuses to be framed
+  elsewhere. A cookie that its script sets, rather than its server, may not be
+  kept there; a browser tab keeps it. If the browser does not keep the port's
+  sign-in in a tab, the tab offers a link to open it in a browser tab.
 - The name needs a browser that takes every name under `localhost` as its own
   computer, as Chrome and Firefox do. Safari leaves the name to macOS, which
   before macOS 26 may not find it: use Chrome or Firefox there.
@@ -783,7 +788,7 @@ See [Launcher commands](CONFIGURATION.md#launcher-commands) and
 
 ### Viewers and apps in tabs
 
-The Table viewer and launched services open as tabs of one page, beside the
+The Table viewer, launched services, and [ports](#opening-a-program-that-listens-on-a-port) open as tabs of one page, beside the
 rotari page you opened them from. Moving to another run or project in the first
 tab leaves the others as they are.
 

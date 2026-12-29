@@ -1,4 +1,4 @@
-// Opening the Table viewer and launched apps in tabs of the page at /_views/
+// Opening the Table viewer, launched apps, and ports in tabs of the page at /_views/
 // (view_tabs.js). A page not in it goes there, taking itself along as its first tab. A
 // live page has the choice in Settings; one without it, such as a static export or the
 // terminal's own window, opens browser tabs as links do.

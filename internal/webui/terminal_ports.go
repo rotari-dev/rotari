@@ -324,7 +324,7 @@ func portListProblem(writer http.ResponseWriter, port int, err error) {
 }
 
 // openPort keeps a port in the list and answers with the address that opens
-// it, once: at the path in asked.Address, or at the one the user set.
+// it, once, and the one for a tab of the Web UI: at the path in asked.Address, or at the one the user set.
 func (s site) openPort(writer http.ResponseWriter, request *http.Request, asked terminalPortRequest) {
 	if !isDirectLoopbackRequest(request) {
 		http.Error(writer, portsNeedLocalhost, http.StatusForbidden)
@@ -360,23 +360,28 @@ func (s site) openPort(writer http.ResponseWriter, request *http.Request, asked 
 		portListProblem(writer, port, err)
 		return
 	}
-	if asked.Address == "" {
-		kept, err := s.Ports.store.List()
-		if err != nil {
-			portListProblem(writer, port, err)
-			return
+	kept, err := s.Ports.store.List()
+	if err != nil {
+		portListProblem(writer, port, err)
+		return
+	}
+	name := ""
+	for _, listed := range kept {
+		if listed.Port != port {
+			continue
 		}
-		for _, listed := range kept {
-			if listed.Port == port && listed.Path != "" {
-				path = portPath(listed.Path)
-			}
+		name = listed.Name
+		if asked.Address == "" && listed.Path != "" {
+			path = portPath(listed.Path)
 		}
 	}
 	writeTerminalJSON(writer, http.StatusOK, struct {
 		URL     string `json:"url"`
+		Tab     string `json:"tab"`
 		Port    int    `json:"port"`
+		Name    string `json:"name,omitempty"`
 		Program string `json:"program,omitempty"`
-	}{s.Ports.ticket(request, port, path), port, program})
+	}{s.Ports.ticket(request, port, path), portTabAddress(port, path), port, name, program})
 }
 
 // removePort forgets a port and ends what this server relays of it.

@@ -5654,14 +5654,19 @@ function shellWord(value) {
     if (response.status === 204) return {};
     return response.json().catch(() => ({ error: "the answer was not JSON" }));
   };
-  // openPort opens { port } or { address } in a new tab, which gets no hold on this page.
-  // The tab opens before the server is asked, since a browser may block one that opens
-  // later than the click. say shows why it could not.
+  // openPort opens { port } or { address } in a tab of the Web UI (web_views.js), or in a
+  // browser tab where Settings or the click's modifier says so. A browser tab gets no hold
+  // on this page, and opens before the server is asked, since a browser may block one that
+  // opens later than the click. say shows why it could not.
   const openPort = async (
     wanted,
+    event,
     say = (message) => showNote(message, 8000),
   ) => {
-    const tab = window.open("about:blank", "_blank");
+    const within =
+      window.opensViewTabs() &&
+      !(event?.ctrlKey || event?.metaKey || event?.shiftKey);
+    const tab = within ? null : window.open("about:blank", "_blank");
     if (tab) tab.opener = null;
     const answer = await askPorts("open", wanted);
     if (answer.error) {
@@ -5672,7 +5677,9 @@ function shellWord(value) {
     refreshPortCount();
     for (const pane of panes)
       if (pane.offered?.port === answer.port) hideOffer(pane);
-    if (tab) tab.location.replace(answer.url);
+    if (within)
+      window.openViewTab(answer.tab, answer.name || "Port " + answer.port);
+    else if (tab) tab.location.replace(answer.url);
     else
       say(
         "The browser blocked the new tab. Allow pop-ups for this page, then open port " +
@@ -5693,15 +5700,15 @@ function shellWord(value) {
   // could not reach it. It asks first, since any program may print an address, except for
   // one of this host whose text is what was clicked: a link's text (OSC 8) may hide where
   // it goes.
-  const openWebAddress = async (uri, hidden = false) => {
+  const openWebAddress = async (uri, event, hidden = false) => {
     const address = portsOpenHere ? httpAddress(uri) : null;
     const own =
       address !== null &&
       (loopbackName.test(address.hostname) ||
         Boolean((await askPorts("find", { addresses: [uri] })).ports?.length));
-    if (own && !hidden) await openPort({ address: uri });
+    if (own && !hidden) await openPort({ address: uri }, event);
     else if (confirm("Open this address in a new tab?\n\n" + uri)) {
-      if (own) await openPort({ address: uri });
+      if (own) await openPort({ address: uri }, event);
       else window.open(uri, "_blank", "noopener");
     }
   };
@@ -5784,8 +5791,8 @@ function shellWord(value) {
       shell: pane.shown,
     };
     pane.offered = offered;
-    const open = textButton("Open", () =>
-      openPort({ address: offered.address }),
+    const open = textButton("Open", (event) =>
+      openPort({ address: offered.address }, event),
     );
     const dismiss = explorerIconButton("Dismiss", icons.endShell, () => {
       hideOffer(pane);
@@ -5950,9 +5957,9 @@ function shellWord(value) {
         button.setAttribute("aria-label", text + " port " + port.port);
         return button;
       };
-      const open = action("Open", () => {
+      const open = action("Open", (event) => {
         say("");
-        openPort({ port: port.port }, say);
+        openPort({ port: port.port }, event, say);
       });
       open.disabled = unavailable || port.state !== "running";
       const actions = makeElement("td", "ports-actions");
@@ -6082,7 +6089,7 @@ function shellWord(value) {
     allowNonHttpProtocols: true,
     activate: async (event, uri) => {
       const link = await addressLink(pane, uri);
-      if (link.web) openWebAddress(uri, true);
+      if (link.web) openWebAddress(uri, event, true);
       else if (link.kind === "address") showNote(link.note, 6000);
       else followOutputLink(link, event);
     },
@@ -9254,7 +9261,9 @@ function shellWord(value) {
     pane.fit = fit;
     term.loadAddon(fit);
     term.loadAddon(
-      new window.WebLinksAddon.WebLinksAddon((_, uri) => openWebAddress(uri)),
+      new window.WebLinksAddon.WebLinksAddon((event, uri) =>
+        openWebAddress(uri, event),
+      ),
     );
     term.registerLinkProvider(outputLinkProvider(pane));
     pane.blocks = [];

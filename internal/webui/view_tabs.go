@@ -7,8 +7,8 @@ import (
 	"strings"
 )
 
-// viewTabsPrefix is the page that holds a rotari page, Table viewers, and launched
-// services as tabs. It belongs to the server, not to a basedir.
+// viewTabsPrefix is the page that holds a rotari page, Table viewers, launched
+// services, and ports as tabs. It belongs to the server, not to a basedir.
 const viewTabsPrefix = "/_views/"
 
 // staticTableViewDirectory holds the Table viewer snapshots of a static demo's tables.
@@ -54,7 +54,7 @@ func writeStaticViewTabs(outputDir string) error {
 
 // serveViewTabs serves the page and its two files. What the tabs show is in the page's
 // fragment and the browser's storage, which the server does not see.
-func serveViewTabs(writer http.ResponseWriter, request *http.Request) {
+func (s site) serveViewTabs(writer http.ResponseWriter, request *http.Request) {
 	if request.Method != http.MethodGet && request.Method != http.MethodHead {
 		writer.Header().Set("Allow", "GET, HEAD")
 		http.Error(writer, "method not allowed", http.StatusMethodNotAllowed)
@@ -63,6 +63,10 @@ func serveViewTabs(writer http.ResponseWriter, request *http.Request) {
 	switch strings.TrimPrefix(request.URL.Path, viewTabsPrefix) {
 	case "":
 		nonce := setPagePolicy(writer)
+		if s.Ports != nil && isDirectLoopbackRequest(request) {
+			// A port's page comes from a name of its own (port_relay.go).
+			writer.Header().Set("Content-Security-Policy", strings.Replace(pagePolicy(nonce), "frame-src 'self'", "frame-src 'self' http://"+withPortOf(request.Host, "*"+portHostSuffix), 1))
+		}
 		writer.Header().Set(headerContentType, "text/html; charset=utf-8")
 		_, _ = writer.Write([]byte(composeViewTabs(nonce)))
 	case "view_tabs.css":

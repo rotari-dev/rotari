@@ -36,6 +36,8 @@ await withPage(cdp, base + '/_auth/login?next=/activity', { width: 1280, height:
   await until('sign-in', 'document.querySelector("#password") !== null');
   await page.evaluate('document.querySelector("#password").value = ' + JSON.stringify(token) + '; document.querySelector("form").submit()');
   await until('the page', 'location.pathname === "/activity" && document.getElementById("terminal-button") !== null');
+  // First in browser tabs, as Settings can choose.
+  await page.evaluate('localStorage.setItem("rotari-open-views", "browser")');
   await page.evaluate('document.getElementById("terminal-button").click()');
   await until('the shell', 'document.querySelector(".terminal-status")?.hidden === true && document.querySelector(".xterm-helper-textarea") !== null');
   await page.evaluate('document.querySelector(".xterm-helper-textarea").focus()');
@@ -99,6 +101,57 @@ await withPage(cdp, base + '/_auth/login?next=/activity', { width: 1280, height:
   await until('the count', 'document.getElementById("ports-button").textContent === "Ports (1)"');
   await click('[...document.querySelectorAll(".ports-actions button")].find((item) => item.textContent === "Open")');
   await waitFor('the app at its path', async () => (await cdp.send('Target.getTargets')).targetInfos.some((info) => info.type === 'page' && info.url === 'http://' + name + '/hello?kept'));
+
+  // In a tab of the Web UI. The page there is of another site: a browser runs it either
+  // beside the page around it or as a target of its own.
+  const attached = new Map();
+  const inFrame = async (path, expression) => {
+    const url = 'http://' + name + path;
+    const params = { expression, returnByValue: true, awaitPromise: true };
+    const frame = ((await page.send('Page.getFrameTree')).frameTree.childFrames ?? []).find((item) => item.frame.url === url)?.frame;
+    let result;
+    if (frame) {
+      const { executionContextId } = await page.send('Page.createIsolatedWorld', { frameId: frame.id });
+      result = await page.send('Runtime.evaluate', { ...params, contextId: executionContextId });
+    } else {
+      const info = (await cdp.send('Target.getTargets')).targetInfos.find((item) => item.type === 'iframe' && item.url === url);
+      if (!info) return undefined;
+      if (!attached.has(info.targetId)) attached.set(info.targetId, (await cdp.send('Target.attachToTarget', { targetId: info.targetId, flatten: true })).sessionId);
+      result = await cdp.send('Runtime.evaluate', params, attached.get(info.targetId));
+    }
+    if (result.exceptionDetails) throw new Error(JSON.stringify(result.exceptionDetails));
+    return result.result.value;
+  };
+  await page.evaluate('localStorage.removeItem("rotari-open-views")');
+  await click('[...document.querySelectorAll(".ports-actions button")].find((item) => item.textContent === "Open")');
+  const labels = (want) => 'location.pathname === "/_views/" && JSON.stringify([...document.querySelectorAll(".views-tab [role=tab]")].map((tab) => tab.textContent).slice(1)) === ' + JSON.stringify(JSON.stringify(want)) + ' && document.querySelectorAll(".views-tab")[1].classList.contains("selected")';
+  await until('the tab', labels(['my app']));
+  await waitFor('the app in the tab', () => inFrame('/hello?kept', 'document.title === "the app"'));
+  await shoot('tab');
+  // Another path of the port goes to the same tab, also one that refuses frames.
+  await page.evaluate('window.rotariViews.open({ href: "/_auth/port?port=' + port + '&next=%2Fguarded", name: "" })');
+  await waitFor('a page that refuses frames', () => inFrame('/guarded', 'document.title === "guarded"'));
+  await until('one tab', labels(['my app']));
+  const seen = await inFrame('/guarded', 'fetch("/echo?own", { method: "POST" }).then((answer) => answer.json())');
+  if (seen.cookie !== 'signed=in' || seen.origin !== 'http://localhost:' + port) failures.push('the program saw, from the tab: ' + JSON.stringify(seen));
+  if ((await inFrame('/guarded', socket('ws://' + name + '/ws'))) !== 'echo hi') failures.push('no WebSocket in the tab');
+  for (const host of ['127.0.0.1', 'localhost'])
+    if ((await inFrame('/guarded', 'fetch("http://' + host + ':' + new URL(base).port + '/api/server", { credentials: "include" }).then(() => "read", () => "refused")')) !== 'refused') failures.push('the tab read the rotari API at ' + host);
+  if ((await inFrame('/guarded', '(() => { try { return String(parent.location.href); } catch { return "refused"; } })()')) !== 'refused') failures.push('the tab reached the page around it');
+  if (await page.evaluate('!document.getElementById("views-note").hidden')) failures.push('the tab says it could not be shown');
+  attached.clear();
+  await page.send('Page.reload');
+  await until('the tab after a reload', 'document.readyState === "complete" && ' + labels(['my app']));
+  await waitFor('the app after a reload', () => inFrame('/guarded', 'document.title === "guarded"'));
+  await click('document.querySelector(".views-close")');
+  await until('the tab closed', 'document.querySelectorAll(".views-tab").length === 1');
+
+  // Signed out, a port's own address asks to sign in and then leads there.
+  await page.evaluate('fetch("/_auth/logout", { method: "POST" }).then(() => {})');
+  await page.evaluate('void (location.href = "http://' + name + '/hello?signin")');
+  await until('the sign-in', 'document.querySelector("#password") !== null');
+  await page.evaluate('document.querySelector("#password").value = ' + JSON.stringify(token) + '; document.querySelector("form").submit()');
+  await until('the app after signing in', 'location.href === "http://' + name + '/hello?signin" && document.title === "the app"');
 }).catch((error) => { failures.push(error.stack || String(error)); });
 await close();
 console.log(JSON.stringify({ failures }));
@@ -109,9 +162,10 @@ process.exit(0);
 // printed address offers Open, which opens the program at a name under localhost in a tab
 // of its own; that the program's page uses itself, WebSocket included, and neither reads
 // rotari's API nor reaches its terminal; and that it opens again by itself once its
-// session is gone. Ports in the top bar lists it, and opens it at the path set there.
+// session is gone. Ports in the top bar lists it, and opens it at the path set there,
+// in a tab of the Web UI too, where it works as in a browser tab.
 func TestTerminalPortOpensInBrowser(t *testing.T) {
-	covers(t, "WEB-101", "WEB-102")
+	covers(t, "WEB-101", "WEB-102", "WEB-103")
 	chrome, node, helper := browserCheckTools(t)
 	e := terminalEnv(t)
 	_, port := portApp(t)

@@ -84,6 +84,24 @@ terminal's, and the user edits it.
   in its own window, which has no top bar.
 - Without `--allow-terminal` there is still no port to open, and no button.
 
+## In a tab of the Web UI
+
+Requested once the list was in the top bar: opening a port shows it in a tab of
+`/_views/`, as the Table viewer and launched services are, not in a browser tab.
+
+- **The tab's address** is the Web UI's `/_auth/port`, which hands out a ticket,
+  so reloading the page of tabs signs the port in again.
+- **The cookie:** `pPORT.localhost` is another site than `localhost`, and
+  Chromium sends no `SameSite=Lax` cookie to a frame of one. It does send
+  `SameSite=None; Secure; Partitioned`, over plain HTTP at these names too. Only
+  a session that begins in a frame gets it. Safari and Firefox are untried; one
+  that drops the cookie is offered a browser tab.
+- **Refusing frames:** Jupyter and others do, so for such a session the relay
+  replaces what the program says of frames.
+- **Not covered:** cookies that a page's script sets without those attributes.
+- **After signing in**, a redirect to a port was blocked by the sign-in form's
+  `form-action`, in a browser tab too. A page in between now leads on.
+
 ## Settled while building
 
 - **Browsers:** Chromium 161 opens `*.localhost`, WebSocket included. Safari

@@ -194,7 +194,7 @@ const load = (file, { opener = null, stubs = true, stored = '', height = '', hid
           if (action === 'add') { server.ports = [...server.ports, { state: 'stopped', ...asked }]; return Promise.resolve({ ok: true, status: 204 }); }
           if (action === 'edit') { server.ports = server.ports.map((port) => (port.port === asked.port ? { ...port, ...asked } : port)); return Promise.resolve({ ok: true, status: 204 }); }
           if (action === 'remove') { server.ports = server.ports.filter((port) => port.port !== asked.port); return Promise.resolve({ ok: true, status: 204 }); }
-          const answer = action === 'open' ? { url: 'http://p' + (asked.port || new URL(asked.address).port) + '.localhost:9/enter', port: asked.port || Number(new URL(asked.address).port) }
+          const answer = action === 'open' ? { url: 'http://p' + (asked.port || new URL(asked.address).port) + '.localhost:9/enter', tab: '/_auth/port?port=' + (asked.port || new URL(asked.address).port), name: server.ports?.find((port) => port.port === asked.port)?.name, port: asked.port || Number(new URL(asked.address).port) }
             : action === 'find' ? { ports: asked.addresses.filter((text) => server.listening?.[new URL(text).host]).map((text) => ({ address: text, ...server.listening[new URL(text).host] })) }
             : { ports: server.ports || [], ...(server.portsUnavailable ? { unavailable: server.portsUnavailable } : {}) };
           return Promise.resolve({ ok: true, status: 200, json: async () => answer });
@@ -545,6 +545,23 @@ const load = (file, { opener = null, stubs = true, stored = '', height = '', hid
     press('Open', 5173);
     await wait(10);
     assert.deepEqual(asked('open').at(-1), { port: 5173 });
+
+    // On a page with tabs of the Web UI it opens there, under its name; with a modifier,
+    // in a browser tab still.
+    const within = [], { opensViewTabs, openViewTab } = p.window, browserTabs = tabs.length;
+    p.window.opensViewTabs = () => true;
+    p.window.openViewTab = (href, name) => within.push([href, name]);
+    press('Open', 5173);
+    await wait(10);
+    p.server.ports[0].name = 'front';
+    press('Open', 5173);
+    await wait(10);
+    assert.deepEqual([within, tabs.length], [[['/_auth/port?port=5173', 'Port 5173'], ['/_auth/port?port=5173', 'front']], browserTabs]);
+    follow({ ctrlKey: true }, 'http://127.0.0.1:8888/');
+    await wait(10);
+    assert.deepEqual([within.length, tabs.length], [2, browserTabs + 1]);
+    delete p.server.ports[0].name;
+    Object.assign(p.window, { opensViewTabs, openViewTab });
 
     // A port is added whether it runs or not; what the server refuses stays to be corrected.
     press('Add port');

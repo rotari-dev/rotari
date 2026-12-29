@@ -259,7 +259,7 @@ flowchart LR
    nothing under a basedir.
    `/_terminal/ports` ([internal/webui/terminal_ports.go](../internal/webui/terminal_ports.go)) lists, finds, opens,
    adds, edits, and removes ports that the user's programs listen on; the top bar's **Ports** shows them. The relay ([internal/webui/port_relay.go](../internal/webui/port_relay.go))
-   goes around the whole handler chain: a request for `pPORT.localhost` never reaches the Web UI's guards, sign-in, or
+   shows a port in a browser tab or, with a session made for frames, in a tab of `/_views/`. It goes around the whole handler chain: a request for `pPORT.localhost` never reaches the Web UI's guards, sign-in, or
    routes, and has a session of its own that a ticket from the Web UI starts.
    [internal/portlistener](../internal/portlistener/) says for each connection whose the port is, and
    [internal/openedports](../internal/openedports/) keeps the list.

@@ -1,5 +1,5 @@
-// The page at /_views/: the rotari page and the Table viewers and launched apps opened
-// from it, each in an iframe behind a tab. A rotari link loads a new page, which would
+// The page at /_views/: the rotari page and the Table viewers, launched apps, and ports
+// opened from it, each in an iframe behind a tab. A rotari link loads a new page, which would
 // reload anything inside it, so the rotari page is a tab like the others.
 //
 // The address's fragment names the rotari page, and, only when arriving, a view to open
@@ -54,11 +54,21 @@
   };
   const launchOf = (address) =>
     new URL(address).pathname.match(/^\/_launch\/([^/]+)\//)?.[1] || "";
-  // viewKey tells whether two addresses are the same view. An app is one view wherever
-  // in it one is.
+  // portOf is the port an address opens. The address leads on to the port's own name,
+  // another site, whose pages this one cannot look into.
+  const portOf = (address) => {
+    const url = new URL(address);
+    return url.pathname === root + "/_auth/port"
+      ? url.searchParams.get("port") || ""
+      : "";
+  };
+  // viewKey tells whether two addresses are the same view. An app, and a port, is one
+  // view wherever in it one is.
   const viewKey = (address) => {
     const launch = launchOf(address);
-    return launch ? "launch " + launch : address;
+    if (launch) return "launch " + launch;
+    const port = portOf(address);
+    return port ? "port " + port : address;
   };
 
   // A tab: address is what was asked for, href where its page is now, and frame its
@@ -272,7 +282,7 @@
     // The first document of an iframe is blank and may be reported as loaded.
     if (href === blank) return;
     tab.closing = false;
-    tab.refused = href === "";
+    tab.refused = href === "" && !portOf(tab.address);
     update();
   };
 
@@ -280,7 +290,10 @@
     if (tab.frame) return;
     const frame = document.createElement("iframe");
     frame.name = tab.windowName || "";
-    frame.allow = "fullscreen; clipboard-read; clipboard-write";
+    // A port's page is not of the site its address is.
+    frame.allow = portOf(tab.address)
+      ? "fullscreen *; clipboard-write *"
+      : "fullscreen; clipboard-read; clipboard-write";
     frame.addEventListener("load", () => loaded(tab));
     frame.src = tab.href;
     tab.frame = frame;
@@ -371,6 +384,15 @@
   // openView shows a view, and says whether it did.
   const openView = (view) => {
     const tab = tabFor(view);
+    if (tab && portOf(tab.address)) {
+      // A port may be asked for at another path than its tab was.
+      const address = localAddress(view.address);
+      if (view.name) tab.name = view.name;
+      if (tab.address !== address) {
+        tab.address = tab.href = address;
+        if (tab.frame) tab.frame.src = address;
+      }
+    }
     if (tab) select(tab);
     return Boolean(tab);
   };

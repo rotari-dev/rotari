@@ -49,6 +49,14 @@ func portApp(t *testing.T) (*httptest.Server, int) {
 		writer.Header().Set("Content-Type", "text/html")
 		_, _ = io.WriteString(writer, "<!doctype html><title>the app</title><p>hello")
 	})
+	// A page that refuses every frame and keeps a sign-in of its own in a cookie.
+	mux.HandleFunc("/guarded", func(writer http.ResponseWriter, _ *http.Request) {
+		writer.Header().Set("Content-Type", "text/html")
+		writer.Header().Set("X-Frame-Options", "DENY")
+		writer.Header().Set("Content-Security-Policy", "frame-ancestors 'none'; img-src 'self'")
+		writer.Header().Set("Set-Cookie", "signed=in; Path=/; SameSite=Strict")
+		_, _ = io.WriteString(writer, "<!doctype html><title>guarded</title><p>guarded")
+	})
 	mux.HandleFunc("/redirect", func(writer http.ResponseWriter, request *http.Request) {
 		writer.Header().Set("Location", fmt.Sprintf("http://localhost:%d/echo?from=redirect", port))
 		writer.WriteHeader(http.StatusFound)
@@ -499,5 +507,88 @@ func TestTerminalPortsAreAddedAndEdited(t *testing.T) {
 	}
 	if got := ports[stopped]; got.Name != "later" || got.Path != "" || got.State != "stopped" || got.Program != "" {
 		t.Errorf("the port that never ran: %+v", got)
+	}
+}
+
+// A tab of the Web UI holds a port's page in a frame. Its session's cookie, and those of
+// the program, are ones a browser sends there; the page may be framed by the Web UI and
+// itself alone, whatever the program says. In a browser tab the program's answer stays.
+func TestTerminalPortInATab(t *testing.T) {
+	covers(t, "WEB-103")
+	e := terminalEnv(t)
+	_, port := portApp(t)
+	base := strings.Replace(e.StartWeb("--allow-terminal"), "127.0.0.1", "localhost", 1)
+	webPort := base[strings.LastIndexByte(base, ':')+1:]
+	relayed := fmt.Sprintf("http://p%d.localhost:%s", port, webPort)
+	browser := portBrowser(t)
+	portRequest(t, browser, http.MethodGet, base+"/_auth/login?token="+launchToken, nil)
+	local := strings.Replace(base, "localhost", "127.0.0.1", 1)
+	headers := map[string]string{"X-Rotari-Token": launchToken, "Content-Type": "application/json"}
+	var opened struct {
+		Tab string `json:"tab"`
+	}
+	got := e.HTTPDo(http.MethodPost, local+"/_terminal/ports/open", headers, fmt.Sprintf(`{"address":"http://127.0.0.1:%d/guarded"}`, port))
+	if err := json.Unmarshal([]byte(got.Body), &opened); err != nil || !strings.HasPrefix(opened.Tab, "/_auth/port?") {
+		t.Fatalf("open = %d %s", got.Status, got.Body)
+	}
+	page, _ := portRequest(t, browser, http.MethodGet, base+"/_views/", nil)
+	if policy := page.Header.Get("Content-Security-Policy"); !strings.Contains(policy, "frame-src 'self' http://*.localhost:"+webPort+";") {
+		t.Errorf("the page of tabs may frame %q", policy)
+	}
+
+	// enter follows the tab's address to the session it starts.
+	enter := func(dest string) (*http.Response, *http.Cookie) {
+		t.Helper()
+		response, body := portRequest(t, browser, http.MethodGet, base+opened.Tab, nil)
+		response, body = portRequest(t, portBrowser(t), http.MethodGet, response.Header.Get("Location"), map[string]string{"Sec-Fetch-Dest": dest})
+		for _, cookie := range response.Cookies() {
+			if cookie.Name == "rotari_port_session_"+webPort {
+				return response, cookie
+			}
+		}
+		t.Fatalf("no session: %d %s", response.StatusCode, body)
+		return nil, nil
+	}
+	with := func(cookie *http.Cookie, path string, headers map[string]string) (*http.Response, string) {
+		t.Helper()
+		all := map[string]string{"Cookie": cookie.Name + "=" + cookie.Value}
+		for name, value := range headers {
+			all[name] = value
+		}
+		return portRequest(t, portBrowser(t), http.MethodGet, relayed+path, all)
+	}
+
+	response, framed := enter("iframe")
+	if !framed.Secure || !framed.Partitioned || framed.SameSite != http.SameSiteNoneMode || !framed.HttpOnly {
+		t.Errorf("a tab's session cookie = %s", framed)
+	}
+	kept := response.Header.Get("Location")
+	if response, _ := with(framed, kept, nil); response.StatusCode != http.StatusSeeOther || response.Header.Get("Location") != "/guarded" {
+		t.Errorf("with the cookie kept = %d to %q", response.StatusCode, response.Header.Get("Location"))
+	}
+	if response, body := portRequest(t, portBrowser(t), http.MethodGet, relayed+kept, nil); response.StatusCode != http.StatusForbidden || !strings.Contains(body, `href="`+relayed+`/guarded" target="_blank"`) {
+		t.Errorf("without the cookie kept = %d %s", response.StatusCode, body)
+	}
+	response, _ = with(framed, "/guarded", nil)
+	policies := strings.Join(response.Header.Values("Content-Security-Policy"), " | ")
+	if want := " img-src 'self' | frame-ancestors 'self' http://localhost:" + webPort + " http://127.0.0.1:" + webPort; response.Header.Get("X-Frame-Options") != "" || strings.TrimSpace(policies) != strings.TrimSpace(want) {
+		t.Errorf("a tab's page: X-Frame-Options %q, policies %q", response.Header.Get("X-Frame-Options"), policies)
+	}
+	if cookie := response.Header.Get("Set-Cookie"); cookie != "signed=in; Path=/; SameSite=None; Secure; Partitioned" {
+		t.Errorf("the program's cookie in a tab = %q", cookie)
+	}
+	for mode, status := range map[string]int{"no-cors": http.StatusForbidden, "navigate": http.StatusOK} {
+		if response, _ := with(framed, "/guarded", map[string]string{"Sec-Fetch-Site": "cross-site", "Sec-Fetch-Mode": mode}); response.StatusCode != status {
+			t.Errorf("%s from another site = %d, want %d", mode, response.StatusCode, status)
+		}
+	}
+
+	_, plain := enter("document")
+	if plain.Secure || plain.Partitioned || plain.SameSite != http.SameSiteLaxMode {
+		t.Errorf("a browser tab's session cookie = %s", plain)
+	}
+	response, _ = with(plain, "/guarded", nil)
+	if response.Header.Get("X-Frame-Options") != "DENY" || response.Header.Get("Content-Security-Policy") != "frame-ancestors 'none'; img-src 'self'" || response.Header.Get("Set-Cookie") != "signed=in; Path=/; SameSite=Strict" {
+		t.Errorf("a browser tab's page = %v", response.Header)
 	}
 }

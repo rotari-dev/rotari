@@ -323,7 +323,7 @@ func (s site) handler() http.Handler {
 	})
 	mux.HandleFunc(launchProxyPrefix, s.serveLaunchProxy)
 	mux.HandleFunc(terminalPrefix, s.serveTerminal)
-	mux.HandleFunc(viewTabsPrefix, serveViewTabs)
+	mux.HandleFunc(viewTabsPrefix, s.serveViewTabs)
 	mux.HandleFunc(serverShutdownPath, s.serveShutdown)
 	mux.HandleFunc(serverUpdateCheckPath, s.serveUpdateCheck)
 	mux.Handle("/", s.baseHandler())
