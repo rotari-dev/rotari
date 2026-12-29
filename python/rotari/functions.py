@@ -6,12 +6,12 @@ import functools
 import hashlib
 import inspect
 import io
+import json
 import os
 import pathlib
 import pickle
 import shutil
 import sys
-import time
 import types
 import uuid
 from collections.abc import Callable, Iterable, Mapping, Sequence
@@ -21,6 +21,8 @@ from .client import Job, Rotari, Run
 
 CALL_FILE = "call.pkl"
 RESULT_FILE = "function-result.pkl"
+DETAILS_FILE = "call.json"
+_RUNNER = ("-m", "rotari._function_job")
 
 # These start several tasks from one command, or add nothing to run.
 _REFUSED_OPTIONS = (
@@ -45,25 +47,35 @@ class FunctionJobError(RuntimeError):
 
 @dataclass(frozen=True)
 class FunctionJob(Job):
-    """A queued function call returned by add_function."""
+    """A job that calls a function, from add_function or map_function."""
+
+    # The number of items a map_function job has, else None.
+    _items: int | None = field(default=None, repr=False)
 
     def result(self, run: Run | str | None = None) -> object:
         """Wait for the run to end; return the function's value or raise its exception.
 
-        That is the last run with this job, such as a retry; ``run`` names an
-        earlier one. Loading a result unpickles it, which can run code: use only
-        state directories you trust.
+        That is the run the job was listed from, or else the last run with this
+        job, such as a retry; ``run`` names another. A map_function job returns
+        the list of its items' values. Loading a result unpickles it, which can
+        run code: use only state directories you trust.
         """
 
-        return _outcomes(self._project(), [(self, 1)], run, False)[0]
+        values = _outcomes(self._project(), [self], run or self._run_id, False)
+        return values[0] if self._items is None else values
+
+    def saved_at(self) -> float:
+        """Return when the job's call was saved, in seconds since the epoch."""
+
+        return pathlib.Path(self.command[3], CALL_FILE).stat().st_mtime
 
 
 @dataclass(frozen=True)
 class FunctionJobs:
     """The jobs of one map_function call, in the order of its items."""
 
-    jobs: tuple[Job, ...]
-    _counts: tuple[int, ...] = field(repr=False)
+    name: str
+    jobs: tuple[FunctionJob, ...]
     _client: Rotari = field(repr=False, compare=False)
 
     def results(
@@ -75,8 +87,45 @@ class FunctionJobs:
         each exception in its item's place.
         """
 
-        parts = list(zip(self.jobs, self._counts, strict=True))
-        return _outcomes(self._client, parts, run, return_exceptions)
+        run = run or self.jobs[0]._run_id
+        return _outcomes(self._client, self.jobs, run, return_exceptions)
+
+    @classmethod
+    def find(
+        cls, jobs: Iterable[Job], name: str, client: Rotari
+    ) -> FunctionJobs | None:
+        """Collect the jobs of the map_function call with this name."""
+
+        parts = {}
+        for job in jobs:
+            details = _details(job) if isinstance(job, FunctionJob) else {}
+            if details.get("map_name") == name:
+                parts[details["part"]] = job
+                expected = details["parts"]
+        if not parts:
+            return None
+        if len(parts) != expected:
+            raise ValueError(f"only {len(parts)} of {expected} jobs of {name} are left")
+        return cls(name, tuple(parts[index] for index in sorted(parts)), client)
+
+
+def function_job(job: Job) -> FunctionJob | None:
+    """Return a job as a FunctionJob if its command calls a saved function."""
+
+    if job.command[1:3] != _RUNNER or len(job.command) != 5:
+        return None
+    values = {item.name: getattr(job, item.name) for item in fields(Job)}
+    return FunctionJob(**values, _items=_details(job).get("items"))
+
+
+def _details(job: Job) -> dict:
+    """Read what listing needs, without unpickling the call."""
+
+    try:
+        text = pathlib.Path(job.command[3], DETAILS_FILE).read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return {}
+    return json.loads(text)
 
 
 def file_digest(path: str) -> str | None:
@@ -118,8 +167,7 @@ def add_function(
     values += [f"{key}={short(value)}" for key, value in keywords.items()]
     label = f"{name}({', '.join(values)})"
     options = {"job_name": f"{_job_name(name)}-{job_id[:6]}", **options}
-    job = _add(client, function, [(tuple(args), keywords)], label, job_id, options)
-    return FunctionJob(**{item.name: getattr(job, item.name) for item in fields(job)})
+    return _add(client, function, [(tuple(args), keywords)], label, job_id, options)
 
 
 def map_function(
@@ -139,10 +187,12 @@ def map_function(
     if not items:
         raise ValueError("map_function requires at least one item")
     name = _function_name(function)
-    prefix = options.get("job_name") or f"{_job_name(name)}-{uuid.uuid4().hex[:6]}"
+    prefix = (
+        str(options.get("job_name") or "")
+        or f"{_job_name(name)}-{uuid.uuid4().hex[:6]}"
+    )
     num_jobs = min(num_jobs, len(items))
-    jobs: list[Job] = []
-    counts: list[int] = []
+    jobs: list[FunctionJob] = []
     try:
         for index in range(num_jobs):
             start = len(items) * index // num_jobs
@@ -151,6 +201,12 @@ def map_function(
             calls = [((item,), {}) for item in items[start:end]]
             job_options = {**options, "job_name": f"{prefix}-{index}"}
             job_id = uuid.uuid4().hex
+            details = {
+                "map_name": prefix,
+                "part": index,
+                "parts": num_jobs,
+                "items": end - start,
+            }
             jobs.append(
                 _add(
                     client,
@@ -161,16 +217,16 @@ def map_function(
                     job_options,
                     start,
                     num_workers,
+                    details,
                 )
             )
-            counts.append(end - start)
     except BaseException:
         if jobs:
             client.remove(jobs)
             for job in jobs:
                 shutil.rmtree(job.command[3])
         raise
-    return FunctionJobs(tuple(jobs), tuple(counts), client)
+    return FunctionJobs(prefix, tuple(jobs), client)
 
 
 def _add(
@@ -182,7 +238,8 @@ def _add(
     options: Mapping[str, object],
     first_item: int | None = None,
     num_workers: int = 1,
-) -> Job:
+    details: Mapping[str, object] | None = None,
+) -> FunctionJob:
     refused = [name for name in _REFUSED_OPTIONS if options.get(name)]
     if refused:
         raise TypeError(f"function jobs do not support: {', '.join(refused)}")
@@ -211,8 +268,11 @@ def _add(
     directory.mkdir(parents=True)
     try:
         write_file(directory / CALL_FILE, pickle.dumps(saved))
-        command = [sys.executable, "-m", "rotari._function_job", str(directory), label]
-        return client.add(command, **options)
+        write_file(directory / DETAILS_FILE, json.dumps(details or {}).encode())
+        command = [sys.executable, *_RUNNER, str(directory), label]
+        job = function_job(client.add(command, **options))
+        assert job is not None
+        return job
     except BaseException:
         shutil.rmtree(directory)
         raise
@@ -366,48 +426,33 @@ def _is_plain(value: object, limit: int) -> bool:
 
 def _outcomes(
     client: Rotari,
-    parts: Sequence[tuple[Job, int]],
+    jobs: Sequence[FunctionJob],
     run: Run | str | None,
     return_exceptions: bool,
 ) -> list[object]:
-    jobs = [job for job, _ in parts]
-    run_id = _latest_run(client, jobs) if run is None else client._run_id("result", run)
+    if run is None:
+        from .handles import last_run_with
+
+        run = last_run_with(client, jobs)
+        if run is None:
+            raise ValueError(
+                f"job {jobs[0].name} has not been run; start it with run()"
+            )
+    run_id = client._run_id("result", run)
     client.wait([run_id])
     shown = client._json_object("show", {"run_id": run_id})
     items = {item["job_id"]: item for item in shown["jobs"]}
     values: list[object] = []
-    for job, count in parts:
+    for job in jobs:
         if job.id not in items:
             raise ValueError(f"job {job.name} is not in run {run_id}")
-        for value, error in _job_outcomes(client, shown, items[job.id], count):
+        for value, error in _job_outcomes(
+            client, shown, items[job.id], job._items or 1
+        ):
             if error is not None and not return_exceptions:
                 raise error
             values.append(value if error is None else error)
     return values
-
-
-def _latest_run(client: Rotari, jobs: Sequence[Job]) -> str:
-    """Find the last started run that has the jobs, whoever started it."""
-
-    def order(row: Mapping[str, object]) -> tuple[str, int]:
-        started = client._started_runs
-        run_id = str(row["run_id"])
-        return str(row["started_at"]), (
-            started.index(run_id) if run_id in started else -1
-        )
-
-    wanted = {job.id for job in jobs}
-    # Runs from before the job was added cannot have it; allow for clocks that differ.
-    saved_at = os.stat(pathlib.Path(jobs[0].command[3], CALL_FILE)).st_mtime
-    added = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(saved_at - 3600))
-    for row in sorted(client.runs(), key=order, reverse=True):
-        if str(row["started_at"]) < added:
-            break
-        run_id = str(row["run_id"])
-        shown = client._json_object("show", {"run_id": run_id})
-        if wanted <= {item["job_id"] for item in shown.get("jobs", ())}:
-            return run_id
-    raise ValueError(f"job {jobs[0].name} has not been run; start it with run()")
 
 
 def _job_outcomes(

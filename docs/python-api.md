@@ -9,8 +9,13 @@ and `command`; `Run` has `id` and `name`. For a matrix addition, `Job.id` and
 return `CommandResult` unless otherwise noted. Command options are generated
 from the rotari CLI schema.
 
+`Rotari.list_runs()` and `Rotari.get_run(name=None)` return `Run` handles;
+`Rotari.list_jobs(run=None, failed=False)`, `Run.list_jobs(failed=False)`, and
+`Rotari.get_job(name, run=None)` return `Job` handles, with the `state` they had
+then. See [Finding runs and jobs again](PYTHON_CLIENT.md#finding-runs-and-jobs-again).
+
 `Rotari.add_function()` returns a `FunctionJob`, a `Job` with
-`result(run=None)`; `Rotari.map_function()` returns `FunctionJobs`, with `jobs`
+`result(run=None)`; `Rotari.map_function()` and `Rotari.get_function_jobs(name, run=None)` return `FunctionJobs`, with `name`, `jobs`,
 and `results(run=None, return_exceptions=False)`. See
 [Python functions as jobs](PYTHON_CLIENT.md#python-functions-as-jobs).
 

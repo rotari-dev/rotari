@@ -95,6 +95,9 @@ they do not raise `RotariError` or make a successful job retryable.
 | `remove(target=None, **options)` | Remove a job, a list of jobs, or a CLI selection from the queue. |
 | `copy(target=None, **options)` | Copy jobs from a saved run into the queue. For a nonempty destination, choose `append=True` or `overwrite=True`; Python does not prompt. |
 | `run(**options)` / `retry(**options)` | Start a run (or retry selected work) and return a `Run`. `run_id=...` builds from that saved run without changing the next queue. Pass `async_=True` to return after starting it. |
+| `list_runs()` / `get_run(name=None)` | List the project's saved runs as `Run` handles, the last started first, or get one by ID or name (default: the last). |
+| `list_jobs(run=None, failed=False)` / `get_job(name, run=None)` | List a run's jobs, or without a run the queued ones, as `Job` handles, or get one by ID or name. |
+| `get_function_jobs(name, run=None)` | Experimental: get the jobs of one `map_function()` call by their common name. |
 | `continue_run(target=None, **options)` | Continue an interrupted run under a replacement coordinator and return its existing `Run`; pass a run ID or `Run` as `target`. With `dry_run=True`, return the read-only preview as a `CommandResult`. |
 | `check(**options)` | Return a JSON readiness dict even when the project is not runnable. |
 | `reset(**options)` | Clear queued work for the next run without changing an active or interrupted run. |
@@ -360,6 +363,31 @@ rotari schema --json
 See the [Python API reference](python-api.md) for every client command and its
 schema-generated options.
 
+## Finding runs and jobs again
+
+A script that starts a long run can end; the jobs go on. A later one can list
+the project's runs and their jobs and use them as if it had started them:
+
+```python
+rotari = Rotari(project="experiment")
+for run in rotari.list_runs():  # the last started first
+    print(run.id, run.name, run.state)
+
+run = rotari.get_run()  # the last one; or give an ID or name
+for job in run.list_jobs():
+    print(job.name, job.state)
+```
+
+`rotari.get_job("train")` finds a job by ID or name, in the last run that has it
+or else in the queue; with `run=...` it looks only in that run.
+`rotari.list_jobs()` lists the queued jobs. `run.list_jobs(failed=True)` lists
+failed jobs only.
+
+`state` is the state at the time of listing. A job from a run's list, or found
+in a run, keeps to that run: its `show()` and `result()` are of that run even
+after a retry. `runs()` and `jobs()` are different: they return the rows of the
+`rotari runs` and `rotari jobs` commands, which cover recent work only.
+
 ## Python functions as jobs
 
 This feature is experimental: its methods and saved files may change.
@@ -423,6 +451,18 @@ of values of all jobs of one `map_function()`.
 
 Both find the last run that has the job, such as a retry, and wait for that
 whole run to end. To read an earlier run instead, pass it: `job.result(run)`.
+
+The script that added a job need not stay open. Another one gets the job by its
+name, or from [the run's list](#finding-runs-and-jobs-again):
+
+```python
+rotari.get_job("train-3f9a1c").result()
+rotari.get_function_jobs("evaluate-8b20d7").results()
+```
+
+The second name is that of the `map_function()` jobs without the number at the
+end; `jobs.name` gives it too. One job of such a call, as in a run's list,
+returns the list of its own items' values.
 
 They raise what the function raised, with the job's traceback as its cause, or
 `FunctionJobError` when there is no result, such as after a timeout.

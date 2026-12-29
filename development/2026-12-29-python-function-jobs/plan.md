@@ -37,6 +37,13 @@ and functions and commands in one run.
   `ROTARI_FUNCTION_ALLOW_STALE=1`.
 - **The log says what ran.** The function with its file and line, each call,
   and the type of what it returned, with small plain values themselves.
+- **`result()` finds the run itself**: the last started one with the job, so a
+  retry from any interface counts. A job taken from a run's list keeps to that
+  run.
+- **`list_*` and `get_*` return handles** for commands and functions alike, so a
+  value can be read after the script that added the job has ended. `runs()` and
+  `jobs()` already return rows, hence the names. Only `failed` filters: `show`
+  accepts no other filter with JSON, and the client must not repeat the rules.
 
 ## Not included
 

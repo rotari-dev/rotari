@@ -190,12 +190,19 @@ class CommandResult:
 
 @dataclass(frozen=True)
 class Job(CommandResult):
-    """A queued command returned by add; matrix additions have no single ID."""
+    """A job returned by add, get_job, or list_jobs.
+
+    A matrix addition has no single ID. ``state`` is the job's state when it was
+    listed or looked up; it is not updated.
+    """
 
     id: str | None
     name: str | None
     command: tuple[str, ...]
     _client: Rotari | None = field(default=None, repr=False, compare=False)
+    state: str | None = None
+    # The run a job was listed from, whose results it shows.
+    _run_id: str | None = field(default=None, repr=False)
 
     @property
     def job_id(self) -> str | None:
@@ -206,7 +213,7 @@ class Job(CommandResult):
         return self.name
 
     def show(self, *, run: Run | str | None = None) -> dict[str, object]:
-        return self._project().show(self, run=run)
+        return self._project().show(self, run=run or self._run_id)
 
     def cancel(self) -> CommandResult:
         return self._project().cancel(self)
@@ -228,11 +235,16 @@ class Job(CommandResult):
 
 @dataclass(frozen=True)
 class Run(CommandResult):
-    """A run handle, whether started by a run request or continued."""
+    """A run handle, whether started, continued, looked up, or listed.
+
+    ``state`` is the run's lifecycle, as ``rotari runs`` gives it, when it was
+    listed or looked up; a run whose jobs succeeded is ``finished``.
+    """
 
     id: str
     name: str | None
     _client: Rotari | None = field(default=None, repr=False, compare=False)
+    state: str | None = None
 
     @property
     def run_id(self) -> str:
@@ -247,6 +259,11 @@ class Run(CommandResult):
 
     def show(self) -> dict[str, object]:
         return self._project().show(self)
+
+    def list_jobs(self, *, failed: bool = False) -> list[Job]:
+        """List the run's jobs in queue order, or only its failed ones."""
+
+        return self._project().list_jobs(self, failed=failed)
 
     def cancel(self, *, wait: bool = False) -> CommandResult:
         return self._project().cancel(self, wait=wait)
@@ -699,6 +716,55 @@ class Rotari:
         arguments = build_command_arguments("stickies", {**options, "json": True}, args)
         arguments.insert(1, action)
         return self._decode_object(self.command(*arguments), f"stickies {action}")
+
+    def list_runs(self) -> list[Run]:
+        """List the project's saved runs, the last started first."""
+
+        from .handles import list_runs
+
+        return list_runs(self)
+
+    def get_run(self, name: str | None = None) -> Run:
+        """Return the last started run, or the last one with this ID or name."""
+
+        from .handles import get_run
+
+        return get_run(self, name)
+
+    def list_jobs(
+        self, run: Run | str | None = None, *, failed: bool = False
+    ) -> list[Job]:
+        """List a run's jobs, or without a run the queued ones, in queue order.
+
+        A job that calls a function is a ``FunctionJob``. An array's tasks are
+        separate jobs in a run and one job in the queue.
+        """
+
+        from .handles import list_jobs
+
+        return list_jobs(self, run, failed=failed)
+
+    def get_job(self, name: str, run: Run | str | None = None) -> Job:
+        """Return the job with this ID or name.
+
+        Without a run, look in the last started run that has it, then in the queue.
+        """
+
+        from .handles import get_job
+
+        return get_job(self, name, run)
+
+    def get_function_jobs(
+        self, name: str, run: Run | str | None = None
+    ) -> FunctionJobs:
+        """Return the jobs of one map_function call by their common name.
+
+        That is the jobs' name without the number at its end.
+        """
+
+        from .handles import get_function_jobs
+
+        return get_function_jobs(self, name, run)
 
     @overload
     def wait(self, selector: Run, **options: object) -> dict[str, object]: ...
