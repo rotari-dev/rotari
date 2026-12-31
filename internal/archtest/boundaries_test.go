@@ -192,8 +192,9 @@ var boundaryRules = []boundaryRule{
 	{
 		pkg:    "conformance",
 		reason: "conformance checks the binary and Web API from outside the code",
-		// conformance/support is the conformance packages' own harness,
-		// which also imports only the standard library.
+		// conformance/support is the conformance packages' own harness.
+		// This rule covers only the root package: the harness and the
+		// subdirectories may import internal packages for state files.
 		allowed:      []string{"conformance/support"},
 		standardOnly: true,
 		withTests:    true,

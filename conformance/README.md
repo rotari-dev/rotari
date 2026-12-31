@@ -8,6 +8,28 @@ Maintainer notes on test strategy and coverage are indexed in
 [docs/internal](../docs/internal/README.md). Package-specific run instructions
 remain beside their tests.
 
+## Where a test belongs
+
+| What the test checks | Where it goes |
+| --- | --- |
+| Behavior rotari promises, visible through the binary or Web API | Here, in the directory of its contract page, with `covers(t, "ID")` |
+| CLI code that is not a promise by itself, or a condition that is hard to cause from outside: flag helpers, agreement between internal lists, injected failures | `cmd/rotari/*_test.go`, calling the functions in process |
+| Logic owned by an `internal/` package | Beside that package |
+
+When a behavior fits both of the first two rows, put the promise here and keep
+in `cmd/rotari` only the cases this suite does not reach. Do not repeat the
+same cases in both.
+
+## Imports
+
+The root `conformance` package imports only the standard library and
+`conformance/support`; `internal/archtest` enforces this. The harness and the
+tests in the subdirectories may also import other modules, such as a WebSocket
+client, and `internal/` packages, to prepare or read state files or to reuse a
+small helper. Run the behavior under test through the binary or Web API, not
+by calling the implementation. Moving an `internal/` package can require
+updating those imports, but should not change what a test expects.
+
 ## Golden outputs
 
 `golden_test.go` compares stable representative CLI output with the files in

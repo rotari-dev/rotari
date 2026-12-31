@@ -192,8 +192,8 @@ The import-level parts of these rules (what `internal/model`, `internal/state`,
 `internal/executor`, `internal/run`, `internal/runlineage`,
 `internal/jobfilter`, `internal/artifact`, `internal/sourcerev`,
 `internal/launcher`, `internal/trustedfile`, `internal/tableview`, `internal/pathglob`, `internal/hostreport`, `internal/probehosts`, and `internal/periodic` may import, no `internal` package importing `cmd/`, and
-`conformance` importing only the standard library and its harness
-`conformance/support`) are enforced by
+the root `conformance` package, not its subdirectories, importing only the
+standard library and its harness `conformance/support`) are enforced by
 [`internal/archtest/boundaries_test.go`](../internal/archtest/boundaries_test.go).
 Change a rule there in the same change as this list.
 

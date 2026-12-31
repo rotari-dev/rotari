@@ -47,9 +47,10 @@ files are split into subdirectories.
 
 [`conformance/`](../conformance/) tests these rules from outside the code: it
 builds `cmd/rotari`, runs it with an isolated environment, and uses the Web
-API, importing only the standard library. Its tests pass unchanged across
-package-level refactoring, so a failure there means user-visible behavior
-changed.
+API. Some tests import `internal/` packages to prepare or read state, so moving
+a package can require updating imports, but a failing test means user-visible
+behavior changed. [`conformance/README.md`](../conformance/README.md) says which
+tests belong there and which beside the code.
 
 - Keep the filesystem as the source of truth; registry and in-memory state are
   only indexes or coordination helpers. The main persistence boundary is
