@@ -11,10 +11,14 @@ const expandedMatrixGroups = {};
 const matrixAxes = {};
 
 // matrixJobState classifies a job like the job table: a result decides
-// success, blocked, or failed; a job without one is running while the run is.
+// success, blocked, or failed; one without is running only when its displayed
+// status says so, not while it waits.
 function matrixJobState(job, running) {
   const result = job.result;
-  if (!result) return running ? "running" : "pending";
+  if (!result)
+    return statusTone(jobDisplayStatus(job, { running: running })) === "run"
+      ? "running"
+      : "pending";
   if (result.accepted || result.exit_code === 0) return "success";
   if ((result.error || "").startsWith("blocked")) return "blocked";
   return "failed";
@@ -426,10 +430,10 @@ function openMatrixCell(cell) {
 // hidden.
 function restoreMatrixActions() {
   if (!openMatrixCellKey) return;
-  const cell = Array.from(document.querySelectorAll("td.matrix-cell")).find(
+  const cell = Array.from(document.querySelectorAll("[data-cell-key]")).find(
     (candidate) =>
       candidate.dataset.cellKey === openMatrixCellKey &&
-      !candidate.closest(".matrix-content[hidden]"),
+      !candidate.closest(".matrix-content[hidden], .run-graphic.collapsed"),
   );
   const box = document.getElementById("matrix-actions");
   if (!cell) {
@@ -447,7 +451,7 @@ document.addEventListener("click", (event) => {
     openMatrixCellKey &&
     target.closest &&
     !target.closest("#matrix-actions") &&
-    !target.closest("td.matrix-cell")
+    !target.closest("[data-cell-key]")
   ) {
     closeMatrixActions();
   }

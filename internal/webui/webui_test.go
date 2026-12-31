@@ -2247,6 +2247,7 @@ func TestStylesAndScriptsTakeColoursFromTokens(t *testing.T) {
 		"web_app_tables.js":        webAppTablesJS,
 		"web_app_charts.js":        webAppChartsJS,
 		"web_app_matrix.js":        webAppMatrixJS,
+		"web_app_graph.js":         webAppGraphJS,
 		"web_app_notifications.js": webAppNotificationsJS,
 		"web_app_search.js":        webAppSearchJS,
 		"web_app_stickies.js":      webAppStickiesJS,

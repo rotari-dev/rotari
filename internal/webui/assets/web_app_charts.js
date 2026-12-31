@@ -18,9 +18,9 @@ function runLoadSummary(run) {
   );
 }
 
-// The run page's sections: failure causes, job timeline, load average, and
+// The run page's sections: failure causes, dependencies, job timeline, load average, and
 // output word cloud. renderRunGraphics draws them whole, above the jobs
-// table. Failure causes and the job timeline start open and the others
+// table. The first three start open and the others
 // closed; a section the viewer opens or closes stays so in this browser
 // (runSectionOpen).
 /**
@@ -71,7 +71,7 @@ function runSectionOpen(kind) {
   const stored = storedRunSections()[kind];
   return typeof stored === "boolean"
     ? stored
-    : kind === "job-timeline" || kind === "failure-causes";
+    : ["job-timeline", "failure-causes", "job-graph"].includes(kind);
 }
 /**
  * @param {string} kind
@@ -872,6 +872,7 @@ function renderRunGraphics() {
   const latest = latestRun(queue);
   const sections = [
     failureCausesSection(run, runID, !!latest && latest.run_id === runID),
+    jobGraphSection(run),
     jobTimelineSection(run),
     loadAverageSection(run),
     outputWordCloudSection(queue, runID),

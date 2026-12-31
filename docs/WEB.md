@@ -201,6 +201,14 @@ the [FAQ](FAQ.md#is-rotari-web-safe-to-expose-beyond-127001).
   run list and on its page, which gives each job's PASS or FAIL with its
   cause, fix, and missing `expect_written` patterns, and links to the real
   run `--then-run` started or says why none started.
+- **Dependencies:** a run page draws the run's dependencies as a graph, when
+  it has any. An array or a matrix is one box with a cell per task or
+  combination, coloured by status, or a bar of statuses above 200 cells. A
+  thin line waits for all of the other box, a thick one for matching jobs
+  ([`--depends-on-task`](RUNNING.md#task-to-task-dependencies)), and a dashed one only for the finish.
+  Point at a cell to light the jobs it waits for and those waiting for it; on
+  a failed job this reaches everything the failure blocked, and on a blocked
+  job it leads back to the failure. Click a cell for the job's actions.
 - **Recently viewed:** the sidebar lists the run and project pages you opened
   last, from any state directory, so you can go back to a run after looking at
   **History search** or another page. The one before the current page is at the

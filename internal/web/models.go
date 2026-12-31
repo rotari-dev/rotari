@@ -46,8 +46,10 @@ type Run struct {
 	Notes    []model.RunNote `json:"notes,omitempty"`
 	Timeline []TimelinePoint `json:"timeline,omitempty"`
 	// Lanes are the jobs' spans for the run page's job timeline.
-	Lanes   []JobLane `json:"lanes,omitempty"`
-	Running bool      `json:"running"`
+	Lanes []JobLane `json:"lanes,omitempty"`
+	// Graph is the jobs' dependencies, nil when they have none.
+	Graph   *Graph `json:"graph,omitempty"`
+	Running bool   `json:"running"`
 	// Waits counts an active run's waits by kind and its executors'
 	// occupied slots, as status --json does.
 	Waits *runview.WaitSummary `json:"waits,omitempty"`
@@ -164,6 +166,11 @@ type Job struct {
 	// model.FormatRunNote describes it without the job, naming the attempt
 	// when it is not the job's latest.
 	NoteLabels []string `json:"note_labels,omitempty"`
+	// prerequisites and finishedPrerequisites are the job IDs DependsOn and
+	// DependsOnFinished resolved to, and arrayGroup the ID of the task's
+	// array; BuildGraph reads them.
+	prerequisites, finishedPrerequisites []string
+	arrayGroup                           string
 	// lineageStatus is the job's runview.LineageStatus for the run summary.
 	lineageStatus string
 	// startedAt is when the attempt SubmittedAt names started running

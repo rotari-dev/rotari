@@ -630,6 +630,7 @@ internal/webui/assets/
 ├── web_app_tables.js
 ├── web_app_charts.js
 ├── web_app_matrix.js
+├── web_app_graph.js
 ├── web_app_notifications.js
 ├── web_app_search.js
 ├── web_app_bootstrap.js
@@ -656,10 +657,11 @@ order and delivered as one script; they intentionally share the global scope:
 10. `web_app_tables.js`
 11. `web_app_charts.js`
 12. `web_app_matrix.js`
-13. `web_app_notifications.js`
-14. `web_app_search.js`
-15. `web_app_activity.js`
-16. `web_app_bootstrap.js`
+13. `web_app_graph.js`
+14. `web_app_notifications.js`
+15. `web_app_search.js`
+16. `web_app_activity.js`
+17. `web_app_bootstrap.js`
 
 The local Highlight.js browser bundle is generated from the pinned
 `@highlightjs/cdn-assets` package (`package.json` and `package-lock.json`) by
@@ -1248,7 +1250,8 @@ combination. Cells are keyed by values in dimension order, so any axis choice
 finds the same jobs. Expansion and axis choices are kept per group while the
 page is open. A cell takes the worst state of its jobs (array tasks share a
 cell and show `succeeded/total`), classified from the same resolved `result`
-as the jobs table. Clicking a cell opens a box, attached to `document.body` so
+as the jobs table; a job without a result is `running` only when its displayed
+status is, and otherwise `pending`. Clicking a cell opens a box, attached to `document.body` so
 the periodic re-render does not remove it, that lists each of the cell's jobs
 with a job-name copy button and a copy of its table row's action buttons plus
 `Show in table`. A copy presses the button at the same position in the current
@@ -1258,6 +1261,35 @@ re-rendered cell, rebuilds it when the cell's jobs changed, or closes it when
 the cell is gone or collapsed. Jobs whose matrix provenance was cleared by a
 partial copy or change appear only in the table. Covered by `TestWebRunViewDrawsMatrixGrid` in
 [cmd/rotari/web_test.go](../cmd/rotari/web_test.go).
+
+**WEB-107** `/api/run` gives a run whose jobs depend on each other a `graph`
+(`BuildGraph` in [graph.go](../internal/web/graph.go)), folded from the
+prerequisites the run itself uses (`model.QueueToJobs`). A node is a plain job,
+a whole array, or a whole matrix (`kind` `job`, `array`, `matrix`; a matrix of
+arrays is a matrix), with its `job_ids`. An edge goes from the node waited for
+(`from`) to the one that waits (`to`), both indexes of `nodes`, with
+`finished` when only the finish counts, whatever the result. Its `links` are
+the pairs of `job_ids` indexes that depend on each other, absent when every job
+of one waits for every job of the other. `unconnected` counts the jobs of nodes
+without any dependency, which are left out. A run without dependencies has no
+`graph`. Covered by `TestRunDetailGivesTheDependencyGraph` in
+[dependency_graph_test.go](../conformance/05-web/dependency_graph_test.go) and
+`TestBuildGraph` in [graph_test.go](../internal/web/graph_test.go).
+
+The run page draws it as its Dependencies section, open by default, between
+the failure causes and the job timeline
+([web_app_graph.js](../internal/webui/assets/web_app_graph.js)). Nodes stand in
+columns by dependency depth; folding can close a cycle the jobs do not have,
+and the edge that closes it does not count for the depth. A matrix has a cell
+per combination, laid out by its first two dimensions, and an array a cell per
+task; above 200 cells the node has a bar with a segment per status instead. A
+cell takes its jobs' most notable displayed status, by the shared status tones.
+Pointing at a cell or a plain job lights the jobs it waits for and those that
+wait for it, one step each way and further through blocked jobs. Clicking a
+cell opens the matrix grid's action box, or, for more than 20 jobs, shows the
+most notable one's row. The highlight and the scroll position survive the
+periodic re-render. Covered by `TestWebRunViewDrawsDependencyGraph` in
+[web_graph_test.go](../cmd/rotari/web_graph_test.go).
 
 Long values in the Command, Working directory, Dependencies, and Executor
 options columns of the job and queue tables start clamped to three lines, and

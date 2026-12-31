@@ -136,7 +136,7 @@ func LoadQueueState(loader QueueLoader) (QueueState, error) {
 			Lifecycle: lifecycle, HeartbeatWarning: heartbeatWarning, ClientStatus: clientStatus,
 			Interruption: interruption, Released: released, ReleasedLabel: releasedLabel,
 			ClientLabel: runview.ClientStatusLabel(clientStatus),
-			CWD:         context.CWD, Context: context, Timeline: buildTimeline(summary, jobs, context.LoadSamples), Lanes: BuildJobLanes(summary.FinishedAt, timelineInputs(jobs)), Running: phase == project.RunPhaseRunning, Waits: waits,
+			CWD:         context.CWD, Context: context, Timeline: buildTimeline(summary, jobs, context.LoadSamples), Lanes: BuildJobLanes(summary.FinishedAt, timelineInputs(jobs)), Graph: BuildGraph(jobs), Running: phase == project.RunPhaseRunning, Waits: waits,
 			Sources: sources, SourceLabels: sourceLabels(sources), Notes: notes, Smoke: smokeRun,
 		})
 	}
@@ -271,6 +271,7 @@ func LoadJobs(store state.Store, runDir string, files state.RunSnapshot, selecte
 			return Job{}, fmt.Errorf("job %q: %w", jobSpec.ID, finalErr)
 		}
 		job := Job{ID: jobSpec.ID, AttemptID: attemptID, AttemptDir: jobDir, Name: jobSpec.Name, Stage: jobSpec.Stage, Tags: jobSpec.Tags, GPUs: jobSpec.GPUs, CPUs: jobSpec.CPUs, Command: jobSpec.Command, Environment: jobSpec.Environment, WorkingDirectory: jobSpec.WorkingDirectory, Executor: jobSpec.Executor, ExecutorOptions: jobSpec.ExecutorOptions, LogMode: jobSpec.LogMode, DependsOn: jobSpec.DependsOn, DependsOnFinished: jobSpec.DependsOnFinished, DependsOnTask: jobSpec.DependsOnTask, DependsOnTaskFinished: jobSpec.DependsOnTaskFinished, Origin: origin, ArrayTaskID: jobSpec.ArrayTaskID, ArrayFirst: jobSpec.ArrayFirst, ArrayLast: jobSpec.ArrayLast, ArrayConcurrency: jobSpec.ArrayConcurrency, SchedulerState: attempt.SchedulerState, Final: final}
+		job.prerequisites, job.finishedPrerequisites, job.arrayGroup = jobSpec.Prerequisites, jobSpec.FinishedPrerequisites, jobSpec.ArrayGroup
 		job.ResubmitExecutorOptions = resubmitOptions[jobSpec.ID]
 		job.Matrix = matrices[jobSpec.ID]
 		if jobSpec.ArrayGroup != "" {

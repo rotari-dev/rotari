@@ -58,6 +58,30 @@ interface WebJob {
   name?: string;
   elapsed?: string;
   result?: WebJobResult | null;
+  matrix?: {
+    dimensions: { name: string; values: string[] }[];
+    values?: { name: string; value: string }[];
+  };
+}
+// WebGraph is web.Graph.
+interface WebGraph {
+  nodes: WebGraphNode[];
+  edges: WebGraphEdge[];
+  unconnected?: number;
+}
+interface WebGraphNode {
+  id: string;
+  kind: "job" | "array" | "matrix";
+  name: string;
+  job_ids: string[];
+}
+// from and to index nodes; links pair indexes into their job_ids, and are
+// absent when every job of to waits for every job of from.
+interface WebGraphEdge {
+  from: number;
+  to: number;
+  finished?: boolean;
+  links?: [number, number][];
 }
 interface WebTimelinePoint {
   at: string;
@@ -143,6 +167,7 @@ interface WebRun {
   lineage_summary?: { failures?: WebFailureGroup[]; nodes?: WebNodeFailure[] };
   timeline?: WebTimelinePoint[];
   lanes?: WebJobLane[];
+  graph?: WebGraph;
   context?: {
     hostname?: string;
     load_samples?: WebLoadSample[];

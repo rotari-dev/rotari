@@ -2484,6 +2484,127 @@ tr.artifact-row > td:first-child {
   border-left: 3px solid;
   white-space: nowrap;
 }
+/* The dependency graph (jobGraphSection in web_app_graph.js), which sets the
+   nodes' and cells' places and sizes. */
+.graph-chart {
+  max-height: 460px;
+  margin-top: 12px;
+  padding: 2px;
+  overflow: auto;
+}
+.graph-canvas {
+  position: relative;
+}
+.graph-edges {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+}
+.graph-edge {
+  fill: none;
+  stroke: var(--muted);
+  stroke-width: 1.25;
+}
+.graph-edge.partial {
+  stroke-width: 3;
+}
+.graph-edge.finished {
+  stroke-dasharray: 5 4;
+}
+.graph-edges marker path {
+  fill: var(--muted);
+}
+.graph-node {
+  --tone: var(--s-off);
+  position: absolute;
+  box-sizing: border-box;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--tone);
+  border-radius: 6px;
+  background: var(--surface);
+}
+.graph-node.tone-ok,
+.graph-cell.tone-ok {
+  --tone: var(--s-ok);
+}
+.graph-node.tone-bad,
+.graph-cell.tone-bad {
+  --tone: var(--s-bad);
+}
+.graph-node.tone-run,
+.graph-cell.tone-run {
+  --tone: var(--s-run);
+}
+.graph-node.tone-warn,
+.graph-cell.tone-warn {
+  --tone: var(--s-warn);
+}
+.graph-name,
+.graph-detail {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 0;
+  padding: 0 8px;
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.graph-name {
+  margin-top: 4px;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: 600 13px/18px var(--font-sans);
+}
+.graph-name:hover {
+  background: none;
+  color: var(--link);
+  text-decoration: underline;
+}
+.graph-detail {
+  color: var(--muted);
+  font: 11.5px/16px var(--font-sans);
+}
+.graph-cell {
+  --tone: var(--s-off);
+  position: absolute;
+  height: 14px;
+  min-height: 0;
+  padding: 0;
+  border: 1px solid var(--tone);
+  border-radius: 3px;
+  background: color-mix(in oklab, var(--tone) 65%, var(--surface));
+}
+.graph-cell.tone-off {
+  background: transparent;
+}
+.graph-cell:hover {
+  border-color: var(--text);
+  background: var(--tone);
+}
+.graph-canvas.pointing .graph-cell:not(.lit),
+.graph-canvas.pointing .graph-edge:not(.lit) {
+  opacity: 0.25;
+}
+.graph-canvas.pointing .graph-edge.lit {
+  stroke: var(--link);
+}
+.graph-canvas.pointing .lit:is(.graph-node, .graph-cell) {
+  box-shadow: 0 0 0 2px var(--link);
+}
+.graph-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  margin-top: 10px;
+}
+.graph-legend > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
 /* The job timeline's lanes (jobTimelineSection in web_app_charts.js). */
 .lane-chart {
   display: grid;

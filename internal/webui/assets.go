@@ -60,6 +60,9 @@ var webAppChartsJS string
 //go:embed assets/web_app_matrix.js
 var webAppMatrixJS string
 
+//go:embed assets/web_app_graph.js
+var webAppGraphJS string
+
 //go:embed assets/web_app_notifications.js
 var webAppNotificationsJS string
 
@@ -354,7 +357,7 @@ func composeWebPage(page livePage, executors []string, notifications bool, boots
 	basedirJSON, _ := json.Marshal(basedirs)
 	webAppJS := strings.Join([]string{
 		"const diagnosisGuidance = " + string(diagnosisGuidanceJSON) + ";",
-		webAppIDIconJS, webAppCoreJS, webAppActionsJS, webAppLogsJS, highlightJS, webAppHighlightJS, webAppPreviewsJS, webAppMarkdownJS, webAppArtifactsJS, webAppLaunchesJS, webAppTablesJS, webAppChartsJS, webAppMatrixJS, webAppNotificationsJS, webAppSearchJS, webAppActivityJS, webAppUsageJS, webAppHostsJS, webAppProbeHostsJS, webAppClustersJS, webAppScheduledQueuesJS, webAppScheduledJS, webAppHomeJS, webAppStickiesJS, webAppRecentViewsJS, webAppTooltipsJS, webAppBootstrapJS,
+		webAppIDIconJS, webAppCoreJS, webAppActionsJS, webAppLogsJS, highlightJS, webAppHighlightJS, webAppPreviewsJS, webAppMarkdownJS, webAppArtifactsJS, webAppLaunchesJS, webAppTablesJS, webAppChartsJS, webAppMatrixJS, webAppGraphJS, webAppNotificationsJS, webAppSearchJS, webAppActivityJS, webAppUsageJS, webAppHostsJS, webAppProbeHostsJS, webAppClustersJS, webAppScheduledQueuesJS, webAppScheduledJS, webAppHomeJS, webAppStickiesJS, webAppRecentViewsJS, webAppTooltipsJS, webAppBootstrapJS,
 	}, "\n")
 	// The scripts go in first, since they hold placeholders of their own. A
 	// Replacer does not search what it inserts, so a value that contains the
