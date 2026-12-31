@@ -414,10 +414,6 @@ main {
   cursor: default;
   opacity: 0.55;
 }
-/* A project's bell is on for almost all of them, so it has no background. */
-.project-bell:has(input:checked) {
-  background: none;
-}
 /* On the Scheduled page it follows the task's name. */
 .scheduled-task .project-bell {
   display: inline-grid;
