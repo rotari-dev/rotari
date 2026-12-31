@@ -11,5 +11,9 @@
 - **Plan impact:** phases 1 and 2 are complete.
 - **Validation:** on macOS with Node 22, the new tests, `go vet`, the type check, and
   pre-commit passed. In Chrome, a run of 448 jobs was drawn and highlighted in both themes.
-  The full test suite was still running at the commit, and the race detector had not run.
-- **Remaining:** the full suite, the race detector, CI, and phase 3 (the queue page).
+  After the commit, every package's tests passed, with and without the race detector,
+  except as follows. `conformance/03-interfaces/pairedits` reached a 25-minute limit under
+  load and then passed in four shards. `TestShowLogOnlyOfAnUnfinishedJob` failed in the race
+  run; it also fails at times without this change ([ISSUES.md](../ISSUES.md)). No data race
+  was reported. Not run: Linux.
+- **Remaining:** CI, and phase 3 (the queue page).
