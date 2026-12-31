@@ -108,9 +108,8 @@ rather than resolving the default again, so that `--masterdir` is honored.
 
 ### Web UI
 
-- A bell on each project row of the sidebar, shown with the pointer or focus on the row, and
-  always while it is off, in the current basedir and in other expanded
-  ones, on the main page and on Recent jobs.
+- A bell on each project row of the sidebar, always shown, in the current basedir and in
+  other expanded ones, on the main page and on Recent jobs.
 - Under a basedir whose bell is off, project bells are disabled and their title says why.
   Their own settings are kept.
 - The bell beside **Registered basedirs** switches the basedirs only.

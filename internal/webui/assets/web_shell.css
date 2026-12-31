@@ -414,8 +414,7 @@ main {
   cursor: default;
   opacity: 0.55;
 }
-/* A project's bell is on for almost all of them, so only an off one always
-   shows; the others appear with the pointer or the focus on their row. */
+/* A project's bell is on for almost all of them, so it has no background. */
 .project-bell:has(input:checked) {
   background: none;
 }
@@ -427,12 +426,6 @@ main {
 }
 .scheduled-task .project-bell[hidden] {
   display: none;
-}
-@media (hover: hover) {
-  .sidebar-project-row:not(:hover, :focus-within)
-    > .project-bell:has(input:checked) {
-    opacity: 0;
-  }
 }
 /* The heading bell is mixed while only some basedir bells are on. */
 .basedir-bell:has(input:indeterminate) {

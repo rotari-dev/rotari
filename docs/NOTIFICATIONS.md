@@ -49,10 +49,9 @@ over `--notify always`.
 In the live Web UI's sidebar, every registered basedir and every project has a
 bell. All are on at first. A bell that is off stops the inbox, desktop
 notifications, Webhooks, and the notification command for that project, or for
-every project of that basedir, including runs that are already active. A
-project's bell shows when the pointer is on its row, and always while it is
-off. With several basedirs, the bell beside the **Registered basedirs** heading
-switches all of them at once; it looks mixed while only some are on.
+every project of that basedir, including runs that are already active. With
+several basedirs, the bell beside the **Registered basedirs** heading switches
+all of them at once; it looks mixed while only some are on.
 
 A [scheduled queue](RUNNING.md#run-a-queue-on-a-schedule) runs in a project of
 its own, whose bell is also on its row of the **Scheduled** page. The
