@@ -1,6 +1,6 @@
 # Development Notes
 
-This directory contains internal work tracking for issues, ongoing plans, and the commits that advance each plan. It complements, but does not replace, contracts, user documentation, or GitHub issues.
+This directory contains internal work tracking for issues and plans, including what was built from each plan. It complements, but does not replace, contracts, user documentation, or GitHub issues.
 
 ## Tracking issues
 
@@ -23,9 +23,11 @@ Create a dated directory for substantial, cohesive work (such as a multi-commit 
 
 Prefer a focused plan over adding a section to an unrelated plan. Link to related plans with relative Markdown links. Update the plan when implementation changes its assumptions or materially advances its status.
 
+A plan records what was decided at the time, not current behavior. Where they differ, `contracts/` and the code take precedence. Before a substantial change, search the existing plans for earlier decisions and rejected alternatives.
+
 ### Work started before a plan exists
 
-If substantial work was already underway or completed before a plan was written, a `plan.md` is optional and may be omitted. Still create a directory for that work and record its relevant commits in `WORK_LOG.md`. In this case, use the date of the first related commit as the directory prefix, so the directory records when the work began. Do not create directories or log small, isolated fixes that do not warrant a plan.
+If substantial work was already underway or completed before a plan was written, still create a directory for it, with a short `plan.md` that gives the purpose, the decisions made, and the `As built` section below. Use the date of the first related commit as the directory prefix. Do not create directories for small, isolated fixes that do not warrant a plan.
 
 Example layout:
 
@@ -35,38 +37,26 @@ development/
   ISSUES.md
   2026-10-02-example-feature/
     plan.md
-    work-log.md
-  2026-10-01-existing-substantial-work/
-    work-log.md
 ```
 
-## Recording related commits
+## Recording what was built
 
-Keep the current overview in each plan's `plan.md`. Record implementation
-history in that plan directory's `work-log.md`, grouped by cohesive change
-rather than creating one tiny file per commit. This keeps each plan's history
-separate while gathering related decisions and outcomes together.
+Record the outcome in an `As built` section at the end of `plan.md`, in the
+same commit as the implementation. Do not create a `work-log.md`, and do not
+make a separate commit only to record a commit's ID or time: `jj log` already
+has what changed and when. Write only what the history and the diff do not
+show, grouped by phase or cohesive change:
 
-Each entry must include the actual Git date and time for every related commit,
-as well as its short ID. Use the timestamp from Git, not the note-writing date.
-Do not copy commit messages verbatim. Explain the work in context and cover:
-
-- **Change:** affected packages, commands, interfaces, tests, and documents.
-- **Reason:** the plan decision, milestone, or problem addressed.
-- **Plan impact:** milestone advanced and decisions made, reversed, or opened.
-- **Validation:** commands/checks actually run and their results. If historical
-  evidence is unavailable, state that explicitly; do not infer a pass from a
-  test existing in the diff.
+- **Departures:** where the implementation differs from the plan, and why;
+  decisions made, reversed, or opened on the way.
+- **Validation:** commands and checks actually run and their results, and what
+  was not checked. Do not infer a pass from a test existing in the diff.
 - **Remaining:** known follow-up and related `ISSUES.md` entries, or "None".
 
-Group commits only when they form one coherent change; give separate entries
-when the reason, validation, or remaining work differs. Add the entry after the
-commit exists so its ID and timestamp are known. Do not record unrelated
-commits. A commit may appear in multiple plan logs only when it materially
-advances each one, with plan-specific context. Keep old plan directories named
-for the date the work began; do not rename them when updating the log.
+Update the plan's status in the same commit. Add a later note only for a result
+that could not be known then and matters, such as a CI failure or a check on a
+real cluster; include it in the next related commit when there is one.
 
-For substantial work begun before a plan existed, use the date of its first
-related commit as the directory prefix. A `plan.md` is optional for completed
-work that was never planned, but its history belongs in that work directory's
-`work-log.md`.
+Existing `work-log.md` files stay as history. Do not extend them; when work
+continues on an older plan, add `As built` to its `plan.md`. Keep old plan
+directories named for the date the work began.

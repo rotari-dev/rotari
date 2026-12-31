@@ -79,6 +79,11 @@ their contract IDs and the status table in `contracts/README.md` in sync.
 When an unrelated bug, design concern, or technical debt is discovered,
 record it in `development/ISSUES.md`.
 
+Before a substantial change, search `development/*/plan.md` for related
+decisions and rejected alternatives. Plans record what was decided at the
+time; for current behavior, `contracts/` and the code take precedence. To
+write a plan or record its outcome, follow `development/README.md`.
+
 ## On-demand workflows
 
 Load the matching skill for detailed procedures:
