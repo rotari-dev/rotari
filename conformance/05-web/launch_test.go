@@ -33,6 +33,9 @@ const launchToken = "conformance-token"
 // TestMain dispatches it before building rotari.
 const launchServiceRole = "ROTARI_CONFORMANCE_LAUNCH_SERVICE"
 
+// launchServiceAtRoot makes that service answer without the base path.
+const launchServiceAtRoot = "ROTARI_CONFORMANCE_LAUNCH_SERVICE_AT_ROOT"
+
 // serveLaunchService answers under $ROTARI_LAUNCHER_BASE_PATH with what it
 // received, on 127.0.0.1:$ROTARI_LAUNCHER_PORT.
 func serveLaunchService() int {
@@ -42,6 +45,9 @@ func serveLaunchService() int {
 		return 1
 	}
 	base := os.Getenv("ROTARI_LAUNCHER_BASE_PATH")
+	if os.Getenv(launchServiceAtRoot) == "1" {
+		base = ""
+	}
 	_ = http.Serve(listener, http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		if !strings.HasPrefix(request.URL.Path, base+"/") {
 			http.NotFound(writer, request)
@@ -561,7 +567,7 @@ func TestWebLaunchRunsOnlyRegisteredCommands(t *testing.T) {
 	for _, command := range availability.Commands {
 		names = append(names, command.Name)
 	}
-	builtins := "TensorBoard,Jupyter Lab,MLflow,MLflow (SQLite),Aim,Streamlit,Datasette,marimo,Panel,Gradio,VS Code for the Web"
+	builtins := "TensorBoard,Jupyter Lab,MLflow,MLflow (SQLite),Aim,Streamlit,Datasette,marimo,Panel,Gradio,VS Code for the Web,Spark History Server"
 	if strings.Join(names, ",") != builtins+",List,Cat,Missing" || !availability.Commands[0].Builtin {
 		t.Fatalf("registered commands = %v", names)
 	}
@@ -825,6 +831,8 @@ func TestWebLaunchServesServices(t *testing.T) {
 			"proxy_headers = { X-Launch-Token = \"$ROTARI_LAUNCHER_TOKEN\", X-Launch-Basic = \"Basic $ROTARI_LAUNCHER_BASIC_AUTH\" }\n\n"+
 			launcherEntry("Cookied", launchServiceRole+`=1 exec "$ROTARI_CONFORMANCE_BIN"`, `"directory"`, "service")+
 			"proxy_headers = { Cookie = \"service=$ROTARI_LAUNCHER_TOKEN\" }\n\n"+
+			launcherEntry("Stripped", launchServiceAtRoot+"=1 "+launchServiceRole+`=1 exec "$ROTARI_CONFORMANCE_BIN"`, `"directory"`, "service")+
+			"strip_prefix = true\n\n"+
 			launcherEntry("Squatted", `echo "$ROTARI_LAUNCHER_PORT" > `+portFile+`; sleep 300`, `"file"`, "service"))
 	base, _, _ := startWebProcess(t, e, "--allow-exec")
 
@@ -909,6 +917,19 @@ func TestWebLaunchServesServices(t *testing.T) {
 	// A service that reads its secret only from a file gets a private one.
 	if file := api(e, http.MethodGet, base+viewer.BasePath+"/token-file", ""); file.Status != http.StatusOK || file.Body != "private=true holds-token=true" {
 		t.Fatalf("token file = (%d, %s)", file.Status, file.Body)
+	}
+	// strip_prefix removes the base path, and nothing else, from the request.
+	stripped := decodeLaunch(t, api(e, http.MethodPost, base+"/api/launch", f.request("Stripped", "data", "", nil)))
+	if ready := waitLaunch(t, e, base, stripped.ID, func(launch launchRecord) bool { return launch.State != "starting" }); ready.State != "running" {
+		t.Fatalf("service with strip_prefix = %+v", ready)
+	}
+	for path, want := range map[string]string{
+		"/":                    "path=/ query= ",
+		"/data/runs?run=a%20b": "path=/data/runs query=run=a%20b ",
+	} {
+		if got := api(e, http.MethodGet, base+stripped.BasePath+path, ""); got.Status != http.StatusOK || !strings.HasPrefix(got.Body, want) {
+			t.Fatalf("stripped %s = (%d, %s), want %s", path, got.Status, got.Body, want)
+		}
 	}
 	// A cookie in proxy_headers joins the browser's cookies and wins over one
 	// of the same name.
@@ -1071,7 +1092,7 @@ func TestWebShowsAndGeneratesLauncherConfig(t *testing.T) {
 		return got
 	}
 	// Launching is off; the file is still shown, with the built-in command.
-	if got := read(); got.Path != path || got.Exists || got.Enabled || got.Editable || len(got.Commands) != 11 || got.Commands[0].Name != "TensorBoard" || !got.Commands[0].Builtin {
+	if got := read(); got.Path != path || got.Exists || got.Enabled || got.Editable || len(got.Commands) != 12 || got.Commands[0].Name != "TensorBoard" || !got.Commands[0].Builtin {
 		t.Fatalf("view without a file = %+v", got)
 	}
 	if generated := e.HTTPPostJSON(base+"/api/generate-launcher-config", map[string]any{}); generated.Status != http.StatusOK {

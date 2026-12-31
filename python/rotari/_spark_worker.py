@@ -33,6 +33,18 @@ def spark_class() -> str:
     return os.path.join(os.path.dirname(pyspark.__file__), "bin", "spark-class")
 
 
+def local_address(target: str = "192.0.2.1") -> str:
+    """Return the address by which this host reaches ``target``."""
+
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+        try:
+            # Connecting a datagram socket sends nothing.
+            probe.connect((target, 9))
+        except OSError:
+            return "127.0.0.1"
+        return str(probe.getsockname()[0])
+
+
 def stop(process: subprocess.Popen[bytes]) -> None:
     if process.poll() is None:
         process.terminate()
@@ -103,7 +115,10 @@ def _wait(
         time.sleep(_CHECK_INTERVAL)
     message = "the Spark cluster has ended"
     if not reached:
-        message = f"could not connect to Spark's master at {host}:{port}"
+        message = (
+            f"could not connect to Spark's master at {host}:{port}: its script has "
+            "ended, or needs another address of its host in spark_cluster(host=...)"
+        )
     print(f"rotari: {message}", file=sys.stderr, flush=True)
     return 0 if reached else 1
 
@@ -120,8 +135,13 @@ def main() -> int:
 
     signal.signal(signal.SIGTERM, end)
     directory = tempfile.mkdtemp(prefix="rotari-spark-")
-    environ = {**os.environ, "PYSPARK_PYTHON": sys.executable}
-    environ["SPARK_LOCAL_DIRS"] = os.path.join(directory, "local")
+    environ = {
+        **os.environ,
+        "SPARK_LOCAL_DIRS": os.path.join(directory, "local"),
+        # The worker's page shows logs and has no sign-in. Its other ports, which
+        # need the key, are on the address of --host.
+        "SPARK_LOCAL_IP": "127.0.0.1",
+    }
     work = os.path.join(directory, "work")
     try:
         worker = subprocess.Popen(
@@ -129,7 +149,8 @@ def main() -> int:
                 *(spark_class(), "org.apache.spark.deploy.worker.Worker"),
                 *("--webui-port", "0", "--work-dir", work),
                 *("--properties-file", conf),
-                *(part for argument in arguments for part in argument.split("=", 1)),
+                *("--host", local_address(host.strip("[]"))),
+                *arguments,
                 url,
             ],
             env=environ,

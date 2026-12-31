@@ -615,7 +615,7 @@ file. For the event settings, fields, and Slack/Teams/Discord setup, see
 ## Launcher commands
 
 `rotari web --allow-exec` can run the built-in services (TensorBoard, Jupyter
-Lab, MLflow, Aim, Streamlit, Datasette, marimo, Panel, Gradio, and VS Code for the Web; see
+Lab, MLflow, Aim, Streamlit, Datasette, marimo, Panel, Gradio, VS Code for the Web, and Spark History Server; see
 [Built-in services](#built-in-services))
 and the commands `launchers.toml` registers, against a job's artifacts from
 the Web UI (see
@@ -709,8 +709,10 @@ ready_timeout = "60s"   # default 60s
 
 The service must listen on exactly `127.0.0.1:$ROTARI_LAUNCHER_PORT`, not
 `0.0.0.0`, and serve everything under `$ROTARI_LAUNCHER_BASE_PATH`, which is
-how requests arrive; rotari does not rewrite paths or pages, so a program that
-cannot serve under a path prefix does not work. Requests carry
+how requests arrive; rotari does not rewrite pages, so a program that cannot
+write that prefix into its links does not work. For one that writes it but does
+not serve under it, as Spark's History Server, `strip_prefix = true` removes it
+from each request, including the one for `ready_path`. Requests carry
 `X-Forwarded-Host` and `X-Forwarded-Proto` with the address the browser used,
 for a program that builds absolute URLs. Rotari picks the port. It
 counts the service as ready only when the process listening on the port
@@ -739,12 +741,13 @@ the same name replaces it:
 | Panel | `*.py` files | runs the app |
 | Gradio | `*.py` files | runs the app; one that sets its own address or port in `launch()` does not work |
 | VS Code for the Web | directories | opens the folder in the browser; needs the `code-cli` program (below) and requires the launch token |
+| Spark History Server | directories named `spark-events` | Spark's pages about sessions that have ended, from their event logs; needs `spark-class`, which `pip install pyspark` provides, and Java 17 or later. See [Spark's pages after a run](PYTHON_FRAMEWORKS.md#sparks-pages-after-a-run) |
 
 MLflow is limited to those names because it creates its default experiment, or
 its tables, in whatever it opens. Each was checked through the proxy, including
 Jupyter's kernel and Streamlit's and marimo's WebSocket connections: TensorBoard
 2.21, JupyterLab 4, MLflow 3.17, Aim 3, Streamlit 1.65, Datasette 0.65,
-marimo 0.25, Panel 1.9, Gradio 6.31, and VS Code for the Web 1.145.
+marimo 0.25, Panel 1.9, Gradio 6.31, VS Code for the Web 1.145, and Spark 4.3.
 
 VS Code for the Web needs the standalone VS Code CLI on `PATH` under the name `code-cli`.
 The `code` in a Remote SSH terminal is a different program without `serve-web`,
@@ -834,7 +837,7 @@ sees the token, with one exception: VS Code for the Web puts it in a browser coo
 page reads, so other pages served from the same rotari address may be able to
 read it. Launch VS Code for the Web only next to services you trust.
 TensorBoard, MLflow, Aim, Streamlit, Datasette, Panel,
-and Gradio cannot require a token, so another user of the host who finds their port can read what they
+Gradio, and Spark History Server cannot require a token, so another user of the host who finds their port can read what they
 show; launch them only where that is acceptable.
 
 `patterns = ["*.py"]` limits any command to targets whose name matches one of

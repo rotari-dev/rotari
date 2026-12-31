@@ -405,9 +405,9 @@ after a retry. `runs()` and `jobs()` are different: they return the rows of the
 ## Other Python tools
 
 [Using rotari with other Python tools](PYTHON_FRAMEWORKS.md) describes the
-client's integrations, which run code written for submitit and send many short
-calls to Dask or Ray workers that stay up. It also has examples of running the
-workers of Optuna and W&B Sweeps as ordinary array jobs.
+client's integrations and when each is worth using. They run code written for
+submitit, and start Dask, Ray, or Spark clusters for one script. It also has examples
+of running the workers of Optuna and W&B Sweeps as ordinary array jobs.
 
 ## Other operations
 

@@ -26,6 +26,11 @@ security=True, **options)` returns a `DaskCluster`, a context manager that
 host=None, **options)` returns a `RayCluster`, with `run`, `dashboard_link`,
 `wait_for_workers(count=1, timeout=None)`, and `close()`. See
 [Ray](PYTHON_FRAMEWORKS.md#ray).
+`Rotari.spark_cluster(num_workers=N, cores=1, memory="1g", worker_args=(), host=None,
+event_log_dir=None, **options)` returns a `SparkCluster`, with `run`,
+`session(conf=None)`, `event_log_dir`, `dashboard_link`,
+`wait_for_workers(count=1, timeout=None)`, and `close()`. See
+[Spark](PYTHON_FRAMEWORKS.md#spark).
 
 `rotari.submitit` is submitit with an `AutoExecutor` that submits through rotari. See
 [submitit](PYTHON_FRAMEWORKS.md#submitit).
@@ -759,5 +764,9 @@ otherwise the method returns a `Run` handle for the existing run.
       inherited_members: true
 
 ::: rotari.ray_cluster.RayCluster
+    options:
+      inherited_members: true
+
+::: rotari.spark_cluster.SparkCluster
     options:
       inherited_members: true

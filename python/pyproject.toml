@@ -13,6 +13,7 @@ readme = "README.md"
 functions = ["cloudpickle>=3.0"]
 dask = ["distributed>=2024.8", "cryptography"]
 ray = ["ray[default]>=2.61"]
+spark = ["pyspark>=4"]
 submitit = ["submitit>=1.5"]
 docs = ["mkdocs-material>=9.5", "mkdocstrings[python]>=1.0.7"]
 

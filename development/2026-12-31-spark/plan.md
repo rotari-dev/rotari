@@ -1,62 +1,87 @@
 # Plan: Spark on rotari
 
 Created: 2026-12-31
-Status: Prototype works on one host. Not tried on Slurm or over SSH, and not
-ready to release.
+Status: **Not finished.** Implemented, tested, and documented on one machine. Not
+tried on Slurm or over SSH, as no cluster was at hand. Continue at
+[Next steps](#next-steps).
 
 ## Purpose
 
 The [Python frameworks plan](../2026-12-29-python-frameworks/plan.md) left Spark
 out because it overlaps with Dask or serves other users. The user decided on
-2026-12-31 that demand does not matter: an integration belongs in rotari if it
-offers something, however small, that a package without rotari could not.
+2026-12-31 that the size of the effect and the demand do not matter: an integration
+belongs in rotari if it offers something, however small, that a package without
+rotari could not.
 
 Starting a master and workers and stopping them does not pass that test alone.
 These do:
 
-- the workers' and calls' output, hosts, usage, and results are in the same
-  history and Web UI as every other job;
-- the event log is an artifact of the run, and the Web UI opens Spark's own pages
-  on it after the cluster is gone. This needs no cluster: it can also serve an
-  ordinary `spark-submit` job that writes to a directory named `spark-events`.
+- the workers, and what the calls print, are in the same history and Web UI as
+  every other job;
+- the Web UI opens Spark's own pages from the run's artifacts after the session has
+  ended. This needs no cluster, and also serves an ordinary `spark-submit` job.
 
-## Prototype
+The documentation must say plainly when `spark_cluster()` is useful: several machines
+without a Spark cluster of their own. On one machine `local[*]` is enough.
 
-- `Rotari.spark_cluster()` shares `WorkerCluster` with Dask and Ray. The master
-  runs beside the script, and `session()` returns the `SparkSession`.
-- `_spark_worker.py` runs a worker in each job, copies the executors' output to
-  the job's, and ends the worker when the master's port refuses.
-- A built-in launcher, **Spark History Server**, for directories named
-  `spark-events`. The server writes the base path into its links but does not
-  serve under it, so the launcher's new `StripPrefix` makes the proxy remove it.
+## What there is
+
+- `Rotari.spark_cluster()` in `python/rotari/spark_cluster.py`, on the
+  `WorkerCluster` that Dask and Ray use. The master and driver run beside the script.
+- `python/rotari/_spark_worker.py` runs in each job. It starts a worker, copies the
+  executors' output to the job's, and ends the worker when the master's port refuses.
+  With `--master` it holds the master until the script ends.
+- The built-in service **Spark History Server**, for directories named
+  `spark-events`, and the launcher setting `strip_prefix` (WEB-17), as that server
+  writes the base path into its links but does not serve under it.
+- Tests in `python/tests/test_spark_cluster.py`, with a step in the Python workflow
+  that has not run yet, and WEB-17's conformance test.
+- `docs/PYTHON_FRAMEWORKS.md`, reordered to start from the reader's situation.
+
+## Decisions
+
+- **Spark's pages listen on loopback.** They have no sign-in, and the workers' show
+  logs. `SPARK_LOCAL_IP` moves them there; the ports that need the key use the address
+  of `--host`, which each worker finds from its route to the master.
+- **The key stays out of arguments.** PySpark passes settings to Java as arguments,
+  so the session gets the key only once Java runs. This uses `SparkContext`'s private
+  `_ensure_initialized` and `_active_spark_context`.
+- **The session is made by `session()`**, not by the user, for the key, the address,
+  and the event log.
+- **Runs share `spark-events`.** The button needs that name, and the application's
+  name has the run's ID to tell them apart.
+- **PySpark 4 and Java 17 at least**, as earlier versions were not tried.
 
 ## Results
 
 PySpark 4.3.0 from pip, Java 17, Python 3.12, macOS, local jobs:
 
 - The pip package is enough: it has `spark-class`, though not `start-master.sh`.
-- Two workers connected in 7 to 9 seconds, and both jobs succeeded.
+- Two workers connected in 7 to 9 seconds, on the loopback address.
 - `print` in a call goes to the executor's files, not the worker's output.
-  Copying them put it in the job's log.
-- Through `rotari web`, the History Server was ready in 3 seconds. Its list, jobs,
-  stages, and executors pages, a script, and its API answered, and no link on the
-  jobs page left the base path. This was checked over HTTP, not in a browser.
 - With the script killed by SIGKILL, nothing was left after 4 seconds.
-- A worker with another key, and one without, could not join.
-- PySpark passes the builder's settings as arguments, which others on the host can
-  read, so the key goes through a properties file.
+- A worker with another key could not join; one with the right key did.
+- Through `rotari web`, the History Server was ready in 4 seconds, and its pages,
+  scripts, and API answered. Checked over HTTP, **not looked at in a browser**.
+- `spark.eventLog.dir=file://$PWD/...` fails if the path has a space; a path without
+  `file://` works, also a relative one.
 - Without `PYSPARK_PYTHON`, calls ran with the first `python3` of `PATH` and failed.
 
-## Before a release
+## Next steps
 
-1. Try it on Slurm, with the script on another host than the workers.
-2. **Web pages of the master, workers, and driver have no sign-in**, and the
-   workers' pages show logs. Bind them to loopback or turn them off.
-3. Decide where `spark-events` goes; now it is in the client's directory, shared
-   by all runs, so the History Server lists the applications of all of them.
-4. Decide whether the master's log, now deleted with the key, is kept.
-5. Check paths with a backslash or a newline in the History Server's settings.
-6. Offer `StripPrefix` in `launchers.toml`, or say why only built-ins have it.
-7. Say clearly when Java is missing or too old.
-8. Add Python tests and CI, a proxy test for `StripPrefix`, documentation,
-   contract notes, and a release note.
+1. **Slurm, with the script on another host than the workers.** Check that
+   - workers connect, and executors reach the driver, by the addresses chosen, on
+     nodes with several networks too;
+   - the pages do not answer from another host;
+   - `scancel`, a time limit, and a killed script leave no process or directory;
+   - `--mem` holds with `memory` as documented: the worker's Java, the executor's
+     overhead, and Python come on top of it.
+2. The same over SSH, where the state directory and Python must be shared.
+3. Then replace "It has not been tried on Slurm or over SSH yet" in
+   `docs/PYTHON_FRAMEWORKS.md`, and the same words in
+   `changes/unreleased/python-spark-cluster.md`.
+4. Look at the History Server's pages in a browser, from the Web UI's button.
+5. See the new step of the Python workflow pass on Linux.
+6. Open: a target path with a backslash or a newline breaks the History Server's
+   settings, which are a Java properties file.
+7. Open: the master's log is deleted with the key, so only a failed start shows it.

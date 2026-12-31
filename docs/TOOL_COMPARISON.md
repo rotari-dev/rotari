@@ -131,8 +131,8 @@ keeps its command, log, and result in files, which suits fewer, longer calls
 that you want to look up or retry later.
 
 The two also work together: rotari can
-[start Dask's workers](PYTHON_FRAMEWORKS.md#dask), or [Ray's](PYTHON_FRAMEWORKS.md#ray),
-as jobs on any of its executors.
+[start Dask's workers](PYTHON_FRAMEWORKS.md#dask), [Ray's](PYTHON_FRAMEWORKS.md#ray),
+or [Spark's](PYTHON_FRAMEWORKS.md#spark), as jobs on any of its executors.
 
 ### Hand-written scheduler submissions
 

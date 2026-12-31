@@ -321,6 +321,7 @@ type rawCommand struct {
 	FilePatterns []string `toml:"file_patterns"`
 	// ProxyHeaders is a table, so it decodes into a map.
 	ProxyHeaders map[string]string `toml:"proxy_headers"`
+	StripPrefix  *bool             `toml:"strip_prefix"`
 }
 
 // ParseCommands parses and validates launcher file contents. Every
@@ -494,6 +495,12 @@ func (entry rawCommand) command() (Command, error) {
 		}
 	}
 	command.Patterns, command.FilePatterns = entry.Patterns, entry.FilePatterns
+	if entry.StripPrefix != nil {
+		if command.Mode != ModeService {
+			return Command{}, fmt.Errorf("strip_prefix applies only to mode %q", ModeService)
+		}
+		command.StripPrefix = *entry.StripPrefix
+	}
 	if len(entry.ProxyHeaders) > 0 {
 		if command.Mode != ModeService {
 			return Command{}, fmt.Errorf("proxy_headers apply only to mode %q", ModeService)
@@ -584,13 +591,17 @@ func Template() []byte {
 #                  "Basic $ROTARI_LAUNCHER_BASIC_AUTH". A Cookie header goes
 #                  ahead of the browser's cookies, which the service still
 #                  receives.
+#   strip_prefix   service only: true for a service that writes the base path
+#                  into its links but does not serve under it; rotari's proxy
+#                  then removes the path from each request (default false)
 #
 # Built in, without an entry here: TensorBoard, Jupyter Lab (requires the
 # launch token), MLflow (a directory named mlruns), MLflow (SQLite) (a file
 # named mlflow.db), Aim, Streamlit (*.py files), Datasette (*.db, *.sqlite,
 # and *.sqlite3 files), marimo (*.py, *.md, *.markdown, and *.qmd files and
 # directories, requires the launch token), Panel (*.py files), Gradio (*.py
-# files), and VS Code for the Web (directories, requires the launch token; install the
+# files), Spark History Server (a directory named spark-events), and
+# VS Code for the Web (directories, requires the launch token; install the
 # standalone VS Code CLI on PATH as code-cli, which accepts the VS Code Server
 # license terms, https://aka.ms/vscode-server-license). Each is shown disabled while its program is not installed. An
 # entry with the same name replaces one.

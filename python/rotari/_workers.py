@@ -1,4 +1,4 @@
-"""What Dask's and Ray's clusters share: workers that are the jobs of one run."""
+"""What Dask's, Ray's, and Spark's clusters share: workers that are the jobs of one run."""
 
 from __future__ import annotations
 

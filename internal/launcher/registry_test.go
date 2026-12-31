@@ -167,6 +167,7 @@ func TestParseCommandsRejectsInvalidSettings(t *testing.T) {
 		"both patterns":              {"[[launcher]]\n" + valid + "patterns = [\"*.py\"]\nfile_patterns = [\"*.py\"]\n", "cannot be combined"},
 		"file patterns without file": {"[[launcher]]\nname = \"A\"\ncommand = \"true\"\ntargets = [\"directory\"]\nmode = \"command\"\nfile_patterns = [\"*.py\"]\n", `need "file" in targets`},
 		"headers in command":         {"[[launcher]]\n" + valid + "proxy_headers = { X-A = \"1\" }\n", "apply only to mode"},
+		"strip in command":           {"[[launcher]]\n" + valid + "strip_prefix = true\n", "applies only to mode"},
 		"reserved header":            {"[[launcher]]\nname = \"A\"\ncommand = \"true\"\ntargets = [\"file\"]\nmode = \"service\"\nproxy_headers = { Host = \"x\" }\n", "cannot set Host"},
 		"bad header name":            {"[[launcher]]\nname = \"A\"\ncommand = \"true\"\ntargets = [\"file\"]\nmode = \"service\"\nproxy_headers = { \"A B\" = \"x\" }\n", "not a valid HTTP header name"},
 		"multiline header":           {"[[launcher]]\nname = \"A\"\ncommand = \"true\"\ntargets = [\"file\"]\nmode = \"service\"\nproxy_headers = { X-A = \"a\\nb\" }\n", "must be one line"},
@@ -320,6 +321,7 @@ targets = ["file"]
 mode = "service"
 patterns = ["*.py", "app*"]
 proxy_headers = { Authorization = "token $ROTARI_LAUNCHER_TOKEN", X-Static = "1" }
+strip_prefix = true
 `))
 	if err != nil {
 		t.Fatal(err)
@@ -338,5 +340,8 @@ proxy_headers = { Authorization = "token $ROTARI_LAUNCHER_TOKEN", X-Static = "1"
 	}
 	if command.ProxyHeaders["Authorization"] != "token $ROTARI_LAUNCHER_TOKEN" || command.ProxyHeaders["X-Static"] != "1" {
 		t.Fatalf("proxy headers = %v", command.ProxyHeaders)
+	}
+	if !command.StripPrefix {
+		t.Error("strip_prefix was not read")
 	}
 }

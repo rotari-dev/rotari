@@ -72,6 +72,20 @@ jobs:
           ROTARI_TEST_BINARY="$RUNNER_TEMP/rotari" PYTHONPATH=python \
             "$RAY_PYTHON" -m pytest python/tests/test_ray_cluster.py
 
+      - name: Set up Java for Spark tests
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Run Spark tests
+        env:
+          RAY_PYTHON: ${{ steps.ray-python.outputs.python-path }}
+        run: |
+          "$RAY_PYTHON" -m pip install "pyspark>=4"
+          ROTARI_TEST_BINARY="$RUNNER_TEMP/rotari" PYTHONPATH=python \
+            "$RAY_PYTHON" -m pytest python/tests/test_spark_cluster.py
+
       - name: Check generated Python CLI metadata
         run: |
           tmpdir=$(mktemp -d)

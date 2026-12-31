@@ -25,7 +25,8 @@ itself, so rotari neither records nor cancels them.
   | W&B Sweeps | example | Agents ask the server for trials: an array job is enough |
   | joblib, scikit-learn | mention under Dask | They can use a Dask cluster |
   | torchrun, MPI | none | Several nodes in one job are the scheduler's work |
-  | Parsl, ipyparallel, Spark | none | They overlap with Dask, or serve other users |
+  | Parsl, ipyparallel | none | They overlap with Dask, or serve other users |
+  | Spark | `spark_cluster()`, since 2026-12-31 | See [its plan](../2026-12-31-spark/plan.md) |
 
 - **One page of its own**, `docs/PYTHON_FRAMEWORKS.md`, for all the examples. The
   Python client guide only links to it.

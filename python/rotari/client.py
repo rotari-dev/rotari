@@ -725,22 +725,34 @@ class Rotari:
         memory: str = "1g",
         worker_args: Sequence[str] = (),
         host: str | None = None,
+        event_log_dir: str | os.PathLike[str] | None = None,
         **options: object,
     ) -> SparkCluster:
         """Start Spark workers as jobs, in a run of their own.
 
         Use it in a ``with`` statement, which ends the workers, and call its
-        ``session()`` for the ``SparkSession``. Spark's master runs on this host,
-        so the jobs must be able to connect to it at ``host``. ``cores`` and
-        ``memory`` are what Spark may use of each job: ask the executor for as
-        much. ``options`` are those of ``add()``, for each job. Needs ``pyspark``
-        and Java 17 or later.
+        ``session()`` for the ``SparkSession``. On one machine, use Spark's own
+        ``local[*]`` instead. Spark's master and driver run on this host, so the
+        jobs must be able to connect to it; ``host`` is its IP address if the
+        default does not suit. ``cores`` and ``memory`` are what Spark may use of
+        each job: ask the executor for as many cores and more memory.
+        ``worker_args`` are further arguments of Spark's worker. Event logs go to
+        ``event_log_dir``, by default ``spark-events`` in the client's directory.
+        ``options`` are those of ``add()``, for each job. Needs ``pyspark`` 4 and
+        Java 17 or later.
         """
 
         from .spark_cluster import SparkCluster
 
         return SparkCluster(
-            self, num_workers, cores, memory, worker_args, host, options
+            self,
+            num_workers,
+            cores,
+            memory,
+            worker_args,
+            host,
+            event_log_dir,
+            options,
         )
 
     def run(self, **options: object) -> Run:

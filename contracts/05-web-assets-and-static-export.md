@@ -1523,7 +1523,7 @@ request without `Origin`. Covered by `TestWebLaunchGuardsRequests` in
 [conformance/05-web/launch_test.go](../conformance/05-web/launch_test.go).
 
 **WEB-15** Only the built-in commands (TensorBoard, Jupyter Lab, MLflow, MLflow
-(SQLite), Aim, Streamlit, Datasette, marimo, Panel, Gradio, and VS Code for the Web) and the commands in the global config
+(SQLite), Aim, Streamlit, Datasette, marimo, Panel, Gradio, VS Code for the Web, and Spark History Server) and the commands in the global config
 directory's `launchers.toml` (`$XDG_CONFIG_HOME/rotari/launchers.toml`) can
 run; an entry there with a built-in's name replaces it, and a copy of the file in a basedir, project,
 or workspace is never read. `GET /api/launchers` marks a command
@@ -1596,7 +1596,8 @@ can read, holding no secret, that sets that token as the login token after
 reading the user's own config, so the built-in Jupyter Lab's token is in no
 process's arguments and a `token = ''` of the user's cannot turn it off.
 Only after readiness does `/_launch/ID/...` forward requests to it, with path
-and query unchanged. Open links in both Artifacts and Launches keep this
+and query unchanged, except that a command with `strip_prefix` gets them, and
+its readiness probe, without `$ROTARI_LAUNCHER_BASE_PATH`. Open links in both Artifacts and Launches keep this
 server-wide path, including after refresh on a `/_basedir/ID/` page.
 Requests are forwarded without the browser's `Authorization` and
 `X-Rotari-Token` headers or Rotari launch-session cookie, and with the

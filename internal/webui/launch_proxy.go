@@ -90,9 +90,9 @@ func (cache *launchTransports) drop(id string) {
 	}
 }
 
-// serveLaunchProxy forwards /_launch/ID/... unchanged to that ready
-// service. The path keeps its prefix, which the service was told to serve
-// under. The Web token never reaches the service.
+// serveLaunchProxy forwards /_launch/ID/... to that ready service. The path
+// keeps its prefix, which the service was told to serve under, unless the
+// command strips it. The Web token never reaches the service.
 func (s site) serveLaunchProxy(writer http.ResponseWriter, request *http.Request) {
 	if s.launchesUnavailable(writer) {
 		return

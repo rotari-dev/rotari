@@ -1,49 +1,43 @@
 # Using rotari with other Python tools
 
-Rotari works with other tools in two ways:
+Rotari can start the workers of other Python tools as its jobs, on your machine,
+over SSH, or on a scheduler such as Slurm. Their logs, hosts, usage, and results are
+then in the same history and Web UI as your other jobs.
 
-| Tool | What rotari provides |
+It does not make a tool faster or add to what it computes. If the tool alone does
+what you need, use it directly.
+
+## Which one to use
+
+| You have | Use |
 | --- | --- |
-| [submitit](#submitit) | An integration: `from rotari import submitit` |
-| [Dask](#dask) | An integration: `Rotari.dask_cluster()` |
-| [Ray](#ray) | An integration: `Rotari.ray_cluster()` |
-| Optuna, Weights & Biases Sweeps | No integration: [examples](#examples-without-an-integration) with ordinary array jobs |
+| New code, with calls that take minutes or more | [Function jobs](PYTHON_CLIENT.md#python-functions-as-jobs), without another tool. Each job has its own log and can be retried |
+| Code written for submitit | [submitit](#submitit), with one changed line |
+| Many short calls, or calls that use each other's results | [Dask](#dask) or [Ray](#ray) |
+| Code written for Dask, Ray, or Spark, and machines but no cluster of that tool | [Dask](#dask), [Ray](#ray), or [Spark](#spark). Rotari starts a cluster for one script and ends it afterwards |
+| A Dask, Ray, or Spark cluster that already runs | That cluster, directly |
+| Spark on one machine | Spark's own `local[*]`, as [an ordinary job](#spark-on-one-machine) if you want it in the history |
+| A search for the best parameters | Optuna or Weights & Biases Sweeps, as [ordinary array jobs](#examples-without-an-integration) |
 
 ## Integrations
 
 These are part of rotari's Python client. Each needs the tool's own package too.
 
-### Compared with using the tool directly
-
-The integrations do not make a tool faster or add to what it computes. What you
-gain is that rotari submits the jobs and records them:
-
-| Tool | Directly | What rotari adds | Worth it when |
+| Tool | In Python | Without rotari | What rotari adds |
 | --- | --- | --- | --- |
-| submitit | It calls `sbatch`, and keeps results and logs in its folder | History, Web UI, and the jobs' hosts and usage. Also runs on PBS, LSF, SGE, HTCondor, and SSH hosts | You have submitit code and want its jobs in one history with your others |
-| Dask | On a cluster, [Dask-Jobqueue](https://jobqueue.dask.org/) can submit the workers | The workers' logs, hosts, and usage. The same code runs on any of rotari's executors. Encrypted by default | You want the workers in rotari's history; if Dask-Jobqueue serves you well, there is little to gain |
-| Ray | On Slurm, you often write a script that starts a head and nodes, connects them, and stops them | A `with` block does all that, with access by token. The nodes' logs, hosts, and usage | You want a Ray cluster for one script on a scheduler or SSH hosts |
+| [submitit](#submitit) | `from rotari import submitit` | It calls `sbatch`, and keeps results and logs in its folder | One history with your other jobs. Also runs on PBS, LSF, SGE, HTCondor, and SSH hosts |
+| [Dask](#dask) | `Rotari.dask_cluster()` | [Dask-Jobqueue](https://jobqueue.dask.org/) submits the workers to a scheduler. If it serves you well, there is little to gain | The workers in the history. The same code runs on any executor. Encrypted by default |
+| [Ray](#ray) | `Rotari.ray_cluster()` | On Slurm, you often write a script that starts a head and nodes, connects them, and stops them | A `with` block does that, with access by token. The nodes in the history |
+| [Spark](#spark) | `Rotari.spark_cluster()` | On Slurm, you often write a script that starts a master and workers, connects them, and stops them | A `with` block does that, encrypted. The workers, and what the calls print, in the history. Spark's own pages can be opened from the Web UI afterwards |
 
-What you give up, or do not get:
+Dask, Ray, and Spark clusters have these limits:
 
-- **Dask and Ray:** rotari records the workers only. The single calls are not in its
-  history, and `rotari retry` cannot repeat them.
-- **Dask and Ray:** the number of workers is fixed, and one that dies is not started
-  again. If it should follow the load, use Dask-Jobqueue or Ray's own autoscaler.
-- **submitit:** each `submit()` is a run of its own and takes a second or more, and
-  job IDs are rotari's, not Slurm's.
-
-Which to use:
-
-- **You already use rotari**, and want these jobs or workers in the same history and
-  Web UI, and to cancel them the same way: use the integration.
-- **The tool alone does what you need**, or you already have a Dask or Ray cluster:
-  use it directly.
-- **You are writing new code whose calls take minutes or more:** use
-  [function jobs](PYTHON_CLIENT.md#python-functions-as-jobs) instead of any of the
-  three. Each job has its own log and can be retried.
-- **You have many short calls, or calls that use each other's results:** use Dask or
-  Ray, either way.
+- **Rotari records the workers, not the calls.** The tool's own page shows those, and
+  `rotari retry` cannot repeat them.
+- **The number of workers is fixed**, and one that dies is not started again. If it
+  should follow the load, use Dask-Jobqueue or Ray's own autoscaler.
+- **Your script must keep running**, on a host that the jobs can connect to. The
+  cluster ends with it.
 
 ### submitit
 
@@ -210,6 +204,94 @@ failed to start.
   `worker_args=["--object-store-memory=2000000000"]`.
 
 Tried with Ray 2.61.0 on Slurm. Ray has no package for Python 3.15 yet.
+
+### Spark
+
+[Spark](https://spark.apache.org/) processes tables and files that are too large or
+too slow for one machine, by dividing the work among many. `spark_cluster()` starts
+Spark's workers as the jobs of one run, and ends them after the `with` block.
+
+| Where you run | Is `spark_cluster()` useful? |
+| --- | --- |
+| Several machines of Slurm or another scheduler | **Yes.** It replaces the script that starts, connects, and stops Spark |
+| Several machines over SSH | **Yes**, if you do not want Spark to run there all the time |
+| One machine | **No.** `local[*]` already uses all its cores; see [below](#spark-on-one-machine) |
+| YARN, Kubernetes, Databricks, or another Spark cluster | **No.** Submit to it directly |
+
+It needs `pip install "pyspark>=4"` and Java 17 or later, for the jobs too:
+
+```python
+from rotari import Rotari
+
+rotari = Rotari(project="spark")
+with rotari.spark_cluster(
+    num_workers=4,
+    cores=8,
+    memory="24g",
+    executor="slurm",
+    executor_options=["--cpus-per-task=8", "--mem=32G"],
+) as cluster:
+    cluster.wait_for_workers()
+    spark = cluster.session()
+    spark.read.parquet("/shared/logs").groupBy("user").count().show()
+```
+
+`spark` is an ordinary `SparkSession`. `cluster.wait_for_workers()` waits until one
+worker is connected, and raises the error if the workers failed to start; without it,
+Spark would wait and only print warnings. `cluster.wait_for_workers(4)` waits for all
+four.
+
+- `cores` and `memory` are what Spark may use of each job, by default one core and
+  `1g`. Ask the executor for more memory than that: the worker itself and Python
+  functions need some too.
+- Give Spark's settings to the first call, as in
+  `cluster.session({"spark.sql.shuffle.partitions": 64})`. Do not make a session
+  yourself.
+- What your functions print, and Spark's messages about them, are in the logs of
+  the jobs. `cluster.run` is their run.
+- `cluster.dashboard_link` is Spark's page about the session while it runs, open to
+  this host only. [Afterwards](#sparks-pages-after-a-run), open it from the Web UI.
+- The data must be on storage that your script and all jobs can read. The jobs run
+  the Python that started them, by its path, and read files in the state directory.
+- Spark's master and driver run beside your script. If it dies, the workers end
+  within seconds. If the jobs cannot reach the address that rotari chose, give
+  another one of this host as `host`.
+- The project's queue must be empty, as the workers get a run of their own.
+- Connections are encrypted and need a key, kept in the basedir where only you can
+  read it.
+
+Tried with PySpark 4.3.0 on one machine only. It has not been tried on Slurm or over
+SSH yet.
+
+#### Spark's pages after a run
+
+Spark's page about a session, with its stages, slow tasks, and errors, ends with the
+session. `spark_cluster()` therefore saves Spark's event logs, in `spark-events` in
+the client's directory unless you give another `event_log_dir`. To open them later:
+
+1. Open **Artifacts** of one of the workers in the Web UI.
+2. On the row `spark-events`, choose **Spark History Server**. It needs `spark-class`,
+   which PySpark installs, and Java where `rotari web` runs; see
+   [Built-in services](CONFIGURATION.md#built-in-services).
+3. Choose the session. Its name has the ID of the run.
+
+The runs of one directory share `spark-events`, so the list has the sessions of all of
+them. The button is offered only for directories of that name.
+
+#### Spark on one machine
+
+Run Spark as an ordinary job, without a cluster. The history then has the command, its
+log, and its result, and event logs in a directory named `spark-events` open in the
+same way:
+
+```sh
+mkdir -p spark-events
+rotari add spark-submit --master 'local[*]' \
+  --conf spark.eventLog.enabled=true \
+  --conf spark.eventLog.dir=spark-events \
+  job.py
+rotari run
+```
 
 ## Examples without an integration
 

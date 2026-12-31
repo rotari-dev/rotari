@@ -779,7 +779,7 @@ shell anyway. See
 
 With `rotari web --allow-exec`, each row of Artifacts and **Files** has a button
 per command that accepts it: TensorBoard, Jupyter Lab, MLflow, Aim, Streamlit,
-Datasette, marimo, Panel, Gradio, VS Code for the Web, and the commands in your
+Datasette, marimo, Panel, Gradio, VS Code for the Web, Spark History Server, and the commands in your
 global `launchers.toml` (`rotari config --launchers` writes a template).
 Services open through the Web UI's own port. With `--allow-terminal` too,
 **Launch here** in the terminal runs one on the shell's directory.
