@@ -1,6 +1,7 @@
 package interfaces
 
 import (
+	"debug/buildinfo"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -10,7 +11,7 @@ import (
 
 // TestVersionNamesTheInstallSource checks the last line rotari version prints, and the
 // line bug-report gives after the version, for a build stamped with the distribution it is for, and for a release build without one.
-// TestSettingsSayWhichRotariServes checks that a dev build prints one line.
+// TestVersionOfADevBuildNamesItsModuleVersion has a build with neither.
 func TestVersionNamesTheInstallSource(t *testing.T) {
 	covers(t, "CLI-66")
 	const head = "rotari v0.1.33\nRelease notes: https://github.com/rotari-dev/rotari/releases/tag/v0.1.33\n"
@@ -41,6 +42,25 @@ func TestVersionNamesTheInstallSource(t *testing.T) {
 	}
 	if got := support.NewEnv(t).MustRotari("bug-report").Stdout; !strings.Contains(got, "- Version: rotari dev") || strings.Contains(got, "Installed from:") {
 		t.Errorf("rotari bug-report of a dev build, want its version and no install source:\n%s", got)
+	}
+}
+
+// TestVersionOfADevBuildNamesItsModuleVersion checks that a dev build prints the version
+// that Go recorded in it after its version line, and no line where Go knew no tag.
+func TestVersionOfADevBuildNamesItsModuleVersion(t *testing.T) {
+	covers(t, "CLI-66")
+	e := support.NewEnv(t)
+	info, err := buildinfo.ReadFile(e.Binary())
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := ""
+	if module := info.Main.Version; module != "" && module != "(devel)" && !strings.HasPrefix(module, "v0.0.0-") {
+		want = "Module version: " + module + "\n"
+	}
+	first, rest, _ := strings.Cut(e.MustRotari("version").Stdout, "\n")
+	if !strings.HasPrefix(first, "rotari dev") || rest != want {
+		t.Errorf("rotari version printed %q and then %q, want a dev build's line and then %q", first, rest, want)
 	}
 }
 

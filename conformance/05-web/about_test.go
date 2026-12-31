@@ -17,8 +17,8 @@ func TestSettingsSayWhichRotariServes(t *testing.T) {
 	e := support.NewEnv(t)
 	printed := e.MustRotari("version").Stdout
 	version, rest, _ := strings.Cut(strings.TrimRight(printed, "\n"), "\n")
-	if !strings.HasPrefix(version, "rotari dev") || rest != "" {
-		t.Fatalf("rotari version printed %q, want one line for a dev build", printed)
+	if !strings.HasPrefix(version, "rotari dev") || strings.Contains(rest, "Release notes:") || strings.Contains(rest, "Installed from:") {
+		t.Fatalf("rotari version printed %q, want no release notes or install source for a dev build", printed)
 	}
 	binary := e.Command("version").Path
 	web := e.StartWeb()

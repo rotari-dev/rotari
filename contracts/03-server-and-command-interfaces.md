@@ -577,7 +577,10 @@ does not promise to detect a lost remote client.
   `Homebrew`, `container image`, or `go install`. Each distribution's build
   stamps its own name; a versioned build with none, or one this rotari does
   not know, says `unknown` rather than a guess. A build of a local checkout,
-  which names its commit on the version line, has no such line. `bug-report`
+  which names its commit on the version line, has no such line, but
+  `Module version:` and the version that Go derived from the checkout's tags
+  and commit, unless it knew none, as in a shallow clone. The version line
+  stays `dev`, since at a tag the derived version is the release's. `bug-report`
   gives the same line after the version (CLI-26). The name says
   what the binary was built for, not where the file is: a copy keeps it. A
   `go install MODULE@VERSION` build, which nothing stamps, is recognized by a
@@ -585,7 +588,8 @@ does not promise to detect a lost remote client.
   Any argument but `--help` is an error: the command prints its usage on
   stderr, no version, and exits 1.
   Implemented by [`version.go`](../cmd/rotari/version.go); covered by
-  `TestVersionNamesTheInstallSource` and `TestVersionRejectsArguments` in
+  `TestVersionNamesTheInstallSource`,
+  `TestVersionOfADevBuildNamesItsModuleVersion`, and `TestVersionRejectsArguments` in
   [`conformance/03-interfaces/version_test.go`](../conformance/03-interfaces/version_test.go)
   and, for `go install`, by the unit test `TestGoInstallVersion`.
 - **CLI-67** `status` shows each usage budget (RUN-56) the config files set

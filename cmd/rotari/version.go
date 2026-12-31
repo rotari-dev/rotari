@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"runtime/debug"
+	"strings"
 
 	"github.com/rotari-dev/rotari/internal/updatecheck"
 )
@@ -69,11 +70,15 @@ func cmdVersion(args []string) int {
 }
 
 // printVersion prints versionString, then for a release build the page of its release
-// notes, then what the binary was installed from; the first line is the same either way.
+// notes, or for a dev build its module version, then what the binary was installed from;
+// the first line is the same either way.
 func printVersion() {
 	fmt.Println(versionString())
 	if url, ok := updatecheck.ReleaseNotesURL(version); ok {
 		fmt.Println("Release notes: " + url)
+	}
+	if module := devModuleVersion(); module != "" {
+		fmt.Println("Module version: " + module)
 	}
 	if label := installSourceLabel(); label != "" {
 		fmt.Println("Installed from: " + label)
@@ -103,6 +108,22 @@ func versionString() string {
 		return "rotari " + version + " " + suffix
 	}
 	return "rotari " + version
+}
+
+// devModuleVersion is the version that Go derived for a dev build from its checkout's
+// tags and commit, which tells how old the build is, or "" for a build with a version of
+// its own or one that saw no tag, as outside a Git checkout or in a shallow one, for
+// which Go counts from v0.0.0. At a tag it is the release's, so it is not the
+// build's version: the code can differ, and nobody released the binary.
+func devModuleVersion() string {
+	if version != develVersion {
+		return ""
+	}
+	info, ok := debug.ReadBuildInfo()
+	if !ok || info.Main.Version == "(devel)" || strings.HasPrefix(info.Main.Version, "v0.0.0-") {
+		return ""
+	}
+	return info.Main.Version
 }
 
 func devBuildSuffix() string {

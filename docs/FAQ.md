@@ -63,7 +63,8 @@ name:
 
 The line says what the binary was built for; a binary copied elsewhere keeps it. `unknown` means the build does not
 say, and a version from before this line existed prints none; `command -v rotari` shows where the binary is.
-A build of a local checkout prints no such line, but its commit after `rotari dev`.
+A build of a local checkout prints no such line, but its commit after `rotari dev`, and in `Module version:` the
+version that Go derived from the checkout's tags, if it has any. `v0.1.43-0.20261231233104-913da5af4f84` is a commit after `v0.1.42`.
 
 ### Can rotari manage jobs for multiple users like Slurm?
 
