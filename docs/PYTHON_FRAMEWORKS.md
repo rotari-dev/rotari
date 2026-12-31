@@ -19,6 +19,11 @@ what you need, use it directly.
 | Spark on one machine | Spark's own `local[*]`, as [an ordinary job](#spark-on-one-machine) if you want it in the history |
 | A search for the best parameters | Optuna or Weights & Biases Sweeps, as [ordinary array jobs](#examples-without-an-integration) |
 
+For several tools in one project, see
+[`examples/pipeline.py`](https://github.com/rotari-dev/rotari/blob/main/examples/pipeline.py):
+it prepares data with Spark, trains with a W&B run for each setting, and serves the
+best model on a web page.
+
 ## Integrations
 
 These are part of rotari's Python client. Each needs the tool's own package too.
