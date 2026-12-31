@@ -2,6 +2,7 @@ package queueschedule
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -28,6 +29,16 @@ func queueOf(t *testing.T, baseDir, project string) {
 	if err := os.WriteFile(paths.QueueFile, []byte(`{"commands":[{"id":"j1","name":"eval","command":["python","eval.py"],"executor":"slurm"}]}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// definitionOf is the path of a project's definition.
+func definitionOf(t *testing.T, baseDir, project string) string {
+	t.Helper()
+	paths, err := state.ResolveProjectPaths(baseDir, project)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return Path(paths)
 }
 
 func value(text string) *string { return &text }
@@ -64,8 +75,8 @@ func TestSchedulesAreMadeFromAQueueAndEdited(t *testing.T) {
 	if _, err := Create(baseDir, nightly, false, false); !errors.Is(err, ErrExists) {
 		t.Errorf("a second Create = %v, want ErrExists", err)
 	}
-	if info, err := os.Stat(JobsPath(baseDir, "nightly")); err != nil || info.Mode().Perm() != 0o600 {
-		t.Errorf("jobs file = %v, %v", info, err)
+	if info, err := os.Stat(definitionOf(t, baseDir, "nightly")); err != nil || info.Mode().Perm() != 0o600 {
+		t.Errorf("definition = %v, %v", info, err)
 	}
 
 	now := time.Now()
@@ -89,21 +100,57 @@ func TestSchedulesAreMadeFromAQueueAndEdited(t *testing.T) {
 		t.Errorf("Update of an unknown schedule = %v", err)
 	}
 
-	data, _ := os.ReadFile(Path(baseDir))
-	if err := os.WriteFile(Path(baseDir), append([]byte("# mine\n"), data...), 0o600); err != nil {
+	// Its own comments stay when the time changes, and are dropped with the
+	// jobs only when the caller agrees.
+	path := definitionOf(t, baseDir, "nightly")
+	data, _ := os.ReadFile(path)
+	if err := os.WriteFile(path, append([]byte("# mine\n"), data...), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := Delete(baseDir, "nightly", false); !errors.Is(err, ErrOwnComments) {
-		t.Errorf("Delete over a comment = %v", err)
-	}
-	if _, err := os.Stat(JobsPath(baseDir, "nightly")); err != nil {
-		t.Errorf("a refused Delete removed the jobs: %v", err)
-	}
-	if err := Delete(baseDir, "nightly", true); err != nil {
+	if err := Update(baseDir, "nightly", Change{At: value("04:00")}, false); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Stat(JobsPath(baseDir, "nightly")); !errors.Is(err, os.ErrNotExist) {
-		t.Errorf("the jobs outlived their schedule: %v", err)
+	if data, _ = os.ReadFile(path); !strings.HasPrefix(string(data), "# mine\n") || !strings.Contains(string(data), "04:00") {
+		t.Errorf("changed definition =\n%s", data)
+	}
+	if _, err := Create(baseDir, nightly, true, false); !errors.Is(err, ErrOwnComments) {
+		t.Errorf("Create over a comment = %v", err)
+	}
+	// One that is broken is replaced under the same rules.
+	broken := append([]byte("extra: 1\n"), data...)
+	if err := os.WriteFile(path, broken, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Create(baseDir, nightly, true, false); !errors.Is(err, ErrOwnComments) {
+		t.Errorf("Create over a comment of a broken definition = %v", err)
+	}
+	stateFile := filepath.Join(filepath.Dir(path), stateFileName)
+	saved, _ := os.ReadFile(stateFile)
+	if err := os.WriteFile(stateFile, []byte("{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Create(baseDir, nightly, true, true); err == nil || !strings.Contains(err.Error(), "whether the schedule is on") {
+		t.Errorf("Create over an unreadable state = %v", err)
+	}
+	if err := os.WriteFile(stateFile, saved, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Create(baseDir, nightly, true, true); err != nil {
+		t.Fatal(err)
+	}
+	if again := Inspect(baseDir, now).Schedules[0]; again.Enabled || again.At != "02:00" || again.From != "exp" {
+		t.Errorf("replaced = %+v, want it still off", again)
+	}
+	if err := Delete(baseDir, "nightly"); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{FileName, stateFileName} {
+		if _, err := os.Stat(filepath.Join(filepath.Dir(path), name)); !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("%s outlived its schedule: %v", name, err)
+		}
+	}
+	if err := Delete(baseDir, "nightly"); !errors.Is(err, ErrUnknown) {
+		t.Errorf("a second Delete = %v", err)
 	}
 	if left := Inspect(baseDir, now).Schedules; len(left) != 0 {
 		t.Errorf("left = %+v", left)
@@ -134,12 +181,75 @@ func TestPassRefusesWhatItCannotTrustOrSubmit(t *testing.T) {
 		t.Errorf("On = %d", on)
 	}
 
-	if err := os.Chmod(JobsPath(baseDir, "often"), 0o666); err != nil {
+	// What cannot be trusted or read runs nothing, and says why.
+	path := definitionOf(t, baseDir, "often")
+	stateFile := filepath.Join(filepath.Dir(path), stateFileName)
+	for want, damage := range map[string]func() error{
+		"cannot read the schedule's jobs":          func() error { return os.Chmod(path, 0o666) },
+		"cannot read whether the schedule is on":   func() error { return os.WriteFile(stateFile, []byte("{"), 0o600) },
+		"schedule is on: " + stateFile + " can be": func() error { return os.Chmod(stateFile, 0o666) },
+	} {
+		definition, _ := os.ReadFile(path)
+		saved, _ := os.ReadFile(stateFile)
+		if err := damage(); err != nil {
+			t.Fatal(err)
+		}
+		asked = nil
+		if problem := kind.Pass(baseDir, now); problem != "" || len(asked) != 0 || kind.On(baseDir) != 0 {
+			t.Errorf("%s: Pass = %q, asked %v, On = %d", want, problem, asked, kind.On(baseDir))
+		}
+		if status := Inspect(baseDir, now).Schedules[0]; !strings.Contains(status.Problem, want) {
+			t.Errorf("problem = %q, want %q", status.Problem, want)
+		}
+		for file, content := range map[string][]byte{path: definition, stateFile: saved} {
+			if err := writePrivate(filepath.Dir(file), filepath.Base(file), content); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+}
+
+// A definition written by hand needs no state, and one that is broken is
+// logged once and keeps no other from being passed over. The file schedules
+// were in before is pointed out.
+func TestPassTakesDefinitionsWrittenByHand(t *testing.T) {
+	baseDir := t.TempDir()
+	write := func(project, content string) {
+		path := definitionOf(t, baseDir, project)
+		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	definition := "version: 2\ndirectory: " + baseDir + "\ntriggers:\n  - schedule: {interval: 1h}\njobs:\n  - command: [\"true\"]\n    executor: slurm\n"
+	write("a-broken", strings.Replace(definition, "schedule", "event", 1))
+	write("hand", definition)
+	write("probe-hosts", definition)
+	var asked, logged []string
+	kind := NewKind(func() []string { return []string{baseDir} }, "rotari", func(name string) error {
+		asked = append(asked, name)
+		return exec.ErrNotFound
+	})
+	kind.Logf = func(format string, args ...any) { logged = append(logged, fmt.Sprintf(format, args...)) }
+	kind.Pass(baseDir, time.Now())
+	kind.Pass(baseDir, time.Now())
+	if len(asked) != 2 || kind.On(baseDir) != 1 {
+		t.Errorf("asked %v, On = %d", asked, kind.On(baseDir))
+	}
+	if len(logged) != 2 || !strings.Contains(logged[0], `unknown trigger "event"`) || !strings.Contains(logged[1], "scheduled host probes") {
+		t.Errorf("logged = %q", logged)
+	}
+	overview := Inspect(baseDir, time.Now())
+	if len(overview.Schedules) != 3 || overview.Schedules[0].Problem == "" || overview.Schedules[1].Problem != "" || !overview.Schedules[1].Enabled || overview.Problem != "" {
+		t.Errorf("overview = %+v", overview)
+	}
+	if err := os.WriteFile(filepath.Join(baseDir, formerFileName), nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	kind.Pass(baseDir, now)
-	if status := Inspect(baseDir, now).Schedules[0]; !strings.Contains(status.Error, "cannot read the schedule's jobs") || status.Problem == "" {
-		t.Errorf("jobs others may write = %+v", status)
+	if problem := Inspect(baseDir, time.Now()).Problem; !strings.Contains(problem, "no longer read") || !strings.Contains(kind.Pass(baseDir, time.Now()), problem) {
+		t.Errorf("a file left over = %q", problem)
 	}
 }
 
@@ -148,8 +258,8 @@ func TestPassRefusesWhatItCannotTrustOrSubmit(t *testing.T) {
 func TestScheduleMadeAgainWaitsForItsTime(t *testing.T) {
 	now := time.Now()
 	for how, remove := range map[string]func(baseDir string) error{
-		"deleted":         func(baseDir string) error { return Delete(baseDir, "nightly", false) },
-		"removed by hand": func(baseDir string) error { return os.Remove(Path(baseDir)) },
+		"deleted":         func(baseDir string) error { return Delete(baseDir, "nightly") },
+		"removed by hand": func(baseDir string) error { return os.Remove(definitionOf(t, baseDir, "nightly")) },
 	} {
 		baseDir := t.TempDir()
 		queueOf(t, baseDir, "exp")

@@ -245,22 +245,20 @@ mkdir -p "${eval_dir}"
     sh -c 'echo "accuracy 0.91"'
 "${binary}" add -p eval --job-name plot --depends-on score --working-directory "${eval_dir}" \
     sh -c 'echo plotted the score curves'
-mkdir -p "${state_dir}/schedules" "${XDG_CONFIG_HOME}/rotari"
-"${binary}" export -p eval --output "${state_dir}/schedules/checkpoint-eval.yaml"
-"${binary}" export -p eval --output "${state_dir}/schedules/nightly-eval.yaml"
-cat >"${state_dir}/schedules.toml" <<TOML
-[[schedule]]
-name = "checkpoint-eval"
-interval = "6h"
-directory = "${eval_dir}"
-from = "eval"
-
-[[schedule]]
-name = "nightly-eval"
-at = "02:00"
-directory = "${eval_dir}"
-from = "eval"
-TOML
+mkdir -p "${XDG_CONFIG_HOME}/rotari"
+# schedule_eval NAME TRIGGER writes eval's queue as the workflow of project NAME.
+schedule_eval() {
+    local project_dir="${state_dir}/projects/$1"
+    mkdir -p "${project_dir}"
+    {
+        printf 'version: 2\ndirectory: "%s"\ntriggers:\n  - schedule: %s\n' "${eval_dir}" "$2"
+        "${binary}" export -p eval | sed '/^version:/d'
+    } >"${project_dir}/workflow.yaml"
+    echo '{"version": 1, "from": "eval"}' >"${project_dir}/workflow-state.json"
+    chmod 600 "${project_dir}/workflow.yaml" "${project_dir}/workflow-state.json"
+}
+schedule_eval checkpoint-eval '{interval: 6h}'
+schedule_eval nightly-eval '{at: "02:00"}'
 cat >"${state_dir}/probe-hosts.toml" <<'TOML'
 [[schedule]]
 name = "gpu-nodes"
@@ -276,8 +274,7 @@ name = "university"
 host = "login1"
 interval = "10m"
 TOML
-chmod 600 "${state_dir}/schedules.toml" "${state_dir}/schedules"/*.yaml \
-    "${state_dir}/probe-hosts.toml" "${XDG_CONFIG_HOME}/rotari/clusters.toml"
+chmod 600 "${state_dir}/probe-hosts.toml" "${XDG_CONFIG_HOME}/rotari/clusters.toml"
 scheduler_bin="${work_dir}/fake-cluster"
 mkdir -p "${scheduler_bin}"
 printf '#!/bin/sh\nexit 0\n' >"${scheduler_bin}/squeue"

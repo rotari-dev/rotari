@@ -32,6 +32,7 @@ type schedulesListing struct {
 			NextRoundAt time.Time `json:"next_round_at"`
 			Skipped     string    `json:"skipped"`
 			Error       string    `json:"error"`
+			Problem     string    `json:"problem"`
 		} `json:"schedules"`
 	} `json:"basedirs"`
 }
@@ -191,13 +192,14 @@ func TestWebSchedulesAQueueOnlyWithTheTerminal(t *testing.T) {
 	}
 
 	// Jobs that others could have written are refused.
-	if err := os.Chmod(filepath.Join(e.Base, "schedules", "nightly.yaml"), 0o666); err != nil {
+	if err := os.Chmod(filepath.Join(e.Base, "projects", "nightly", "workflow.yaml"), 0o666); err != nil {
 		t.Fatal(err)
 	}
-	schedulesOf(t, e.HTTPPostJSON(plain+"/api/schedules", change(e, "nightly", "change", map[string]any{"enabled": true, "interval": "1h"})))
-	failed := waitForSchedule(t, e, plain, "jobs others may write", func(listing schedulesListing) bool { return listing.BaseDirs[0].Schedules[0].Error != "" })
-	if got := failed.BaseDirs[0].Schedules[0]; got.RunID != "" || !strings.Contains(got.Error, "cannot read the schedule's jobs") {
-		t.Errorf("failed = %+v", got)
+	if refused := e.HTTPPostJSON(plain+"/api/schedules", change(e, "nightly", "change", map[string]any{"enabled": true})); refused.Status == 200 {
+		t.Errorf("a schedule others may write was turned on: %s", refused.Body)
+	}
+	if got := schedulesOf(t, e.HTTPGet(plain+"/api/schedules")).BaseDirs[0].Schedules[0]; got.RunID != "" || !strings.Contains(got.Problem, "cannot read the schedule's jobs") {
+		t.Errorf("unreadable = %+v", got)
 	}
 }
 
@@ -239,5 +241,57 @@ func TestWebScheduleMadeAgainWaitsForItsTime(t *testing.T) {
 	again := schedulesOf(t, e.HTTPPostJSON(base+"/api/schedules", create))
 	if got := again.BaseDirs[0].Schedules[0]; !got.NextRoundAt.After(time.Now()) || got.RunID != "" {
 		t.Errorf("made again = %+v, want no round before its time", got)
+	}
+}
+
+// A definition written by hand in a project runs, though another project's is
+// broken; its time changes from the page without losing a comment; import
+// refuses it and leaves the queue; and it ends with its project.
+func TestWebRunsAWorkflowDefinitionWrittenByHand(t *testing.T) {
+	covers(t, "WEB-105")
+	e := support.NewEnv(t)
+	out := filepath.Join(e.Root, "ran")
+	definition := "# mine\nversion: 2\ndirectory: " + e.Root + "\ntriggers:\n  - schedule: {interval: 6h} # often\njobs:\n  - name: eval\n    command: [sh, -c, 'pwd >> \"$0\"', " + out + "]\n"
+	path := func(project string) string { return filepath.Join(e.Base, "projects", project, "workflow.yaml") }
+	for project, content := range map[string]string{
+		"broken": strings.Replace(definition, "schedule", "run_finished", 1),
+		"hand":   definition,
+	} {
+		if err := os.MkdirAll(filepath.Dir(path(project)), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path(project), []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	e.MustRotari("add", "-p", "exp", "--job-name", "kept", "--", "true")
+	refused := e.Rotari("import", "-p", "exp", "--overwrite", path("hand"))
+	if refused.Code == 0 || !strings.Contains(refused.Stderr, "this is a workflow definition") {
+		t.Errorf("import = %+v", refused)
+	}
+	if queue := e.MustRotari("show", "-p", "exp", "--queue").Stdout; !strings.Contains(queue, "kept") {
+		t.Errorf("a refused import changed the queue:\n%s", queue)
+	}
+
+	base := e.StartWeb()
+	ran := waitForSchedule(t, e, base, "the first round", func(listing schedulesListing) bool {
+		schedules := listing.BaseDirs[0].Schedules
+		return len(schedules) == 2 && schedules[1].RunID != ""
+	}).BaseDirs[0].Schedules
+	if ran[0].Name != "broken" || !strings.Contains(ran[0].Problem, `unknown trigger "run_finished"`) || ran[1].Name != "hand" || !ran[1].Enabled {
+		t.Errorf("schedules = %+v", ran)
+	}
+	e.MustRotari("wait", "-p", "hand", ran[1].RunID)
+	if data, err := os.ReadFile(out); err != nil || strings.TrimSpace(string(data)) != e.Root {
+		t.Errorf("the job wrote %q, %v", data, err)
+	}
+	schedulesOf(t, e.HTTPPostJSON(base+"/api/schedules", change(e, "hand", "change", map[string]any{"at": "03:30", "enabled": false})))
+	if data, err := os.ReadFile(path("hand")); err != nil || string(data) != strings.Replace(definition, "interval: 6h", `at: "03:30"`, 1) {
+		t.Errorf("changed definition =\n%s\n%v", data, err)
+	}
+
+	e.MustRotari("delete", "--project", "-p", "hand")
+	if left := schedulesOf(t, e.HTTPGet(base+"/api/schedules")).BaseDirs[0].Schedules; len(left) != 1 || left[0].Name != "broken" {
+		t.Errorf("after its project was deleted = %+v", left)
 	}
 }

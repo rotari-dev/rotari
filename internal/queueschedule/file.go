@@ -1,20 +1,18 @@
-// Package queueschedule runs a project's queue on a schedule. The queue is
-// written out once as a workflow manifest, and each round imports it into a
-// project of the schedule's own and runs that. It knows nothing of HTTP.
+// Package queueschedule runs a project's workflow definition on a schedule.
+// The definition holds the jobs, written out from a queue or by hand, and
+// each round imports them into the queue of the definition's project and runs
+// that. It knows nothing of HTTP.
 package queueschedule
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
-	"strconv"
-	"strings"
 	"time"
-
-	"github.com/BurntSushi/toml"
 
 	"github.com/rotari-dev/rotari/internal/fileops"
 	"github.com/rotari-dev/rotari/internal/lease"
@@ -26,32 +24,40 @@ import (
 )
 
 const (
-	// FileName is the schedules' file in each state directory.
-	FileName = "schedules.toml"
-	// jobsDir holds, beside it, each schedule's jobs as NAME.yaml.
-	jobsDir = "schedules"
+	// FileName is the workflow definition in a project's directory.
+	FileName = "workflow.yaml"
+	// stateFileName holds, beside it, what is not part of the definition.
+	stateFileName = "workflow-state.json"
+	// editLockName keeps edits of both apart.
+	editLockName = "workflow.lock"
 	// MinInterval bounds a schedule's interval from below.
 	MinInterval = 10 * time.Minute
 
-	maxFileSize = 1 << 20
-	maxJobsSize = 64 << 20
-	lockWait    = 10 * time.Second
+	maxFileSize  = 64 << 20
+	maxStateSize = 1 << 20
+	lockWait     = 10 * time.Second
+
+	// formerFileName listed the schedules of a state directory in
+	// development builds after v0.1.42; no release read it.
+	formerFileName = "schedules.toml"
 )
 
-// scheduleName is what a schedule may be called: it names its project too.
+// scheduleName is what a schedule made here may be called: it names its
+// project too.
 var scheduleName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
 
-// Spec is a schedule as written: a [[schedule]] table of the file.
+// Spec is a schedule: the settings of a definition and of its state.
 type Spec struct {
-	Name     string `toml:"name" json:"name"`
-	Enabled  *bool  `toml:"enabled" json:"enabled"`
-	Interval string `toml:"interval" json:"interval,omitempty"`
-	At       string `toml:"at" json:"at,omitempty"`
+	// Name is the project's.
+	Name     string `json:"name"`
+	Enabled  *bool  `json:"enabled"`
+	Interval string `json:"interval,omitempty"`
+	At       string `json:"at,omitempty"`
 	// Directory is where the rounds run, as rotari run would be typed there:
 	// a queue does not say where its jobs run.
-	Directory string `toml:"directory" json:"directory"`
+	Directory string `json:"directory"`
 	// From is the project whose queue was scheduled.
-	From string `toml:"from" json:"from,omitempty"`
+	From string `json:"from,omitempty"`
 }
 
 func (spec Spec) on() bool { return spec.Enabled == nil || *spec.Enabled }
@@ -63,6 +69,7 @@ func (spec Spec) when() (periodic.When, error) {
 	return schedulefile.When(spec.Interval, spec.At, 0, MinInterval)
 }
 
+// validate checks a schedule to be made here.
 func (spec Spec) validate() error {
 	if !scheduleName.MatchString(spec.Name) {
 		return fmt.Errorf("invalid name %q: want up to 64 letters, digits, '.', '_', or '-', starting with a letter or digit", spec.Name)
@@ -70,110 +77,146 @@ func (spec Spec) validate() error {
 	if err := model.ValidateReservedName("project", spec.Name); err != nil {
 		return err
 	}
-	if spec.Name == model.ProbeHostsProject {
-		return fmt.Errorf("invalid name %q: the scheduled host probes run in the project of that name", spec.Name)
-	}
 	if spec.From != "" && !state.IsValidPathElement(spec.From) {
 		return fmt.Errorf("invalid from %q: want a project name", spec.From)
 	}
 	if !filepath.IsAbs(spec.Directory) {
 		return fmt.Errorf("invalid directory %q: want the absolute path of the directory the jobs run in", spec.Directory)
 	}
+	return spec.check()
+}
+
+// check is what holds for a definition written by hand too.
+func (spec Spec) check() error {
+	if spec.Name == model.ProbeHostsProject {
+		return fmt.Errorf("invalid name %q: the scheduled host probes run in the project of that name", spec.Name)
+	}
 	_, err := spec.when()
 	return err
 }
 
-const header = `# Queues of this state directory that rotari web runs on a schedule, unless
-# started with --allow-exec=false. The jobs of [[schedule]] NAME are in
-# schedules/NAME.yaml here, as rotari export writes them; each round imports
-# them into the project NAME and runs it. The Web UI's Scheduled page edits
-# this file; it saves it in this layout, without comments of its own.
-#
-# Keys of a [[schedule]]:
-#   name      unique; letters, digits, '.', '_', '-'
-#   enabled   false keeps it from running (default true)
-#   at        one round a day at this time of this host, "02:00"; or
-#   interval  from one round's start to the next, "6h", at least "10m"
-#   directory where the jobs run, an absolute path
-#   from      the project whose queue was scheduled
+const header = `# What this project runs, and when. rotari web starts a run of these jobs each
+# time a trigger fires, unless started with --allow-exec=false. The Web UI's
+# Scheduled page changes the time here, and keeps comments.
 `
 
-func parse(data []byte) ([]Spec, error) {
-	var raw struct {
-		Schedule []Spec `toml:"schedule"`
+// Path is the definition of a project.
+func Path(paths state.ProjectPaths) string { return filepath.Join(paths.ProjectDir, FileName) }
+
+func statePath(paths state.ProjectPaths) string {
+	return filepath.Join(paths.ProjectDir, stateFileName)
+}
+
+// savedState is the state file. Without one a schedule is on.
+type savedState struct {
+	Version int    `json:"version"`
+	Enabled *bool  `json:"enabled,omitempty"`
+	From    string `json:"from,omitempty"`
+}
+
+// scheduled is a project with a definition.
+type scheduled struct {
+	paths state.ProjectPaths
+	spec  Spec
+	jobs  workflow.Manifest
+	// data is the definition as written, nil when it cannot be read.
+	data []byte
+	// problem is why it cannot run; spec has what could be read.
+	problem error
+}
+
+// read reads a project's definition and state. The error satisfies
+// errors.Is(err, os.ErrNotExist) for a project without one; what is wrong
+// with one that exists is its problem.
+func read(paths state.ProjectPaths) (scheduled, error) {
+	found := scheduled{paths: paths, spec: Spec{Name: paths.ProjectName}}
+	if _, err := os.Lstat(Path(paths)); err != nil {
+		return found, err
 	}
-	metadata, err := toml.NewDecoder(bytes.NewReader(data)).Decode(&raw)
+	saved, stateErr := readState(paths)
+	found.spec.Enabled, found.spec.From = saved.Enabled, saved.From
+	found.problem = errors.Join(found.readDefinition(), stateErr)
+	return found, nil
+}
+
+func (found *scheduled) readDefinition() error {
+	data, err := schedulefile.Read(Path(found.paths), maxFileSize)
+	if err != nil {
+		return fmt.Errorf("cannot read the schedule's jobs: %w", err)
+	}
+	found.data = data
+	definition, err := workflow.DecodeDefinition(data)
+	if err != nil {
+		return fmt.Errorf("%s: %w", Path(found.paths), err)
+	}
+	trigger := definition.Triggers[0].Schedule
+	found.jobs = definition.Manifest()
+	found.spec.Directory, found.spec.At, found.spec.Interval = definition.Directory, trigger.At, trigger.Interval
+	if err := found.spec.check(); err != nil {
+		return fmt.Errorf("%s: %w", Path(found.paths), err)
+	}
+	return nil
+}
+
+func readState(paths state.ProjectPaths) (savedState, error) {
+	data, err := schedulefile.Read(statePath(paths), maxStateSize)
+	if errors.Is(err, os.ErrNotExist) {
+		return savedState{}, nil
+	}
+	if err != nil {
+		return savedState{}, fmt.Errorf("cannot read whether the schedule is on: %w", err)
+	}
+	var saved savedState
+	if err := json.Unmarshal(data, &saved); err != nil {
+		return savedState{}, fmt.Errorf("cannot read whether the schedule is on: %s: %w", statePath(paths), err)
+	}
+	if saved.Version != 1 {
+		return savedState{}, fmt.Errorf("cannot read whether the schedule is on: %s: unsupported version %d", statePath(paths), saved.Version)
+	}
+	return saved, nil
+}
+
+func writeState(paths state.ProjectPaths, spec Spec) error {
+	data, err := json.MarshalIndent(savedState{Version: 1, Enabled: spec.Enabled, From: spec.From}, "", "  ")
+	if err != nil {
+		return err
+	}
+	return writePrivate(paths.ProjectDir, stateFileName, append(data, '\n'))
+}
+
+// list reads the definitions of baseDir's projects, in the order of their
+// names.
+func list(baseDir string) ([]scheduled, error) {
+	names, err := state.ProjectNamesOrNone(baseDir)
 	if err != nil {
 		return nil, err
 	}
-	if undecoded := metadata.Undecoded(); len(undecoded) > 0 {
-		return nil, fmt.Errorf("unknown key %s", undecoded[0])
-	}
-	seen := map[string]bool{}
-	for index, spec := range raw.Schedule {
-		if err := spec.validate(); err != nil {
-			return nil, fmt.Errorf("schedule %d (%q): %w", index+1, spec.Name, err)
+	var all []scheduled
+	for _, name := range names {
+		paths, err := state.ResolveProjectPaths(baseDir, name)
+		if err != nil {
+			return nil, err
 		}
-		if seen[spec.Name] {
-			return nil, fmt.Errorf("schedule %q is defined twice", spec.Name)
+		found, err := read(paths)
+		if errors.Is(err, os.ErrNotExist) {
+			continue
 		}
-		seen[spec.Name] = true
+		if err != nil {
+			found.problem = err
+		}
+		all = append(all, found)
 	}
-	return raw.Schedule, nil
+	return all, nil
 }
 
-func marshal(specs []Spec) []byte {
-	var out strings.Builder
-	out.WriteString(header)
-	for _, spec := range specs {
-		fmt.Fprintf(&out, "\n[[schedule]]\nname = %s\n", strconv.Quote(spec.Name))
-		if !spec.on() {
-			out.WriteString("enabled = false\n")
-		}
-		for _, key := range []struct{ name, value string }{{"at", spec.At}, {"interval", spec.Interval}, {"directory", spec.Directory}, {"from", spec.From}} {
-			if key.value != "" {
-				fmt.Fprintf(&out, "%s = %s\n", key.name, strconv.Quote(key.value))
-			}
-		}
+// former says that baseDir still has the file that schedules were in, "" when
+// it has not: they stopped, which should not go unnoticed.
+func former(baseDir string) string {
+	path := filepath.Join(baseDir, formerFileName)
+	if _, err := os.Lstat(path); err != nil {
+		return ""
 	}
-	return []byte(out.String())
-}
-
-// Path is the schedules file of baseDir.
-func Path(baseDir string) string { return filepath.Join(baseDir, FileName) }
-
-// JobsPath is the manifest with the jobs of the schedule name.
-func JobsPath(baseDir, name string) string {
-	return filepath.Join(baseDir, jobsDir, name+".yaml")
-}
-
-// load reads baseDir's schedules, none when it has no file.
-func load(baseDir string) ([]Spec, []byte, error) {
-	data, err := schedulefile.Read(Path(baseDir), maxFileSize)
-	if errors.Is(err, os.ErrNotExist) {
-		return nil, nil, nil
-	}
-	if err != nil {
-		return nil, nil, err
-	}
-	specs, err := parse(data)
-	if err != nil {
-		return nil, data, fmt.Errorf("%s: %w", Path(baseDir), err)
-	}
-	return specs, data, nil
-}
-
-// loadJobs reads the jobs of the schedule name.
-func loadJobs(baseDir, name string) (workflow.Manifest, error) {
-	data, err := schedulefile.Read(JobsPath(baseDir, name), maxJobsSize)
-	if err != nil {
-		return workflow.Manifest{}, fmt.Errorf("cannot read the schedule's jobs: %w", err)
-	}
-	manifest, err := workflow.Decode(bytes.NewReader(data), "yaml")
-	if err != nil {
-		return workflow.Manifest{}, fmt.Errorf("%s: %w", JobsPath(baseDir, name), err)
-	}
-	return manifest, nil
+	return path + " is no longer read, so its schedules do not run: schedule each queue again (its jobs are in " + filepath.Join(baseDir, "schedules") + "), then delete the file"
 }
 
 var (
@@ -186,42 +229,28 @@ var (
 	ErrUnknown = errors.New("no such schedule")
 )
 
-// edit replaces baseDir's schedules with what change makes of them, one edit
-// at a time, and then removes the files no schedule needs any more.
-func edit(baseDir string, dropComments bool, change func([]Spec) ([]Spec, error), unneeded ...string) error {
-	dir := filepath.Join(baseDir, jobsDir)
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return err
-	}
-	lock, err := lease.Hold(filepath.Join(dir, "edit.lock"), 0o600, lockWait)
+// edit does change while no other edit of the project's schedule is under
+// way. The project's directory exists.
+func edit(paths state.ProjectPaths, change func() error) error {
+	lock, err := lease.Hold(filepath.Join(paths.ProjectDir, editLockName), 0o600, lockWait)
 	if err != nil {
-		return fmt.Errorf("another edit of %s is under way: %w", Path(baseDir), err)
+		return fmt.Errorf("another edit of %s is under way: %w", Path(paths), err)
 	}
 	defer lock.Close()
-	specs, data, err := load(baseDir)
+	return change()
+}
+
+// known reads the schedule name to change it, ErrUnknown when there is none.
+func known(baseDir, name string) (scheduled, error) {
+	paths, err := state.ResolveProjectPaths(baseDir, name)
 	if err != nil {
-		return err
+		return scheduled{}, err
 	}
-	if !dropComments && schedulefile.OwnComments(data, marshal(specs)) {
-		return ErrOwnComments
+	found, err := read(paths)
+	if errors.Is(err, os.ErrNotExist) {
+		return scheduled{}, fmt.Errorf("%w: %s", ErrUnknown, name)
 	}
-	specs, err = change(specs)
-	if err != nil {
-		return err
-	}
-	content := marshal(specs)
-	if _, err := parse(content); err != nil {
-		return err
-	}
-	if err := writePrivate(baseDir, FileName, content); err != nil {
-		return err
-	}
-	for _, path := range unneeded {
-		if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
-			return err
-		}
-	}
-	return nil
+	return found, err
 }
 
 // writePrivate replaces a file that Read accepts.

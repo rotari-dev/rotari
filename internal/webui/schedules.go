@@ -146,7 +146,7 @@ func (s site) changeSchedule(writer http.ResponseWriter, request *http.Request) 
 	case "change":
 		err = queueschedule.Update(baseDir, body.Name, body.Change, body.DropComments)
 	case "delete":
-		err = queueschedule.Delete(baseDir, body.Name, body.DropComments)
+		err = queueschedule.Delete(baseDir, body.Name)
 	case "edit":
 		var rotariPath string
 		if rotariPath, err = s.RotariPath(); err == nil {

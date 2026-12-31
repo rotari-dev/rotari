@@ -59,6 +59,10 @@ Files may appear incrementally while a run is active. When reading state
 directly, treat a missing optional file as an incomplete result, not as a
 success.
 
+A project that runs on a schedule also has `workflow.yaml`, its
+[workflow definition](WORKFLOW_MANIFESTS.md#workflow-definitions), which stays
+while its runs come and go, and `workflow-state.json`, whether it is on.
+
 ### Run and state
 
 Each run records its own command snapshot, success/failure status, logs, and

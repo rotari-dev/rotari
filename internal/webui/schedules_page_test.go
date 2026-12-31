@@ -7,11 +7,10 @@ import (
 	"testing"
 )
 
-// The Schedule button of a project's queue makes a schedule of it, asking
-// before it replaces one, or says why it cannot; the Scheduled page lists
-// it beside the other kinds, edits its time and notifications, and puts its
-// jobs back in the queue.
-func TestSchedulingAQueue(t *testing.T) {
+// runSchedulesPage runs body in a page of the project exp, whose server has
+// the schedule nightly made from its queue.
+func runSchedulesPage(t *testing.T, body string) {
+	t.Helper()
 	if _, err := exec.LookPath("node"); err != nil {
 		t.Skip("node is not installed")
 	}
@@ -20,7 +19,16 @@ func TestSchedulingAQueue(t *testing.T) {
 	if err := os.WriteFile(htmlPath, []byte(siteFor(current).webHTML()), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	script := `
+	script := schedulesPageSetup + body + `
+  process.exit(0);
+})().catch(error => { console.error(error.stack || String(error)); process.exit(1); });
+`
+	if output, err := exec.Command("node", "-e", script, htmlPath, current, basedirID(current)).CombinedOutput(); err != nil {
+		t.Fatalf("%v\n%s", err, output)
+	}
+}
+
+const schedulesPageSetup = `
 const fs = require('fs');
 const assert = require('node:assert/strict');
 const { JSDOM, VirtualConsole } = require('jsdom');
@@ -28,7 +36,8 @@ const [, html, currentPath, currentID] = process.argv;
 const basedir = { id: currentID, path: currentPath, current: true, parent: '', name: 'state' };
 const made = { name: 'nightly', enabled: true, at: '02:00', from: 'exp', directory: '/work', job_count: 3, jobs: [{ name: 'train <b>', command: ['x'] }, { command: ['python', 'eval.py'] }],
   last_round_at: '2026-12-28T02:00:00Z', run_id: 'r1', next_round_at: '2026-12-29T02:00:00Z', skipped: 'still running', skipped_at: '2026-12-29T01:00:00Z' };
-const listing = { enabled: true, can_edit: true, can_schedule: true, basedirs: [{ basedir, path: '/b/schedules.toml', schedules: [made] }] };
+const listing = { enabled: true, can_edit: true, can_schedule: true, basedirs: [{ basedir, schedules: [made] }] };
+const projects = ['exp', 'nightly', 'other'].map(project_name => ({ project_name, queue: { commands: project_name === 'other' ? [] : [{ id: 'j1', command: ['true'] }] }, runs: [] }));
 const muted = { basedirs: [], projects: {} }, switched = [];
 const posts = [], alerts = [], confirms = [], errors = [];
 let refusals = [], confirmAnswer = true;
@@ -61,7 +70,7 @@ const load = async (path) => {
         }
         if (url.startsWith('/api/probe-hosts')) return answer({ enabled: true, can_edit: true, basedirs: [] });
         if (url.startsWith('/api/clusters')) return answer({ enabled: true, can_edit: true, clusters: [] });
-        if (url.startsWith('/api/state')) return answer({ base_dir: currentPath, projects: [{ project_name: 'exp', queue: { commands: [{ id: 'j1', command: ['true'] }] }, runs: [] }] });
+        if (url.startsWith('/api/state')) return answer({ base_dir: currentPath, projects });
         return answer({});
       };
     },
@@ -73,6 +82,14 @@ const settle = () => new Promise(resolve => setTimeout(resolve, 100));
 const submit = async form => { form.dispatchEvent(new form.ownerDocument.defaultView.Event('submit', { bubbles: true, cancelable: true })); await settle(); };
 const choose = (field, value) => { field.value = value; field.dispatchEvent(new field.ownerDocument.defaultView.Event('change', { bubbles: true })); };
 (async () => {
+`
+
+// The Schedule button of a project's queue makes a schedule of it, asking
+// before it replaces one, or says why it cannot; the Scheduled page lists
+// it beside the other kinds, edits its time and notifications, and puts its
+// jobs back in the queue.
+func TestSchedulingAQueue(t *testing.T) {
+	runSchedulesPage(t, `
   // The queue's button.
   let window = await load('/');
   let document = window.document;
@@ -168,6 +185,16 @@ const choose = (field, value) => { field.value = value; field.dispatchEvent(new 
   await settle();
   assert.equal(posts.at(-1).action, 'delete');
   assert(confirms.pop().includes('The runs in project nightly stay.'));
+  // A definition that cannot be read says so and offers no edit of it.
+  Object.assign(made, { problem: 'unknown trigger "x"', at: undefined, directory: '' });
+  document.querySelector('.scheduled-refresh').click();
+  await settle();
+  assert.equal(row().cells[3].textContent, '-');
+  assert(row().textContent.includes('unknown trigger "x"'));
+  assert.equal(row().querySelector('.queue-schedules-edit'), null);
+  assert(row().querySelector('.queue-schedules-delete'));
+  Object.assign(made, { problem: undefined, at: '02:00', directory: '/work' });
+  assert.equal(row().querySelector('.scheduled-task a').getAttribute('href'), '/project/nightly');
   // A page that may not edit offers nothing to press.
   listing.can_edit = listing.can_schedule = false;
   document.querySelector('.scheduled-refresh').click();
@@ -175,10 +202,67 @@ const choose = (field, value) => { field.value = value; field.dispatchEvent(new 
   assert.equal(row().querySelector('button'), null);
   assert.deepEqual(alerts, []);
   assert.deepEqual(errors, []);
-  process.exit(0);
-})().catch(error => { console.error(error.stack || String(error)); process.exit(1); });
-`
-	if output, err := exec.Command("node", "-e", script, htmlPath, current, basedirID(current)).CombinedOutput(); err != nil {
-		t.Fatalf("%v\n%s", err, output)
-	}
+`)
+}
+
+// The page of a schedule's project shows and manages it as the Scheduled page
+// does, keeps what is typed over a redraw, and says when the queue holds the
+// rounds back; the page of the project it was made from links to it.
+func TestProjectPageShowsItsSchedule(t *testing.T) {
+	runSchedulesPage(t, `
+  let window = await load('/project/nightly');
+  let document = window.document;
+  const section = () => document.querySelector('.project-schedule');
+  const row = () => section().querySelector('tbody tr');
+  assert(section(), 'the page has no schedule');
+  assert.equal(document.querySelectorAll('.project-schedule').length, 1);
+  assert(section().compareDocumentPosition(document.querySelector('.web-queue-commands')) & 4, 'the schedule is not above the queue');
+  const cells = [...row().cells].map(cell => cell.textContent);
+  assert.equal(cells.length, document.querySelectorAll('.project-schedule th').length);
+  assert(cells[1].startsWith('3 jobs of project exp') && cells[1].includes('in /work'), cells[1]);
+  assert.equal(cells[2], 'daily at 02:00');
+  assert(cells[5].includes('still running'));
+  assert(section().querySelector('.project-schedule-held').textContent.includes('holds 1 job.'));
+  assert.equal(section().querySelector('.project-schedule-held').hidden, false);
+  assert.equal(document.querySelector('.schedule-queue').hidden, true);
+
+  row().querySelector('.probe-hosts-toggle').click();
+  await settle();
+  assert.deepEqual(posts.pop(), { basedir: currentID, name: 'nightly', action: 'change', enabled: false });
+  assert.equal(section().querySelector('.scheduled-message').textContent, 'Schedule nightly turned off.');
+  row().querySelector('.queue-schedules-edit').click();
+  const form = section().querySelector('form');
+  form.elements.at.value = '05:00';
+  form.elements.at.focus();
+  window.render();
+  await settle();
+  assert.equal(form.isConnected && form.elements.at.value, '05:00', 'a redraw dropped what was typed');
+  assert.equal(document.activeElement, form.elements.at);
+  await submit(form);
+  assert.deepEqual(posts.pop(), { basedir: currentID, name: 'nightly', action: 'change', at: '05:00' });
+  assert.equal(section().querySelector('form'), null);
+  const schedules = listing.basedirs[0].schedules;
+  listing.basedirs[0].schedules = [];
+  row().querySelector('.queue-schedules-delete').click();
+  await settle();
+  assert.equal(posts.pop().action, 'delete');
+  assert.equal(row(), null);
+  assert.equal(section().querySelector('.scheduled-message').textContent, 'Schedule nightly deleted.');
+  assert.equal(document.querySelector('.schedule-queue').hidden, false);
+  listing.basedirs[0].schedules = schedules;
+
+  listing.can_edit = listing.can_schedule = listing.enabled = false;
+  document = (await load('/project/nightly')).document;
+  assert(section().querySelector('.project-schedule-held').textContent.includes('runs no scheduled tasks'));
+  assert.equal(row().querySelector('button'), null);
+  document = (await load('/project/exp')).document;
+  assert(section(), 'the page has no schedule');
+  assert.equal(section().querySelector('.table-wrap').hidden, true);
+  assert.equal(section().querySelector('.project-schedule-made a').getAttribute('href'), '/project/nightly');
+  assert.equal(document.querySelector('.schedule-queue').hidden, false);
+  document = (await load('/project/other')).document;
+  assert.equal(section(), null);
+  assert.deepEqual(alerts, []);
+  assert.deepEqual(errors, []);
+`)
 }

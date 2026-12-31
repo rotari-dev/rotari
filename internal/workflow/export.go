@@ -354,25 +354,7 @@ func formatArray(array *model.ArraySpec) string {
 func Encode(manifest Manifest, format string) ([]byte, error) {
 	switch strings.ToLower(format) {
 	case "yaml", "yml":
-		data, err := yaml.Marshal(manifest)
-		if err != nil {
-			return nil, err
-		}
-		var root yaml.Node
-		if err := yaml.Unmarshal(data, &root); err != nil {
-			return nil, err
-		}
-		formatYAMLEnvironmentMappings(&root)
-		var buffer bytes.Buffer
-		encoder := yaml.NewEncoder(&buffer)
-		encoder.SetIndent(2)
-		if err := encoder.Encode(&root); err != nil {
-			return nil, err
-		}
-		if err := encoder.Close(); err != nil {
-			return nil, err
-		}
-		return buffer.Bytes(), nil
+		return encodeYAML(manifest)
 	case "json":
 		data, err := json.MarshalIndent(manifest, "", "  ")
 		return append(data, '\n'), err
@@ -385,6 +367,20 @@ func Encode(manifest Manifest, format string) ([]byte, error) {
 	default:
 		return nil, fmt.Errorf("unsupported manifest format %q", format)
 	}
+}
+
+// encodeYAML writes a manifest or definition, its jobs' env as mappings.
+func encodeYAML(value any) ([]byte, error) {
+	data, err := yaml.Marshal(value)
+	if err != nil {
+		return nil, err
+	}
+	var root yaml.Node
+	if err := yaml.Unmarshal(data, &root); err != nil {
+		return nil, err
+	}
+	formatYAMLEnvironmentMappings(&root)
+	return encodeYAMLNode(&root)
 }
 
 func formatYAMLEnvironmentMappings(root *yaml.Node) {

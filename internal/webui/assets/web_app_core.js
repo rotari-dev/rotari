@@ -2294,8 +2294,14 @@ function renderQueue(q) {
     " running</span>" +
     projectUsageLink(q.project_name);
   const app = document.getElementById("app");
+  // The Schedule section stays over redraws, and so does what is typed in it.
+  const typing = document.activeElement?.closest(".project-schedule")
+    ? /** @type {HTMLElement} */ (document.activeElement)
+    : null;
   app.innerHTML = projectRunsHTML(q) + projectRuntimeHTML(q);
   app.prepend(renderQueueCommands(q));
+  if (hostsHasServer()) projectScheduleRender(q);
+  typing?.focus();
 }
 // projectUsageLink opens the Usage page on the project's attempts; a static
 // export other than a demo has no Usage page.

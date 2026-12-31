@@ -561,7 +561,7 @@ async function deleteProject(project) {
     !confirm(
       "Delete project " +
         project +
-        " with its queue, all runs, and project configuration? This cannot be undone.",
+        " with its queue, its schedule if it has one, all runs, and project configuration? This cannot be undone.",
     )
   )
     return;

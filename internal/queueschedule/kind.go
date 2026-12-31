@@ -9,10 +9,12 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/rotari-dev/rotari/internal/periodic"
 	"github.com/rotari-dev/rotari/internal/rounds"
+	"github.com/rotari-dev/rotari/internal/schedulefile"
 	"github.com/rotari-dev/rotari/internal/state"
 	"github.com/rotari-dev/rotari/internal/workflow"
 )
@@ -20,21 +22,25 @@ import (
 // KindName is the name of scheduled queues among the kinds of periodic work.
 const KindName = "queues"
 
-// Kind is scheduled queues as periodic work. Each schedule has a project, and
-// so its records and lock, of its own.
+// Kind is scheduled queues as periodic work. Each schedule is the workflow
+// definition of a project, which has its records and lock.
 type Kind struct {
 	baseDirs   func() []string
 	rotariPath string
 	usable     func(executorName string) error
 	// Logf, when set, says what a pass started or could not.
 	Logf func(format string, args ...any)
+
+	mu sync.Mutex
+	// said is the problem last logged of each definition, by its path.
+	said map[string]string
 }
 
 // NewKind returns the scheduled queues of the state directories baseDirs
 // lists at each pass, run with rotariPath. usable says why this host cannot
 // submit to an executor, with exec.ErrNotFound when it lacks its commands.
 func NewKind(baseDirs func() []string, rotariPath string, usable func(executorName string) error) *Kind {
-	return &Kind{baseDirs: baseDirs, rotariPath: rotariPath, usable: usable}
+	return &Kind{baseDirs: baseDirs, rotariPath: rotariPath, usable: usable, said: map[string]string{}}
 }
 
 // Name implements periodic.Kind.
@@ -45,13 +51,13 @@ func (kind *Kind) Scopes() []string { return kind.baseDirs() }
 
 // On implements periodic.Kind.
 func (kind *Kind) On(baseDir string) int {
-	specs, _, err := load(baseDir)
+	all, err := list(baseDir)
 	if err != nil {
 		return 0
 	}
 	on := 0
-	for _, spec := range specs {
-		if spec.on() {
+	for _, found := range all {
+		if found.problem == nil && found.spec.on() {
 			on++
 		}
 	}
@@ -70,47 +76,65 @@ func lockPath(paths state.ProjectPaths) string {
 
 // Pass implements periodic.Kind.
 func (kind *Kind) Pass(baseDir string, now time.Time) string {
-	specs, _, err := load(baseDir)
+	all, err := list(baseDir)
 	if err != nil {
 		return err.Error()
 	}
 	var problems []string
-	for _, spec := range specs {
-		if problem := kind.pass(baseDir, spec, now); problem != "" {
+	if problem := former(baseDir); problem != "" {
+		problems = append(problems, problem)
+	}
+	for _, found := range all {
+		// A definition that cannot run keeps no other from it, and its row
+		// on the page says why.
+		kind.say(Path(found.paths), found.problem)
+		if found.problem != nil {
+			continue
+		}
+		if problem := kind.pass(found, now); problem != "" {
 			problems = append(problems, problem)
 		}
 	}
 	return strings.Join(problems, "; ")
 }
 
-func (kind *Kind) pass(baseDir string, spec Spec, now time.Time) string {
+// say logs a definition's problem when it appears or changes.
+func (kind *Kind) say(path string, problem error) {
+	text := ""
+	if problem != nil {
+		text = problem.Error()
+	}
+	kind.mu.Lock()
+	changed := kind.said[path] != text
+	kind.said[path] = text
+	kind.mu.Unlock()
+	if changed && text != "" {
+		kind.logf("%s", text)
+	}
+}
+
+func (kind *Kind) pass(found scheduled, now time.Time) string {
+	spec, paths := found.spec, found.paths
 	when, err := spec.when()
 	if err != nil {
 		return err.Error()
 	}
-	paths, err := state.ResolveProjectPaths(baseDir, spec.Name)
-	if err != nil {
-		return err.Error()
-	}
 	return rounds.Pass(paths, lockPath(paths), []rounds.Task{{Name: spec.Name, On: spec.on(), When: when, Start: func() (string, error) {
-		runID, warnings, err := kind.start(baseDir, spec, paths)
+		runID, warnings, err := kind.start(found)
 		if err == nil {
-			kind.logf("schedule %s of %s started run %s", spec.Name, baseDir, runID)
+			kind.logf("schedule %s of %s started run %s", spec.Name, paths.BaseDir, runID)
 		} else if !errors.As(err, &rounds.NotHere{}) {
-			kind.logf("schedule %s of %s: %v", spec.Name, baseDir, err)
+			kind.logf("schedule %s of %s: %v", spec.Name, paths.BaseDir, err)
 		}
 		for _, warning := range warnings {
-			kind.logf("schedule %s of %s: %s", spec.Name, baseDir, warning)
+			kind.logf("schedule %s of %s: %s", spec.Name, paths.BaseDir, warning)
 		}
 		return runID, err
 	}}}, now)
 }
 
-func (kind *Kind) start(baseDir string, spec Spec, paths state.ProjectPaths) (string, []string, error) {
-	manifest, err := loadJobs(baseDir, spec.Name)
-	if err != nil {
-		return "", nil, err
-	}
+func (kind *Kind) start(found scheduled) (string, []string, error) {
+	manifest, spec := found.jobs, found.spec
 	var checked []string
 	for _, job := range manifest.Jobs {
 		if job.Executor == "" || slices.Contains(checked, job.Executor) {
@@ -129,7 +153,7 @@ func (kind *Kind) start(baseDir string, spec Spec, paths state.ProjectPaths) (st
 	if err != nil {
 		return "", nil, err
 	}
-	submission := rounds.Submission{RotariPath: kind.rotariPath, Paths: paths, Dir: spec.Directory, RunName: spec.Name, Note: "scheduled round of " + spec.Name}
+	submission := rounds.Submission{RotariPath: kind.rotariPath, Paths: found.paths, Dir: spec.Directory, RunName: spec.Name, Note: "scheduled round of " + spec.Name}
 	submission.Fill = func(rotari rounds.Rotari) ([]string, error) {
 		return importJobs(rotari, data, submission.Location())
 	}
@@ -172,12 +196,15 @@ const shownJobs = 20
 type Status struct {
 	Spec
 	periodic.Record
+	// Path is the definition's file.
+	Path string `json:"path"`
 	// Enabled is Spec's, its default applied.
 	Enabled bool `json:"enabled"`
 	// Jobs are the first of the JobCount jobs, arrays and matrices as one.
 	Jobs     []Job `json:"jobs"`
 	JobCount int   `json:"job_count"`
-	// Problem is why its jobs or records cannot be read.
+	// Problem is why its definition, state, or records cannot be read; it
+	// does not run then.
 	Problem string `json:"problem,omitempty"`
 	// NextRoundAt is when its next round falls due, zero while it is off.
 	NextRoundAt time.Time `json:"next_round_at,omitzero"`
@@ -187,55 +214,49 @@ type Status struct {
 
 // Overview is a state directory's schedules, for the Web UI.
 type Overview struct {
-	Path      string   `json:"path"`
 	Problem   string   `json:"problem,omitempty"`
 	Schedules []Status `json:"schedules"`
 }
 
 // Inspect reads baseDir's schedules and what is recorded of them.
 func Inspect(baseDir string, now time.Time) Overview {
-	overview := Overview{Path: Path(baseDir), Schedules: []Status{}}
-	specs, _, err := load(baseDir)
+	overview := Overview{Problem: former(baseDir), Schedules: []Status{}}
+	all, err := list(baseDir)
 	if err != nil {
 		overview.Problem = err.Error()
 		return overview
 	}
-	for _, spec := range specs {
-		overview.Schedules = append(overview.Schedules, statusOf(baseDir, spec, now))
+	for _, found := range all {
+		overview.Schedules = append(overview.Schedules, statusOf(found, now))
 	}
 	return overview
 }
 
-func statusOf(baseDir string, spec Spec, now time.Time) Status {
-	status := Status{Spec: spec, Enabled: spec.on(), Jobs: []Job{}}
-	manifest, err := loadJobs(baseDir, spec.Name)
-	if err != nil {
-		status.Problem = err.Error()
-	}
-	status.JobCount = len(manifest.Jobs)
-	for _, job := range manifest.Jobs[:min(len(manifest.Jobs), shownJobs)] {
+func statusOf(found scheduled, now time.Time) Status {
+	status := Status{Spec: found.spec, Path: Path(found.paths), Enabled: found.spec.on(), Jobs: []Job{}, JobCount: len(found.jobs.Jobs)}
+	for _, job := range found.jobs.Jobs[:min(len(found.jobs.Jobs), shownJobs)] {
 		status.Jobs = append(status.Jobs, Job{Name: job.Name, Command: job.Command, Executor: job.Executor})
 	}
-	paths, err := state.ResolveProjectPaths(baseDir, spec.Name)
-	var records map[string]periodic.Record
-	if err == nil {
-		records, err = rounds.Records(paths)
-	}
-	when, whenErr := spec.when()
-	if err = errors.Join(err, whenErr); err != nil {
+	records, err := rounds.Records(found.paths)
+	status.Record = records[found.spec.Name]
+	if err = errors.Join(found.problem, err); err != nil {
 		status.Problem = err.Error()
 		return status
 	}
-	status.Record = records[spec.Name]
+	when, err := found.spec.when()
+	if err != nil {
+		status.Problem = err.Error()
+		return status
+	}
 	if status.Enabled {
 		status.NextRoundAt = status.Next(when, now)
 	}
-	status.Running = rounds.PreviousActive(paths, status.RunID)
+	status.Running = rounds.PreviousActive(found.paths, status.RunID)
 	return status
 }
 
 // Create schedules the queue of the project spec.From: it writes the queue
-// out as the schedule's jobs and leaves it as it is. replace allows changing
+// out as the definition of the project spec.Name and leaves it as it is. replace allows changing
 // the schedule of that name, which stays off when it is and spec does not say.
 // It returns what the user should know.
 func Create(baseDir string, spec Spec, replace, dropComments bool) (warnings []string, err error) {
@@ -262,7 +283,10 @@ func Create(baseDir string, spec Spec, replace, dropComments bool) (warnings []s
 	if err != nil {
 		return nil, err
 	}
-	jobs, err := workflow.Encode(manifest, "yaml")
+	definition, err := workflow.EncodeDefinition(workflow.Definition{
+		Version: workflow.DefinitionVersion, Directory: spec.Directory, Jobs: manifest.Jobs,
+		Triggers: []workflow.Trigger{{Schedule: &workflow.Schedule{At: spec.At, Interval: spec.Interval}}},
+	}, header)
 	if err != nil {
 		return nil, err
 	}
@@ -270,31 +294,42 @@ func Create(baseDir string, spec Spec, replace, dropComments bool) (warnings []s
 	if err != nil {
 		return nil, err
 	}
-	err = edit(baseDir, dropComments, func(specs []Spec) ([]Spec, error) {
-		place := slices.IndexFunc(specs, func(other Spec) bool { return other.Name == spec.Name })
-		if place >= 0 && !replace {
-			return nil, ErrExists
-		}
-		if place < 0 {
-			if err := unusedProject(paths); err != nil {
-				return nil, err
-			}
-			// An earlier schedule of the name may have left its record.
-			if err := rounds.TurnOff(paths, lockPath(paths), time.Now(), lockWait); err != nil {
-				return nil, fmt.Errorf("cannot reset the record of the earlier schedule %s: %w", spec.Name, err)
-			}
-		}
-		if err := writePrivate(filepath.Join(baseDir, jobsDir), spec.Name+".yaml", jobs); err != nil {
+	if _, err := os.Lstat(Path(paths)); errors.Is(err, os.ErrNotExist) {
+		if err := unusedProject(paths); err != nil {
 			return nil, err
 		}
-		if place < 0 {
-			return append(specs, spec), nil
+	}
+	if err := os.MkdirAll(paths.ProjectDir, state.DirectoryMode()); err != nil {
+		return nil, err
+	}
+	err = edit(paths, func() error {
+		existing, err := read(paths)
+		_, stateErr := readState(paths)
+		switch {
+		case errors.Is(err, os.ErrNotExist):
+			// An earlier schedule of the name may have left its record.
+			if err := rounds.TurnOff(paths, lockPath(paths), time.Now(), lockWait); err != nil {
+				return fmt.Errorf("cannot reset the record of the earlier schedule %s: %w", spec.Name, err)
+			}
+		case err != nil:
+			return err
+		case !replace:
+			return ErrExists
+		case stateErr != nil:
+			// Whether it was off is not to be guessed.
+			return stateErr
+		case existing.data == nil:
+			return existing.problem
+		case !dropComments && schedulefile.OwnComments(existing.data, definition):
+			return ErrOwnComments
+		case spec.Enabled == nil:
+			spec.Enabled = existing.spec.Enabled
 		}
-		if spec.Enabled == nil {
-			spec.Enabled = specs[place].Enabled
+		// The state goes first: a schedule to be off never appears on.
+		if err := writeState(paths, spec); err != nil {
+			return err
 		}
-		specs[place] = spec
-		return specs, nil
+		return writePrivate(paths.ProjectDir, FileName, definition)
 	})
 	if err != nil {
 		return nil, err
@@ -317,12 +352,17 @@ func unusedProject(paths state.ProjectPaths) error {
 	if _, own := records[paths.ProjectName]; own {
 		return nil
 	}
-	if _, err := os.Stat(paths.ProjectDir); errors.Is(err, os.ErrNotExist) {
-		return nil
-	} else if err != nil {
+	entries, err := os.ReadDir(paths.ProjectDir)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
-	return fmt.Errorf("a project %s exists already; its rounds need one of their own, so choose another name", paths.ProjectName)
+	for _, entry := range entries {
+		// What a schedule that never ran leaves is not a project's.
+		if !slices.Contains([]string{editLockName, stateFileName, filepath.Base(lockPath(paths))}, entry.Name()) {
+			return fmt.Errorf("a project %s exists already; its rounds need one of their own, so choose another name", paths.ProjectName)
+		}
+	}
+	return nil
 }
 
 // Change is an edit of a schedule: what is nil stays. When Interval or At is
@@ -333,17 +373,22 @@ type Change struct {
 	At       *string `json:"at,omitempty"`
 }
 
-// Update changes the schedule name.
+// Update changes the schedule name. Its definition is written only for
+// another time, and keeps its comments.
 func Update(baseDir, name string, change Change, dropComments bool) error {
-	return edit(baseDir, dropComments, func(specs []Spec) ([]Spec, error) {
-		place := slices.IndexFunc(specs, func(spec Spec) bool { return spec.Name == name })
-		if place < 0 {
-			return nil, fmt.Errorf("%w: %s", ErrUnknown, name)
+	found, err := known(baseDir, name)
+	if err != nil {
+		return err
+	}
+	return edit(found.paths, func() error {
+		found, err := known(baseDir, name)
+		if err != nil {
+			return err
 		}
-		spec := &specs[place]
-		if change.Enabled != nil {
-			spec.Enabled = change.Enabled
+		if found.problem != nil {
+			return found.problem
 		}
+		spec := found.spec
 		if change.Interval != nil || change.At != nil {
 			spec.Interval, spec.At = "", ""
 			if change.Interval != nil {
@@ -352,42 +397,63 @@ func Update(baseDir, name string, change Change, dropComments bool) error {
 			if change.At != nil {
 				spec.At = *change.At
 			}
+			if err := spec.check(); err != nil {
+				return err
+			}
+			if spec.At != found.spec.At || spec.Interval != found.spec.Interval {
+				data, err := workflow.SetSchedule(found.data, workflow.Schedule{At: spec.At, Interval: spec.Interval})
+				if err != nil {
+					return err
+				}
+				if !dropComments && schedulefile.OwnComments(found.data, data) {
+					return ErrOwnComments
+				}
+				if err := writePrivate(found.paths.ProjectDir, FileName, data); err != nil {
+					return err
+				}
+			}
 		}
-		return specs, spec.validate()
+		if change.Enabled == nil {
+			return nil
+		}
+		spec.Enabled = change.Enabled
+		return writeState(found.paths, spec)
 	})
 }
 
-// Delete forgets the schedule name and its jobs. Its project and runs stay.
-func Delete(baseDir, name string, dropComments bool) error {
-	return edit(baseDir, dropComments, func(specs []Spec) ([]Spec, error) {
-		place := slices.IndexFunc(specs, func(spec Spec) bool { return spec.Name == name })
-		if place < 0 {
-			return nil, fmt.Errorf("%w: %s", ErrUnknown, name)
+// Delete forgets the schedule name: its definition and state. Its project and
+// runs stay.
+func Delete(baseDir, name string) error {
+	found, err := known(baseDir, name)
+	if err != nil {
+		return err
+	}
+	return edit(found.paths, func() error {
+		// The definition goes first: without its state it would be on.
+		for _, path := range []string{Path(found.paths), statePath(found.paths)} {
+			if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+				return err
+			}
 		}
-		return slices.Delete(specs, place, place+1), nil
-	}, JobsPath(baseDir, name))
+		return nil
+	})
 }
 
 // ToQueue puts the jobs of the schedule name in the empty queue of the
 // project they came from, to be edited there, and returns that project.
 func ToQueue(baseDir, name, rotariPath string) (projectName string, err error) {
-	specs, _, err := load(baseDir)
+	found, err := known(baseDir, name)
 	if err != nil {
 		return "", err
 	}
-	place := slices.IndexFunc(specs, func(spec Spec) bool { return spec.Name == name })
-	if place < 0 {
-		return "", fmt.Errorf("%w: %s", ErrUnknown, name)
+	if found.problem != nil {
+		return "", found.problem
 	}
-	projectName = specs[place].From
+	projectName = found.spec.From
 	if projectName == "" {
-		return "", fmt.Errorf("schedule %s does not say which project its jobs came from; use rotari import %s PROJECT", name, JobsPath(baseDir, name))
+		return "", fmt.Errorf("schedule %s does not say which project its jobs came from; edit them in %s", name, Path(found.paths))
 	}
-	manifest, err := loadJobs(baseDir, name)
-	if err != nil {
-		return "", err
-	}
-	data, err := workflow.Encode(manifest, "json")
+	data, err := workflow.Encode(found.jobs, "json")
 	if err != nil {
 		return "", err
 	}

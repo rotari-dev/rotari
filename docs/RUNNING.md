@@ -1239,7 +1239,8 @@ the Web UI, and press **Schedule…** above its queue:
 The jobs are copied at that moment: what you do with the queue later changes
 nothing in the schedule. The **Scheduled** page lists it with its last and next
 round, and turns it on or off, changes its time, or deletes it, which keeps the
-runs. To change the jobs, press **Edit jobs** there: they are put back in the
+runs. The page of the schedule's project shows the same above its queue. To
+change the jobs, press **Edit jobs**: they are put back in the
 queue they came from, which must be empty, and **Schedule…** with the same name
 replaces them.
 
@@ -1262,17 +1263,27 @@ replaces them.
   `--allow-terminal`, since it runs any command as you; running it needs
   `--allow-exec`, on by default.
 
-The schedules are in `schedules.toml` of the state directory, and each one's
-jobs in `schedules/NAME.yaml` beside it, as `rotari export` writes them. You
-can edit both by hand; they must be yours and writable by no one else:
+The jobs and the time are in `projects/NAME/workflow.yaml` of the state
+directory, a [workflow definition](WORKFLOW_MANIFESTS.md#workflow-definitions).
+You can edit it, or write one by hand in a new project's directory; the server
+finds it within a minute. It must be yours and writable by no one else:
 
-```toml
-[[schedule]]
-name = "nightly-eval"
-at = "02:00"                  # or: interval = "6h"
-directory = "/home/me/exp"
-from = "exp"                  # the project whose queue it was
+```yaml
+version: 2
+directory: /home/me/exp
+triggers:
+  - schedule: {at: "02:00"}      # or {interval: 6h}
+jobs:
+  - name: eval
+    command: [python, eval.py]
 ```
+
+Give it a project of its own: a round does not start while the project's queue
+holds jobs, and `retry` and `show` take the latest run, which may then be a
+round's. Whether the schedule is on, and the project it was made from, are in
+`workflow-state.json` beside it. A definition that cannot be read does not
+run; the page and the server's log say why, and other schedules go on.
+Deleting the project ends its schedule.
 
 ## Smoke runs
 
@@ -1476,7 +1487,8 @@ rotari delete -p sweep --all
 Delete a run by `RUN_ID` or `--run-id/-r ID`. Deleting every saved run requires
 `--all`; without a run ID or `--all`, nothing is deleted.
 
-Delete a whole project, with its queue, saved runs, and project configuration:
+Delete a whole project, with its queue, saved runs, project configuration, and
+workflow definition, which ends its schedule:
 
 ```sh
 rotari delete -p sweep --project

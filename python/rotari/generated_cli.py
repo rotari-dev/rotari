@@ -1243,8 +1243,9 @@ CLI_SCHEMA: dict[str, Any] = {
                 {
                     "command_line_only": True,
                     "description": "delete the whole project named by "
-                    "--project-name: its queue, runs, and project "
-                    "configuration",
+                    "--project-name: its queue, runs, project "
+                    "configuration, and workflow definition, "
+                    "which ends its schedule",
                     "name": "project",
                 },
                 {
@@ -5489,9 +5490,10 @@ CLI_SCHEMA: dict[str, Any] = {
                     "description": "let the Web UI run the commands registered "
                     "in the global launchers.toml against "
                     "artifacts, and submit, as you, the scheduled "
-                    "queues of each registered state directory's "
-                    "schedules.toml and the scheduled host probes "
-                    "of its probe-hosts.toml (rotari config "
+                    "queues of each registered state directory, "
+                    "the workflow.yaml of its projects, and the "
+                    "scheduled host probes of its "
+                    "probe-hosts.toml (rotari config "
                     "--probe-hosts), and continue the interrupted "
                     "runs of the clusters in the global "
                     "clusters.toml over ssh; on by default since "

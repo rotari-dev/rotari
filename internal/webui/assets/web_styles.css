@@ -3788,7 +3788,8 @@ tr.artifact-row > td:first-child {
 }
 .usage-page button,
 .hosts-page button,
-.scheduled-page button {
+.scheduled-page button,
+.project-schedule button {
   min-height: 0;
   padding: 4px 11px;
   font-size: 12.5px;

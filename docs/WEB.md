@@ -337,7 +337,8 @@ the [FAQ](FAQ.md#is-rotari-web-safe-to-expose-beyond-127001).
   Each is on or off, with when it runs, last round, linked, next round, and why
   one was skipped or failed. With job control, turn one on or off, edit, or
   delete it. A queue is scheduled with **Schedule…** above the queue of its
-  project. **Add node probe** opens a
+  project, and the page of the project its rounds run in shows the schedule
+  too, with the same buttons. **Add node probe** opens a
   form that picks the state directory to keep the schedule in and the
   executor, Slurm, PBS, LSF, Grid Engine, ssh, or local, and shows only
   the fields that executor takes, with a description under each. The sidebar

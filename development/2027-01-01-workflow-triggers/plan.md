@@ -1,8 +1,11 @@
 # Plan: Workflow definitions with triggers
 
 Created: 2027-01-01 (before implementation)
-Status: proposed; not implemented. Builds on the
-[scheduled queues](../2026-12-26-scheduled-runs/plan.md).
+Status: done. All seven steps are implemented.
+Remaining: the static demo has not been built whole, and the scan of projects
+has not been measured on a network file system.
+
+Builds on the [scheduled queues](../2026-12-26-scheduled-runs/plan.md).
 
 ## Purpose
 
@@ -94,8 +97,8 @@ Each of these can still be changed.
   definition written by hand runs; an unreadable one is reported and starts
   nothing.
 - **Changing the time on the page edits only that value** and keeps comments.
-  To check first: how much the YAML library changes the rest of the file. If
-  it cannot keep comments, the page asks before dropping them, as now.
+  The YAML library keeps comments but not blank lines, and evens out the
+  indentation. Should a comment be lost after all, the page asks first.
 - **`schedules.json` stays as it is.** With one trigger, one record per
   project is enough. Several triggers will need a record each, and so a stable
   name each.
@@ -127,8 +130,9 @@ Until then a definition is made with **Schedule…** or written by hand.
    `schedulefile.Read` stay: a regular file that the user owns and no one else
    can write.
 3. **Passing.** `Kind.Pass` looks for definitions in the projects of each state
-   directory, instead of reading one file. This runs every minute, so
-   measure it with many projects on a network file system. One broken
+   directory, instead of reading one file. This runs every minute:
+   5000 projects without a definition take about 24 ms on a local disk. A
+   network file system has not been measured. One broken
    definition must not stop the others.
 4. **Web.** `/api/schedules` and the Scheduled page keep their behavior. Errors
    are shown for the project they belong to. **Delete** removes the definition
@@ -173,7 +177,7 @@ Jobs (5)   eval, summarize, ...
   says so.
 - A static export shows the section without actions, if it has the data.
 
-To decide when it is built: whether the section also shows the YAML.
+The section does not show the YAML; `/api/schedules` gives its path.
 
 ## Non-goals
 
@@ -219,6 +223,48 @@ triggers:
 
 ## Open questions
 
-- Does `rotari export` of a schedule's project need to give its definition?
-  The proposal is no: it gives the queue or a run, as for any project.
 - The name of the later command.
+
+## As built
+
+**Departures**
+
+- **Comments:** the page keeps comments when it changes the time, but the YAML
+  library drops blank lines and evens out the indentation. **Schedule…** over an
+  existing schedule rewrites the file, so it asks before dropping comments.
+- **A broken definition** cannot be turned on or off, moved, or replaced while
+  its state is unreadable: whether it was off is not guessed. It can be deleted.
+- **A definition may be written into any project,** also one in use. The guide
+  advises a project of its own; only **Schedule…** insists on one.
+- **The project page** has the section only while there is something to show, so
+  projects without a schedule are drawn as before. When the schedules cannot be
+  read, only a section already there says so. It does not show the YAML;
+  `/api/schedules` gives its path.
+- **Export:** `rotari export` does not give definitions, as proposed.
+- **A leftover `schedules.toml`** is reported by path on the page and in the
+  scheduler's log.
+
+**Validation**
+
+On macOS, on the change rebased onto `913da5af`, beside other test runs:
+
+- Every package outside `conformance/`, and `conformance/05-web`, was run plainly
+  and with `-race`. No data race was reported. Three tests failed once each:
+  `TestManagerReusesOnlyLiveMatchingLaunches`, which fails on `main` too;
+  `TestWrapperListsWrittenFilesWhenCancelledOrTimedOut`, both in
+  [ISSUES.md](../ISSUES.md); and `TestWebJobLogAddresses`, whose temporary
+  directory could not be removed, and which passed four times when repeated.
+- `conformance`, `01-resolution`, `02-lifecycle`, and `03-interfaces` passed
+  plainly. The flag-pair packages, `04-coordination`, `06-selectors`, and
+  `-race` for conformance other than `05-web` had not finished at the commit.
+- The page tests ran on Node 23.7 with a stand-in for
+  `zlib.createZstdDecompress`, which it lacks and jsdom's dependency expects.
+- The project and Scheduled pages were looked at in Chrome.
+
+**Remaining**
+
+- The static demo's script needs GNU `date` and TensorBoard. Only its changed
+  part was run, on macOS: both schedules were read and the first round ran.
+- Only a local disk was measured: about 24 ms for 5000 projects without a
+  definition.
+- [ISSUES.md](../ISSUES.md) has a flaky launcher test found on the way.

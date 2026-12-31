@@ -108,6 +108,9 @@ func Decode(reader io.Reader, format string) (Manifest, error) {
 	if err != nil {
 		return Manifest{}, err
 	}
+	if err := refuseDefinition(data, format); err != nil {
+		return Manifest{}, err
+	}
 	var manifest Manifest
 	switch strings.ToLower(format) {
 	case "json":
@@ -123,27 +126,8 @@ func Decode(reader io.Reader, format string) (Manifest, error) {
 			return Manifest{}, err
 		}
 	case "yaml", "yml":
-		var root yaml.Node
-		if err := yaml.Unmarshal(data, &root); err != nil {
-			return Manifest{}, fmt.Errorf("decode YAML manifest: %w", err)
-		}
-		if err := rejectYAMLFeatures(&root); err != nil {
+		if err := decodeYAML(data, "YAML manifest", nil, &manifest); err != nil {
 			return Manifest{}, err
-		}
-		if err := rejectYAMLDocuments(data); err != nil {
-			return Manifest{}, err
-		}
-		if err := normalizeYAMLJobMappings(&root); err != nil {
-			return Manifest{}, err
-		}
-		normalized, err := yaml.Marshal(&root)
-		if err != nil {
-			return Manifest{}, fmt.Errorf("decode YAML manifest: %w", err)
-		}
-		decoder := yaml.NewDecoder(bytes.NewReader(normalized))
-		decoder.KnownFields(true)
-		if err := decoder.Decode(&manifest); err != nil {
-			return Manifest{}, fmt.Errorf("decode YAML manifest: %w", err)
 		}
 	case "toml":
 		metadata, err := toml.Decode(string(data), &manifest)
@@ -160,6 +144,40 @@ func Decode(reader io.Reader, format string) (Manifest, error) {
 		return Manifest{}, err
 	}
 	return manifest, nil
+}
+
+// decodeYAML reads data, called what in errors, into target, refusing
+// unknown fields and the YAML features a manifest does without. check, when
+// given, sees the document first.
+func decodeYAML(data []byte, what string, check func(root *yaml.Node) error, target any) error {
+	var root yaml.Node
+	if err := yaml.Unmarshal(data, &root); err != nil {
+		return fmt.Errorf("decode %s: %w", what, err)
+	}
+	if err := rejectYAMLFeatures(&root); err != nil {
+		return err
+	}
+	if err := rejectYAMLDocuments(data); err != nil {
+		return err
+	}
+	if check != nil {
+		if err := check(&root); err != nil {
+			return err
+		}
+	}
+	if err := normalizeYAMLJobMappings(&root); err != nil {
+		return err
+	}
+	normalized, err := yaml.Marshal(&root)
+	if err != nil {
+		return fmt.Errorf("decode %s: %w", what, err)
+	}
+	decoder := yaml.NewDecoder(bytes.NewReader(normalized))
+	decoder.KnownFields(true)
+	if err := decoder.Decode(target); err != nil {
+		return fmt.Errorf("decode %s: %w", what, err)
+	}
+	return nil
 }
 
 func rejectYAMLDocuments(data []byte) error {

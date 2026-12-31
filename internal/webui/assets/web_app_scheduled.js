@@ -63,7 +63,7 @@ function scheduledAboutHTML(title, paragraphs) {
 // scheduledListen gives handler the clicks in a kind's rows and its section.
 function scheduledListen(page, kind, handler) {
   page
-    .querySelectorAll("." + kind + "-rows, section." + kind)
+    .querySelectorAll("." + kind + "-rows, ." + kind)
     .forEach((part) => part.addEventListener("click", handler));
 }
 // scheduledSay shows what a change did, beside the table.
@@ -89,7 +89,8 @@ function scheduledDrawRows(kind, rows) {
 }
 // scheduledRowHTML is one task's row. Of row, attributes, bell, detail, where,
 // last, state, and actions are HTML, and actions is "" where the page may
-// not edit the task.
+// not edit the task. href, if any, is the page of the task's project;
+// onProject leaves out what that page itself says.
 function scheduledRowHTML(row) {
   const { task } = row;
   const state = task.enabled ? "On" : "Off";
@@ -109,17 +110,32 @@ function scheduledRowHTML(row) {
         state +
         "</button>"
       : state) +
-    '</td><td><div class="scheduled-task">' +
-    row.kind +
-    ": " +
-    esc(task.name) +
-    (row.bell || "") +
-    '</div><div class="meta">' +
+    "</td><td>" +
+    (row.onProject
+      ? ""
+      : '<div class="scheduled-task">' +
+        row.kind +
+        ": " +
+        (row.href
+          ? '<a class="link" href="' +
+            esc(row.href) +
+            '">' +
+            esc(task.name) +
+            "</a>"
+          : esc(task.name)) +
+        (row.bell || "") +
+        "</div>") +
+    '<div class="meta">' +
     row.detail +
     "</div></td><td>" +
-    row.where +
-    "</td><td>" +
-    esc(task.at ? "daily at " + task.at : "every " + task.interval) +
+    (row.onProject ? "" : row.where + "</td><td>") +
+    esc(
+      task.at
+        ? "daily at " + task.at
+        : task.interval
+          ? "every " + task.interval
+          : "-",
+    ) +
     "</td><td>" +
     row.last +
     "</td><td>" +
@@ -291,8 +307,10 @@ async function scheduledCheck() {
 // scheduledTick keeps the open page, or the mark elsewhere, up to date; an
 // open form is left alone, since drawing again would take its focus.
 function scheduledTick() {
-  if (!document.querySelector(".scheduled-page")) scheduledCheck();
-  else {
+  if (!document.querySelector(".scheduled-page")) {
+    scheduledCheck();
+    queueSchedulesLoad();
+  } else {
     queueSchedulesLoad();
     if (!probeHostsView.editing) probeHostsLoad();
     clustersLoad();

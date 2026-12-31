@@ -1,7 +1,8 @@
 // Scheduled queues, the first kind of task on the Scheduled page
 // (web_app_scheduled.js), and the Schedule button of a project's queue that
 // makes them, through /api/schedules (WEB-105). The server keeps a copy of
-// the queue's jobs; each round runs them in a project named as the schedule.
+// the queue's jobs in the workflow definition of a project named as the
+// schedule, where each round runs; that project's page shows it too.
 const queueSchedulesView = {
   data: null,
   error: "",
@@ -15,8 +16,16 @@ async function queueSchedulesFetch(query = "") {
     throw new Error((await response.text()).trim() || response.statusText);
   return response.json();
 }
+// queueSchedulesPanel is where the form goes, on the Scheduled page or in the
+// Schedule section of a project's page.
+function queueSchedulesPanel() {
+  const page = document.querySelector(".web-queue-commands")
+    ? projectScheduleElement
+    : document.querySelector(".scheduled-page");
+  return page?.querySelector(".queue-schedules");
+}
 async function queueSchedulesLoad() {
-  if (!document.querySelector(".scheduled-page .queue-schedules")) return;
+  if (!queueSchedulesPanel()) return;
   try {
     queueSchedulesView.data = await queueSchedulesFetch();
     queueSchedulesView.error = "";
@@ -27,68 +36,185 @@ async function queueSchedulesLoad() {
 }
 function queueSchedulesRows(data) {
   return data.basedirs.flatMap((listed) =>
-    listed.schedules.map((schedule, index) => {
-      const jobs = schedule.jobs.map(
-        (job) => job.name || (job.command || []).join(" "),
-      );
-      const more = schedule.job_count - jobs.length;
-      return {
-        task: schedule,
-        kind: "Queue",
-        attributes:
-          ' data-basedir="' +
-          esc(listed.basedir.id) +
-          '" data-index="' +
-          index +
-          '"',
-        bell: projectBellHTML(listed.basedir.id, schedule.name),
-        detail:
-          "<details><summary>" +
-          schedule.job_count +
-          (schedule.job_count === 1 ? " job" : " jobs") +
-          (schedule.from ? " of project " + esc(schedule.from) : "") +
-          "</summary><div>in " +
-          esc(schedule.directory) +
-          "</div>" +
-          jobs.map((job) => "<div>" + esc(job) + "</div>").join("") +
-          (more > 0 ? "<div>and " + more + " more</div>" : "") +
-          "</details>",
-        where: basedirLabelHTML(listed.basedir),
-        last: scheduledRunHTML(listed, schedule.name, schedule),
-        state: schedule.problem
-          ? esc(schedule.problem)
-          : scheduledRoundState(schedule),
-        actions: data.can_edit
-          ? '<button type="button" class="queue-schedules-edit">Edit</button> ' +
-            (data.can_schedule && schedule.from
-              ? '<button type="button" class="queue-schedules-jobs" title="Put the jobs back in the queue of project ' +
-                esc(schedule.from) +
-                ' to change them">Edit jobs</button> '
-              : "") +
-            '<button type="button" class="queue-schedules-delete">Delete</button>'
-          : "",
-      };
-    }),
+    listed.schedules.map((schedule, index) =>
+      queueScheduleRow(data, listed, schedule, index),
+    ),
   );
 }
+// queueScheduleRow is a schedule as scheduledRowHTML draws it, the one at
+// index of listed's.
+function queueScheduleRow(data, listed, schedule, index) {
+  const jobs = schedule.jobs.map(
+    (job) => job.name || (job.command || []).join(" "),
+  );
+  const more = schedule.job_count - jobs.length;
+  return {
+    task: schedule,
+    kind: "Queue",
+    href: basedirURL(
+      listed.basedir.id,
+      "/project/" + encodeURIComponent(schedule.name),
+    ),
+    attributes:
+      ' data-basedir="' +
+      esc(listed.basedir.id) +
+      '" data-index="' +
+      index +
+      '"',
+    bell: projectBellHTML(listed.basedir.id, schedule.name),
+    detail:
+      "<details><summary>" +
+      schedule.job_count +
+      (schedule.job_count === 1 ? " job" : " jobs") +
+      (schedule.from ? " of project " + esc(schedule.from) : "") +
+      "</summary>" +
+      (schedule.directory
+        ? "<div>in " + esc(schedule.directory) + "</div>"
+        : "") +
+      jobs.map((job) => "<div>" + esc(job) + "</div>").join("") +
+      (more > 0 ? "<div>and " + more + " more</div>" : "") +
+      "</details>",
+    where: basedirLabelHTML(listed.basedir),
+    last: scheduledRunHTML(listed, schedule.name, schedule),
+    state: schedule.problem
+      ? esc(schedule.problem)
+      : scheduledRoundState(schedule),
+    actions: data.can_edit
+      ? (schedule.problem
+          ? ""
+          : '<button type="button" class="queue-schedules-edit">Edit</button> ') +
+        (data.can_schedule && schedule.from && !schedule.problem
+          ? '<button type="button" class="queue-schedules-jobs" title="Put the jobs back in the queue of project ' +
+            esc(schedule.from) +
+            ' to change them">Edit jobs</button> '
+          : "") +
+        '<button type="button" class="queue-schedules-delete">Delete</button>'
+      : "",
+  };
+}
+// projectScheduleElement is the Schedule section of the project's page, kept
+// over the page's redraws with the form and jobs open in it.
+let projectScheduleElement = null;
+// projectScheduleRender reads the schedule of queue's project again for the
+// page just drawn, which has the section only while there is something to say.
+function projectScheduleRender(queue) {
+  const project = queue.project_name;
+  if (projectScheduleElement?.dataset.project !== project) {
+    projectScheduleElement = document.createElement("section");
+    projectScheduleElement.className = "project-schedule";
+    projectScheduleElement.dataset.project = project;
+    projectScheduleElement.setAttribute("aria-label", "Schedule");
+    projectScheduleElement.innerHTML =
+      '<div class="table-bar"><h2>Schedule</h2><a class="link" href="' +
+      esc(scheduledHref()) +
+      '">All scheduled tasks</a></div>' +
+      '<div class="table-wrap" hidden><table class="scheduled-tasks"><thead><tr><th>On</th><th>Jobs of each round</th><th>When</th><th>Last round</th><th>Next round</th><th>State</th><th></th></tr></thead><tbody class="queue-schedules-rows"></tbody></table></div>' +
+      '<p class="usage-notice project-schedule-held" hidden></p><p class="meta project-schedule-made"></p>' +
+      '<div class="scheduled-message" role="status"></div><div class="queue-schedules"></div>';
+    queueSchedulesView.editing = null;
+    queueSchedulesBind(projectScheduleElement);
+  }
+  projectScheduleElement.dataset.queued = (queue.queue.commands || []).length;
+  queueSchedulesDraw();
+  queueSchedulesLoad();
+}
+// projectScheduleShow puts the section first in the project's page, or takes
+// it out.
+function projectScheduleShow(section, shown) {
+  if (!shown) section.remove();
+  else if (!section.isConnected)
+    document.getElementById("app").prepend(section);
+}
+// projectScheduleDraw shows the schedule whose rounds run in the section's
+// project, and those made from its queue.
+function projectScheduleDraw(section, data) {
+  const { project, queued } = section.dataset;
+  const basedir =
+    mountedBasedirID || registeredBasedirs.find((item) => item.current)?.id;
+  const listed = data.basedirs?.find((item) => item.basedir.id === basedir);
+  const schedules = listed?.schedules || [];
+  const index = schedules.findIndex((schedule) => schedule.name === project);
+  const own = schedules[index];
+  const body = section.querySelector("tbody");
+  const html = own
+    ? scheduledRowHTML({
+        ...queueScheduleRow(data, listed, own, index),
+        onProject: true,
+      })
+    : "";
+  if (scheduledDrawn.get(body) !== html) body.innerHTML = html;
+  scheduledDrawn.set(body, html);
+  section.querySelector(".table-wrap").hidden = !own;
+  const notices = [];
+  if (own && !data.enabled)
+    notices.push(
+      "This server was started so that it runs no scheduled tasks, so no round starts here.",
+    );
+  if (own && queued !== "0")
+    notices.push(
+      "The queue below holds " +
+        (queued === "1" ? "1 job" : queued + " jobs") +
+        ". No round starts until it is empty; the jobs of each round are those above.",
+    );
+  const held = section.querySelector(".project-schedule-held");
+  held.hidden = !notices.length;
+  held.textContent = notices.join(" ");
+  const made = schedules.filter(
+    (schedule) => schedule.from === project && schedule !== own,
+  );
+  section.querySelector(".project-schedule-made").innerHTML = made.length
+    ? "This project's queue was scheduled as " +
+      made
+        .map(
+          (schedule) =>
+            '<a class="link" href="' +
+            esc(
+              basedirURL(
+                basedir,
+                "/project/" + encodeURIComponent(schedule.name),
+              ),
+            ) +
+            '">' +
+            esc(schedule.name) +
+            "</a>",
+        )
+        .join(", ") +
+      "."
+    : "";
+  projectScheduleShow(
+    section,
+    own ||
+      made.length ||
+      section.querySelector(".scheduled-message").textContent,
+  );
+  // A queue here would be scheduled over the project's own rounds.
+  const button = document.querySelector(".web-queue-commands .schedule-queue");
+  if (button) button.hidden = !!own;
+}
 function queueSchedulesDraw() {
-  const panel = document.querySelector(".scheduled-page .queue-schedules");
+  const panel = queueSchedulesPanel();
   if (!panel) return;
+  const section = panel.closest(".project-schedule");
   const data = queueSchedulesView.data;
   if (data) {
     scheduledMark("queues", scheduledFailing(data));
-    scheduledDrawRows("queue-schedules", queueSchedulesRows(data));
+    if (section) projectScheduleDraw(section, data);
+    else scheduledDrawRows("queue-schedules", queueSchedulesRows(data));
   }
+  // A failure to read shows in a section that is there; a project not known to
+  // have a schedule stays without one, and the Scheduled page says why.
   // An open form keeps what is typed in it: it is drawn once.
   if (panel.querySelector("form")) return;
-  let html = scheduledAboutHTML("Queues", [
-    "<b>Runs your own jobs again and again.</b> Fill a project's queue as usual, open that project here, and press <b>Schedule…</b> above its queue. This server then runs those jobs at the time you give, such as an evaluation every night.",
-    "The jobs are copied when you press it, so what you do with the queue later changes nothing here. Each round is an ordinary run in a project named as the schedule. A round is left out while the one before it is still running.",
-  ]);
+  let html = section
+    ? ""
+    : scheduledAboutHTML("Queues", [
+        "<b>Runs your own jobs again and again.</b> Fill a project's queue as usual, open that project here, and press <b>Schedule…</b> above its queue. This server then runs those jobs at the time you give, such as an evaluation every night.",
+        "The jobs are copied when you press it, so what you do with the queue later changes nothing here. Each round is an ordinary run in a project named as the schedule. A round is left out while the one before it is still running. The jobs and the time are in that project's <code>workflow.yaml</code>, which you can also write by hand.",
+      ]);
   if (queueSchedulesView.error)
     html +=
       '<div class="empty error">' + esc(queueSchedulesView.error) + "</div>";
-  (data?.basedirs || []).forEach((listed) =>
+  (section ? [] : data?.basedirs || []).forEach((listed) =>
     new Set([listed.problem, listed.scheduler_problem]).forEach((problem) => {
       if (problem)
         html +=
@@ -120,7 +246,7 @@ function queueSchedulesDraw() {
 }
 function queueSchedulesCloseForm() {
   queueSchedulesView.editing = null;
-  document.querySelector(".scheduled-page .queue-schedules form")?.remove();
+  queueSchedulesPanel()?.querySelector("form")?.remove();
 }
 // queueSchedulesPost sends one change and returns the listing after it, null
 // when the user declines what the server asks: to drop the file's own
@@ -136,7 +262,9 @@ async function queueSchedulesPost(change) {
   const asks = response.headers.get("X-Rotari-Schedules");
   if (asks === "own-comments" && !change.drop_comments)
     return confirm(
-      "schedules.toml holds comments of its own, which saving from here drops. Save anyway?",
+      "The workflow.yaml of " +
+        change.name +
+        " holds comments of its own, which saving from here drops. Save anyway?",
     )
       ? queueSchedulesPost({ ...change, drop_comments: true })
       : null;

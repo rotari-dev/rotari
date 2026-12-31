@@ -357,12 +357,18 @@ session, `TestScheduledClustersSection`, `TestPassChecksDueClusters`, and
 `TestCheckOverSSH`.
 
 **WEB-105** `rotari web` with `--allow-exec` (as WEB-96 says) runs queues on a
-schedule. A state directory's `schedules.toml` lists `[[schedule]]`s: a `name`,
-`at` (`HH:MM`, one round a day at that time of the server's host) or
-`interval` (at least 10m), `directory` (the absolute path the jobs run in),
-`from`, and `enabled` (default true);
-the jobs of NAME are in `schedules/NAME.yaml`, a manifest as `rotari export`
-writes. Both are read under the rule for `probe-hosts.toml`. A due round
+schedule. A project NAME's `workflow.yaml` is its workflow definition:
+`version: 2`, `directory` (the absolute path the jobs run in), `triggers`, and
+`jobs` as in a version 1 manifest. `triggers` holds exactly one trigger, a
+`schedule` with `at` (`HH:MM`, one round a day at that time of the server's
+host) or `interval` (at least 10m); another kind, a second trigger, the
+reserved `workflows`, or an unknown key makes the definition unread, naming it.
+`workflow-state.json` beside it holds `enabled` (default true, also without
+the file) and `from`, the project whose queue it was. Both are read under the
+rule for `probe-hosts.toml`. A definition or state that cannot be read starts
+nothing, is that schedule's `problem`, and keeps no other from running.
+`rotari import` and the MCP import tools refuse a definition, leaving the
+queue as it is. Deleting the project deletes both files. A due round
 imports the jobs into the project NAME and runs them there as `rotari run`
 would in `directory`, with the server's environment where a job has none of
 its own, and is recorded in that project's `schedules.json` under a lock, so
@@ -381,21 +387,25 @@ every kind that the server runs, and with `from` and `basedir` the directory
 that project's newest run ran in, which the button suggests. `POST` changes one schedule: `create` copies
 the queue of `from`, which stays as it is, and answers 409 with
 `X-Rotari-Schedules: exists` unless `replace` is set, and refuses a name whose
-project exists for something else; `change` sets `enabled` or the time; `delete` keeps the project and its runs; `edit` puts the jobs back in
+project exists for something else; `change` sets `enabled`, which leaves the definition's file as it is, or the time, which keeps the file's comments; `delete` removes the definition and its state and keeps the project and its runs; `edit` puts the jobs back in
 the empty queue of `from`. All need job control, and `create` and `edit` the
-terminal too, since a queue holds any command. Own comments are dropped only
-with `drop_comments`, as in WEB-96. A project's queue has a **Schedule…**
+terminal too, since a queue holds any command. `create` with `replace` drops
+comments of the definition's own only with `drop_comments`, as in WEB-96. A project's queue has a **Schedule…**
 button for `create`, and the Scheduled page lists the queues with the other
-kinds in one table. Implemented in
+kinds in one table. The page of a schedule's project shows it above the queue
+with the same actions, and says when jobs in that queue keep rounds from
+starting; that of the project it was made from links to it. Implemented in
 [internal/queueschedule](../internal/queueschedule/),
+[definition.go](../internal/workflow/definition.go),
 [internal/rounds](../internal/rounds/),
 [schedules.go](../internal/webui/schedules.go), and
 [web_app_scheduled_queues.js](../internal/webui/assets/web_app_scheduled_queues.js);
 covered by `TestWebRunsAScheduledQueue`,
-`TestWebScheduleMadeAgainWaitsForItsTime`, and
-`TestWebSchedulesAQueueOnlyWithTheTerminal` in
+`TestWebScheduleMadeAgainWaitsForItsTime`,
+`TestWebSchedulesAQueueOnlyWithTheTerminal`, and
+`TestWebRunsAWorkflowDefinitionWrittenByHand` in
 [schedules_test.go](../conformance/05-web/schedules_test.go),
-`TestSchedulingAQueue`, `TestTimeOfDayFallsDue`, and
+`TestSchedulingAQueue`, `TestProjectPageShowsItsSchedule`, `TestTimeOfDayFallsDue`, and
 `TestSubmitKeepsToItsOwnJobs`.
 
 **WEB-101** With the terminal on, a program of this user that listens on a
