@@ -617,8 +617,9 @@ signed in.
 
 - Open the Web UI itself as `localhost` or `127.0.0.1`; at any other address, HTTPS included,
   ports do not open.
-- Only your own programs on the host that runs `rotari web` open, not those on a
-  compute node, nor in a container whose port another user, such as root, holds.
+- Only your own programs open, not one in a container whose port another user,
+  such as root, holds. What a shell prints opens only on the host that runs
+  `rotari web`.
 - Only HTTP and WebSocket pass. A page with another address fixed in it, such as
   `http://localhost:9000` for its API, does not reach it.
 - In a tab of the Web UI, a page shows even if it refuses to be framed
@@ -628,6 +629,9 @@ signed in.
 - The name needs a browser that takes every name under `localhost` as its own
   computer, as Chrome and Firefox do. Safari leaves the name to macOS, which
   before macOS 26 may not find it: use Chrome or Firefox there.
+
+Addresses in a job's log open the same way, also those of jobs on compute nodes:
+see [Opening a job's web page](#opening-a-jobs-web-page).
 
 ### Command blocks and shell integration
 
@@ -715,6 +719,7 @@ panel, or disconnect. They end when you close their tab, sign out, or stop
 | `--terminal-max-shells-per-project` | `8` | Shells of one project, or of one state directory's own pages, at once. |
 | `--terminal-replay-size` | `256KiB` | Recent output kept in memory per shell, up to `64MiB`. A pane shows at most its last 10,000 lines. |
 | `--terminal-shell` | `$SHELL`, or `/bin/sh` | The shell to run. |
+| `--terminal-job-ports` | `true` | Open [the web pages of jobs on other hosts](#opening-a-jobs-web-page) over your `ssh`. A project's or state directory's config can only turn it off. |
 | `--terminal-shell-integration` | `true` | Mark commands in bash and zsh. |
 
 ### Keeping shells through a disconnect
@@ -824,6 +829,46 @@ tab leaves the others as they are.
 - An app's tab has the app's own icon once it has loaded, if it has one, with a
   dot for its state. An app that refuses to be shown inside another
   page says so; open it with `↗`.
+
+### Opening a job's web page
+
+Many programs have a web page while they run, such as Jupyter, vLLM, Gradio, or a
+Dask cluster, and print its address. In a job's **Log**, addresses are links:
+
+| Address | A click |
+| --- | --- |
+| On a site, such as `https://wandb.ai/...` | Opens it in a browser tab. |
+| `http://127.0.0.1:8888`, by a job on the host of `rotari web` | Opens it as [a port](#opening-a-program-that-listens-on-a-port). |
+| The same, by a running job on another host, such as a compute node | Shows which host that is, with **Open**. |
+
+For the last, **Open** connects with your own `ssh` from the host of `rotari web`,
+and the page opens in a tab at an address of its own:
+
+```text
+http://p8888-3f9a2c1b5d7e8f90.localhost:8787/
+```
+
+You forward nothing by hand, and nothing else listens on the server. The page
+closes when the job ends. Until then **Ports** lists it, with **Disconnect**.
+
+- `ssh` from the server to that host must work without a password. Many clusters
+  allow it only to nodes on which you have a job; some not at all. If it is
+  refused, you see what `ssh` said, and rotari tries nothing else.
+- Instead of **Open**, you can copy an `ssh -L` command to run on your own
+  computer. Do not run it on the login node, where it would open the port to
+  everyone there. If you log in by another name than the server gives itself, put
+  that one after `-J`.
+- Rotari first asks the host whose program has the port, and opens only yours. This
+  needs Linux there, and a program in a container with a network of its own is not
+  found.
+- The page must be open as `localhost`, with the terminal on, as for any
+  [port](#opening-a-program-that-listens-on-a-port). Without these, you still get
+  the command.
+- To connect to no other host, start with `--terminal-job-ports=false`, or set
+  `terminal-job-ports = false` under `[web]` in the global config.
+- The workers of `dask_cluster()`, `ray_cluster()`, and `spark_cluster()` print where
+  the cluster's page is, which is on the host of your script. It opens if that is
+  also the host of `rotari web`; otherwise you get the command.
 
 ### Opening files in your editor
 

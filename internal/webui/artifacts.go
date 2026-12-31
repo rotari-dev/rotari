@@ -24,33 +24,39 @@ func webArtifacts(store stateinternal.Store, baseDir, projectName, runID, jobID,
 // webArtifactOrigin is the attempt, in runsDir, that such a request names, once it is known
 // to be of a job of that run.
 func webArtifactOrigin(baseDir, projectName, runID, jobID, attemptID string) (runsDir string, origin model.JobOrigin, err error) {
+	runsDir, origin, _, err = webRunJob(baseDir, projectName, runID, jobID, attemptID)
+	return runsDir, origin, err
+}
+
+// webRunJob is webArtifactOrigin, with the job as its run has it.
+func webRunJob(baseDir, projectName, runID, jobID, attemptID string) (runsDir string, origin model.JobOrigin, job model.JobSpec, err error) {
 	if !stateinternal.IsValidPathElement(projectName) || !stateinternal.IsValidPathElement(runID) || !stateinternal.IsValidPathElement(jobID) {
-		return "", origin, fmt.Errorf("project_name, run_id and job_id are required")
+		return "", origin, job, fmt.Errorf("project_name, run_id and job_id are required")
 	}
 	if attemptID != "" {
 		payload, err := stateinternal.DecodeAttemptID(attemptID)
 		if err != nil || payload.JobID != jobID {
-			return "", origin, fmt.Errorf("attempt_id %q is not an attempt of job %q", attemptID, jobID)
+			return "", origin, job, fmt.Errorf("attempt_id %q is not an attempt of job %q", attemptID, jobID)
 		}
 	}
 	paths, err := stateinternal.ResolveProjectPaths(baseDir, projectName)
 	if err != nil {
-		return "", origin, err
+		return "", origin, job, err
 	}
 	runDir, err := stateinternal.SafeJoin(paths.RunsDir, runID)
 	if err != nil {
-		return "", origin, err
+		return "", origin, job, err
 	}
 	queue, err := stateinternal.LoadQueue(filepath.Join(runDir, "commands.json"))
 	if err != nil {
-		return "", origin, fmt.Errorf("run %q not found", runID)
+		return "", origin, job, fmt.Errorf("run %q not found", runID)
 	}
-	for _, job := range model.QueueToJobs(queue.Commands) {
+	for _, job = range model.QueueToJobs(queue.Commands) {
 		if job.ID == jobID {
-			return paths.RunsDir, model.JobOrigin{RunID: runID, JobID: jobID, AttemptID: attemptID}, nil
+			return paths.RunsDir, model.JobOrigin{RunID: runID, JobID: jobID, AttemptID: attemptID}, job, nil
 		}
 	}
-	return "", origin, fmt.Errorf("job %q not found in run %q", jobID, runID)
+	return "", origin, job, fmt.Errorf("job %q not found in run %q", jobID, runID)
 }
 
 // staticArtifactsKey identifies an artifact listing in a static export,

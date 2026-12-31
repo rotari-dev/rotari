@@ -32,7 +32,7 @@ const (
 )
 
 // webTerminalOptions are the flags that say how the terminal runs.
-var webTerminalOptions = []string{"terminal-idle-timeout", "terminal-max-shells", "terminal-max-shells-per-project", "terminal-replay-size", "terminal-shell", "terminal-shell-integration"}
+var webTerminalOptions = []string{"terminal-idle-timeout", "terminal-job-ports", "terminal-max-shells", "terminal-max-shells-per-project", "terminal-replay-size", "terminal-shell", "terminal-shell-integration"}
 
 // webTerminalSettings say how the Web UI's shells run.
 type webTerminalSettings struct {
@@ -44,6 +44,8 @@ type webTerminalSettings struct {
 	// integration starts bash and zsh with rotari's startup files, which read the user's
 	// and mark prompts and commands for the panel's blocks.
 	integration bool
+	// jobPorts lets the Web UI open ports of jobs on other hosts, over ssh.
+	jobPorts bool
 }
 
 var webTerminalSize = regexp.MustCompile(`^([0-9]{1,12})(KiB|MiB)?$`)
@@ -105,7 +107,7 @@ func newWebTerminalSettings(idleLimit time.Duration, shellLimit, groupLimit int,
 
 // newWebPorts returns the relay of the ports opened from the terminal, which
 // remembers them for this host under masterDir.
-func newWebPorts(masterDir string) (*webui.PortRelay, error) {
+func newWebPorts(masterDir string, jobPorts bool) (*webui.PortRelay, error) {
 	host, err := os.Hostname()
 	if err != nil {
 		return nil, fmt.Errorf("read this host's name: %w", err)
@@ -114,7 +116,7 @@ func newWebPorts(masterDir string) (*webui.PortRelay, error) {
 	if err != nil {
 		return nil, err
 	}
-	return webui.NewPortRelay(store), nil
+	return webui.NewPortRelay(store, jobPorts), nil
 }
 
 // newWebTerminal returns the keeper of the Web UI's shells. Each starts in the home

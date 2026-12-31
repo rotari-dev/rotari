@@ -1,6 +1,6 @@
 """Run one Spark worker as a job, and end it with the cluster.
 
-A job runs ``python -m rotari._spark_worker URL PROPERTIES_FILE [WORKER_ARG...]``.
+A job runs ``python -m rotari._spark_worker URL PROPERTIES_FILE PAGE_FILE [WORKER_ARG...]``.
 Spark's worker alone goes on for minutes after the master has ended, and writes
 the output of the calls to files of its own; here it becomes the job's output.
 """
@@ -17,6 +17,8 @@ import sys
 import tempfile
 import threading
 import time
+
+from ._cluster_page import print_page
 
 _CHECK_INTERVAL = 1
 _REFUSALS = 2
@@ -127,7 +129,7 @@ def _wait(
 def main() -> int:
     if sys.argv[1] == "--master":
         return hold(sys.argv[2:])
-    url, conf, *arguments = sys.argv[1:]
+    url, conf, page_file, *arguments = sys.argv[1:]
     host, _, port = url.removeprefix("spark://").rpartition(":")
 
     def end(number: int, _: object) -> None:
@@ -135,6 +137,7 @@ def main() -> int:
         raise SystemExit(128 + number)
 
     signal.signal(signal.SIGTERM, end)
+    print_page(page_file)
     directory = tempfile.mkdtemp(prefix="rotari-spark-")
     environ = {
         **os.environ,

@@ -21,7 +21,7 @@ def project_dir(project):
     return pathlib.Path(project.basedir)
 
 
-def test_calls_run_in_worker_jobs_that_end_with_the_block(project):
+def test_calls_run_in_worker_jobs_that_end_with_the_block(project, wait_for_page):
     with project.dask_cluster(n_workers=2) as cluster:
         client = cluster.get_client()
         cluster.wait_for_workers(2, timeout=60)
@@ -35,6 +35,7 @@ def test_calls_run_in_worker_jobs_that_end_with_the_block(project):
         opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
         with opener.open(cluster.dashboard_link, timeout=60) as page:
             assert page.status == 200
+        wait_for_page(cluster, "Dask")
     assert cluster.run.results(timeout=0) == [None, None]
     assert not keys.exists()
     cluster.close()

@@ -64,6 +64,8 @@ class DaskCluster(WorkerCluster):
             dashboard_address="127.0.0.1:0",
         )
         try:
+            if self.dashboard_link:
+                self._publish_page("Dask", self.dashboard_link)
             search_path = json.dumps([os.path.abspath(path) for path in sys.path])
             # Without Dask's nanny, a parent that restarts the worker: rotari watches
             # the job, and with it Dask 2026.11 loses TLS connections on some Pythons
@@ -72,6 +74,7 @@ class DaskCluster(WorkerCluster):
                 [
                     *(sys.executable, "-m", "rotari._dask_worker"),
                     self._save_secret("sys-path.json", search_path),
+                    self._page_file,
                     self._dask.scheduler_address,
                     *("--nworkers", "1", "--nthreads", str(threads_per_worker)),
                     "--no-nanny",

@@ -101,6 +101,12 @@ var boundaryRules = []boundaryRule{
 		forbidden: []string{"net/http"},
 	},
 	{
+		pkg:       "internal/nodeport",
+		reason:    "nodeport reaches a port of another host through ssh, knowing nothing of jobs or HTTP",
+		allowed:   []string{"internal/portlistener"},
+		forbidden: []string{"net/http"},
+	},
+	{
 		pkg:       "internal/openedports",
 		reason:    "openedports keeps which ports were opened, knowing nothing of HTTP or of who listens",
 		allowed:   []string{"internal/fileops", "internal/lease"},

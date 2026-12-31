@@ -663,6 +663,32 @@ section {
   max-height: 240px;
   min-height: 0;
 }
+.log .log-address {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--muted);
+  cursor: pointer;
+}
+.log .log-address:hover,
+.log .log-address:focus-visible {
+  text-decoration-color: currentcolor;
+}
+.log .log-address-closed {
+  text-decoration-style: dotted;
+}
+.log-address-open,
+.log-address-command {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 12px 0 0;
+  color: var(--text-2);
+}
+.log-address-command code {
+  flex: 1;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
 .log .log-path {
   text-decoration: underline;
   text-decoration-color: var(--muted);

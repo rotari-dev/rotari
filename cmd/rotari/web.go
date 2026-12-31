@@ -230,6 +230,7 @@ func parseWebFlags(args []string) (webCommandFlags, int) {
 	terminalReplaySize := fs.String("terminal-replay-size", configured.replaySize, webFlagUsage("terminal-replay-size"))
 	terminalShell := fs.String("terminal-shell", configured.shell, webFlagUsage("terminal-shell"))
 	terminalIntegration := fs.Bool("terminal-shell-integration", configured.integration, webFlagUsage("terminal-shell-integration"))
+	terminalJobPorts := fs.Bool("terminal-job-ports", configured.jobPorts, webFlagUsage("terminal-job-ports"))
 	allowedHosts := stringSliceFlag(configured.allowedHosts)
 	fs.Var(&replacingValue{resettableValue: &allowedHosts}, "allowed-host", webFlagUsage("allowed-host"))
 	if err := cliParse(fs, args); err != nil {
@@ -305,6 +306,7 @@ func parseWebFlags(args []string) (webCommandFlags, int) {
 			return webCommandFlags{}, 1
 		}
 		terminalSettings.integration = *terminalIntegration
+		terminalSettings.jobPorts = *terminalJobPorts
 	}
 	for _, name := range allowedHosts {
 		if !validAllowedHost(name) {
@@ -440,10 +442,11 @@ func serveWeb(flags webCommandFlags, baseDir string, options webui.Options) int 
 		}
 		defer keeper.Close()
 		options.Terminal = keeper
-		if options.Ports, err = newWebPorts(masterDir); err != nil {
+		if options.Ports, err = newWebPorts(masterDir, flags.terminal.jobPorts); err != nil {
 			printErrorf("cannot enable the terminal's ports: %v%s", err, webDefaultOffHint(flags, "allow-terminal"))
 			return 1
 		}
+		defer options.Ports.Close()
 	}
 	if webRequiresToken(flags) && flags.authToken == "" {
 		var err error

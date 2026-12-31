@@ -5,6 +5,7 @@ from __future__ import annotations
 import atexit
 import contextlib
 import functools
+import os
 import pathlib
 import shutil
 import time
@@ -12,6 +13,7 @@ import uuid
 from abc import ABC, abstractmethod
 from collections.abc import Mapping, Sequence
 
+from ._cluster_page import page_line
 from .client import JobError, Rotari, RotariError, Run
 from .handles import discard_queued, items_of
 from .results import item_outcomes
@@ -83,6 +85,20 @@ class WorkerCluster(ABC):
         except BaseException:
             discard_queued(self._client, command)
             raise
+
+    @property
+    def _page_file(self) -> str:
+        """Where the workers read where the cluster's page is, once it is known."""
+
+        return str(self._directory / "page")
+
+    def _publish_page(self, name: str, address: str) -> None:
+        """Have the workers print where the page is, which opens it from their logs."""
+
+        # Whole at once, as the workers look for it.
+        os.replace(
+            self._save_secret("page.new", page_line(name, address)), self._page_file
+        )
 
     def _save_secret(self, name: str, text: str) -> str:
         """Write a file that only this user can read, and return its path."""

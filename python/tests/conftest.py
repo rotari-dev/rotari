@@ -3,14 +3,31 @@
 import importlib
 import os
 import pathlib
+import socket
 import sys
 import textwrap
+import time
 
 import pytest
 import rotari
 from rotari import Rotari
 
 PACKAGE_ROOT = os.path.dirname(os.path.dirname(rotari.__file__))
+
+
+@pytest.fixture
+def wait_for_page():
+    """Wait until each worker's log says once where the cluster's page is."""
+
+    def wait(cluster, name):
+        address = f"{cluster.dashboard_link} on {socket.gethostname()}"
+        deadline = time.monotonic() + 30
+        for job in cluster.run.list_jobs():
+            while job.log().count(f"rotari: {name}'s page: {address}\n") != 1:
+                assert time.monotonic() < deadline, job.log()
+                time.sleep(0.2)
+
+    return wait
 
 
 @pytest.fixture

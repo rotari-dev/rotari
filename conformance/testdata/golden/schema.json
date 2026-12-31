@@ -3134,6 +3134,9 @@
           "value_name": "DURATION"
         },
         {
+          "name": "terminal-job-ports"
+        },
+        {
           "name": "terminal-max-shells",
           "value_name": "COUNT"
         },

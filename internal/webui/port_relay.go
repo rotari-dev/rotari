@@ -52,7 +52,32 @@ const (
 	portTicketLifetime = time.Minute
 )
 
-var portHostForm = regexp.MustCompile(`^p([1-9][0-9]{0,4})\.localhost$`)
+var portHostForm = regexp.MustCompile(`^p([1-9][0-9]{0,4})(?:-([0-9a-f]{16}))?\.localhost$`)
+
+// portTarget is what a relayed name opens: a port of this host, or with job,
+// a jobPort's ID, one of the host that job runs on.
+type portTarget struct {
+	port int
+	job  string
+}
+
+// label is the target's part of its name before portHostSuffix.
+func (target portTarget) label() string {
+	label := "p" + strconv.Itoa(target.port)
+	if target.job != "" {
+		label += "-" + target.job
+	}
+	return label
+}
+
+// query names the target to portSignInPath.
+func (target portTarget) query(next string) string {
+	values := url.Values{"port": {strconv.Itoa(target.port)}, "next": {next}}
+	if target.job != "" {
+		values.Set("job", target.job)
+	}
+	return values.Encode()
+}
 
 // PortRelay relays the ports in the Web UI's list. Whether a port
 // may be relayed is looked up for every connection to it, and nothing of a
@@ -63,12 +88,16 @@ type PortRelay struct {
 	mu         sync.Mutex
 	tickets    map[string]portTicket
 	sessions   map[string]portSession
-	transports map[int]*http.Transport
+	transports map[portTarget]*http.Transport
+	// jobs are the ports of jobs on other hosts, kept only in memory.
+	jobs map[portTarget]*jobPort
+	// overSSH says that those may be connected to.
+	overSSH bool
 }
 
 // portTicket carries a sign-in from the Web UI's name to a relayed one, once.
 type portTicket struct {
-	port    int
+	target  portTarget
 	next    string
 	home    string
 	expires time.Time
@@ -77,7 +106,7 @@ type portTicket struct {
 // portSession lets one browser open one port. Its context ends with it, and
 // with the context every request and WebSocket it carries.
 type portSession struct {
-	port int
+	target portTarget
 	// framed is set for a session that began in a tab of the Web UI, where the
 	// browser sends only cookies made for a page within another site's.
 	framed bool
@@ -86,8 +115,10 @@ type portSession struct {
 }
 
 // NewPortRelay returns the relay that remembers the ports it opened in store.
-func NewPortRelay(store openedports.Store) *PortRelay {
-	return &PortRelay{store: store, tickets: map[string]portTicket{}, sessions: map[string]portSession{}, transports: map[int]*http.Transport{}}
+// With overSSH it also connects to the ports of jobs on other hosts.
+func NewPortRelay(store openedports.Store, overSSH bool) *PortRelay {
+	return &PortRelay{store: store, tickets: map[string]portTicket{}, sessions: map[string]portSession{}, transports: map[portTarget]*http.Transport{},
+		jobs: map[portTarget]*jobPort{}, overSSH: overSSH}
 }
 
 // portRefusal is why a port is not relayed now, for whoever opens it.
@@ -98,34 +129,35 @@ type portRefusal struct {
 
 func (refusal portRefusal) Error() string { return refusal.message }
 
-// Handler relays what is addressed to pPORT.localhost and hands the rest to
+// Handler relays what is addressed to pPORT.localhost, or to a job's
+// pPORT-ID.localhost, and hands the rest to
 // next. It goes around the guards and the sign-in of the Web UI, whose names
 // and session are not a relayed port's.
 func (relay *PortRelay) Handler(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
-		port, ok := relayedPort(request.Host)
+		target, ok := relayedPort(request.Host)
 		if !ok {
 			next.ServeHTTP(writer, request)
 			return
 		}
-		relay.serve(writer, request, port)
+		relay.serve(writer, request, target)
 	})
 }
 
-// relayedPort is the port a Host of the form pPORT.localhost names.
-func relayedPort(host string) (int, bool) {
+// relayedPort is what a Host of the form of portHostForm names.
+func relayedPort(host string) (portTarget, bool) {
 	match := portHostForm.FindStringSubmatch(requestHostName(host))
 	if match == nil {
-		return 0, false
+		return portTarget{}, false
 	}
 	port, err := strconv.Atoi(match[1])
-	return port, err == nil && port <= 65535
+	return portTarget{port: port, job: match[2]}, err == nil && port <= 65535
 }
 
 // portAddress is a path of a relayed port as the browser that sent request
 // reaches it: at the port that brought it to the Web UI.
-func portAddress(request *http.Request, port int, path string) string {
-	return portScheme + withPortOf(request.Host, "p"+strconv.Itoa(port)+portHostSuffix) + path
+func portAddress(request *http.Request, target portTarget, path string) string {
+	return portScheme + withPortOf(request.Host, target.label()+portHostSuffix) + path
 }
 
 // withPortOf is name with the port that host has. Host may hold more than a
@@ -139,7 +171,7 @@ func withPortOf(host, name string) string {
 	return name
 }
 
-func (relay *PortRelay) serve(writer http.ResponseWriter, request *http.Request, port int) {
+func (relay *PortRelay) serve(writer http.ResponseWriter, request *http.Request, target portTarget) {
 	// The session's cookie crosses plain HTTP, so only on this host, where
 	// ssh -L ends as well.
 	if !isLoopbackConnection(request) {
@@ -147,15 +179,14 @@ func (relay *PortRelay) serve(writer http.ResponseWriter, request *http.Request,
 		return
 	}
 	if request.URL.Path == portEnterPath {
-		relay.enter(writer, request, port)
+		relay.enter(writer, request, target)
 		return
 	}
-	session, ok := relay.session(request, port)
+	session, ok := relay.session(request, target)
 	if !ok {
 		noCacheAuthResponse(writer)
 		if isHTMLNavigation(request) {
-			query := url.Values{"port": {strconv.Itoa(port)}, "next": {request.URL.RequestURI()}}
-			http.Redirect(writer, request, portScheme+withPortOf(request.Host, portHome(request))+portSignInPath+"?"+query.Encode(), http.StatusSeeOther) // NOSONAR: always this host; portHome is one of two loopback names, and withPortOf adds only a number.
+			http.Redirect(writer, request, portScheme+withPortOf(request.Host, portHome(request))+portSignInPath+"?"+target.query(request.URL.RequestURI()), http.StatusSeeOther) // NOSONAR: always this host; portHome is one of two loopback names, and withPortOf adds only a number.
 			return
 		}
 		http.Error(writer, "authentication required", http.StatusUnauthorized)
@@ -171,14 +202,14 @@ func (relay *PortRelay) serve(writer http.ResponseWriter, request *http.Request,
 		http.Error(writer, "request from another site's page rejected", http.StatusForbidden)
 		return
 	}
-	if port == servingPort(request) {
-		http.Error(writer, ownPortRefusal(port).Error(), http.StatusForbidden)
+	if target.job == "" && target.port == servingPort(request) {
+		http.Error(writer, ownPortRefusal(target.port).Error(), http.StatusForbidden)
 		return
 	}
 	ctx, cancel := context.WithCancel(request.Context())
 	defer cancel()
 	defer context.AfterFunc(session.ctx, cancel)()
-	relay.proxy(port, session.framed).ServeHTTP(writer, request.WithContext(ctx))
+	relay.proxy(target, session.framed).ServeHTTP(writer, request.WithContext(ctx))
 }
 
 // fromAnotherOrigin reports a request that a page of another origin made. The
@@ -218,8 +249,8 @@ func ownPortRefusal(port int) portRefusal {
 }
 
 // ticket returns the address that signs the browser that sent request in to
-// port and then opens next, a path there.
-func (relay *PortRelay) ticket(request *http.Request, port int, next string) string {
+// target and then opens next, a path there.
+func (relay *PortRelay) ticket(request *http.Request, target portTarget, next string) string {
 	id := rand.Text()
 	now := time.Now()
 	relay.mu.Lock()
@@ -229,17 +260,17 @@ func (relay *PortRelay) ticket(request *http.Request, port int, next string) str
 			delete(relay.tickets, old)
 		}
 	}
-	relay.tickets[id] = portTicket{port: port, next: next, home: requestHostName(request.Host), expires: now.Add(portTicketLifetime)}
-	return portAddress(request, port, portEnterPath+"?ticket="+id)
+	relay.tickets[id] = portTicket{target: target, next: next, home: requestHostName(request.Host), expires: now.Add(portTicketLifetime)}
+	return portAddress(request, target, portEnterPath+"?ticket="+id)
 }
 
-// enter gives the browser its session for port in exchange for a ticket.
-func (relay *PortRelay) enter(writer http.ResponseWriter, request *http.Request, port int) {
+// enter gives the browser its session for target in exchange for a ticket.
+func (relay *PortRelay) enter(writer http.ResponseWriter, request *http.Request, target portTarget) {
 	noCacheAuthResponse(writer)
 	writer.Header().Set("Referrer-Policy", "no-referrer")
 	query := request.URL.Query()
 	if query.Has("kept") {
-		relay.checkKept(writer, request, port, portPath(query.Get("next")))
+		relay.checkKept(writer, request, target, portPath(query.Get("next")))
 		return
 	}
 	id := query.Get("ticket")
@@ -248,8 +279,8 @@ func (relay *PortRelay) enter(writer http.ResponseWriter, request *http.Request,
 	ticket, ok := relay.tickets[id]
 	delete(relay.tickets, id)
 	relay.mu.Unlock()
-	if !ok || ticket.port != port || !time.Now().Before(ticket.expires) {
-		http.Error(writer, "This link was already used or is too old. Open the port again from Ports in the Web UI.", http.StatusForbidden)
+	if !ok || ticket.target != target || !time.Now().Before(ticket.expires) {
+		http.Error(writer, "This link was already used or is too old. Open the port again from Ports in the Web UI, or from the job's log.", http.StatusForbidden)
 		return
 	}
 	value := rand.Text()
@@ -260,7 +291,7 @@ func (relay *PortRelay) enter(writer http.ResponseWriter, request *http.Request,
 			delete(relay.sessions, old)
 		}
 	}
-	relay.sessions[value] = portSession{port: port, framed: framed, ctx: ctx, end: end}
+	relay.sessions[value] = portSession{target: target, framed: framed, ctx: ctx, end: end}
 	relay.mu.Unlock()
 	setCookie := func(name, value string, lifetime time.Duration) {
 		cookie := &http.Cookie{ // NOSONAR: only a direct loopback connection gets here, over plain HTTP, where Safari would discard a Secure cookie; see docs/SECURITY.md.
@@ -293,17 +324,17 @@ func (relay *PortRelay) enter(writer http.ResponseWriter, request *http.Request,
 
 // checkKept goes on to next in a tab whose browser kept the session, and
 // otherwise offers a browser tab.
-func (relay *PortRelay) checkKept(writer http.ResponseWriter, request *http.Request, port int, next string) {
-	if _, ok := relay.session(request, port); ok {
+func (relay *PortRelay) checkKept(writer http.ResponseWriter, request *http.Request, target portTarget, next string) {
+	if _, ok := relay.session(request, target); ok {
 		writer.Header().Set("Location", next)
 		writer.WriteHeader(http.StatusSeeOther)
 		return
 	}
-	target := portAddress(request, port, next)
+	address := portAddress(request, target, next)
 	writer.Header().Set("Content-Type", "text/html; charset=utf-8")
 	writer.Header().Set("Content-Security-Policy", "default-src 'none'; base-uri 'none'")
 	writer.WriteHeader(http.StatusForbidden)
-	_, _ = fmt.Fprintf(writer, `<!doctype html><html lang="en"><meta charset="utf-8"><title>Port %d</title><p>This browser does not keep the sign-in of a port inside a tab of the Web UI. <a href="%s" target="_blank" rel="noopener">Open port %d in a browser tab</a></p></html>`, port, html.EscapeString(target), port)
+	_, _ = fmt.Fprintf(writer, `<!doctype html><html lang="en"><meta charset="utf-8"><title>Port %d</title><p>This browser does not keep the sign-in of a port inside a tab of the Web UI. <a href="%s" target="_blank" rel="noopener">Open port %d in a browser tab</a></p></html>`, target.port, html.EscapeString(address), target.port)
 }
 
 // portCookieName is the session's cookie at the port the browser reaches this
@@ -325,7 +356,7 @@ func portHome(request *http.Request) string {
 	return "localhost"
 }
 
-func (relay *PortRelay) session(request *http.Request, port int) (portSession, bool) {
+func (relay *PortRelay) session(request *http.Request, target portTarget) (portSession, bool) {
 	cookie, err := request.Cookie(portCookieName(request))
 	if err != nil {
 		return portSession{}, false
@@ -333,29 +364,35 @@ func (relay *PortRelay) session(request *http.Request, port int) (portSession, b
 	relay.mu.Lock()
 	defer relay.mu.Unlock()
 	session, ok := relay.sessions[cookie.Value]
-	return session, ok && session.port == port && session.ctx.Err() == nil
+	return session, ok && session.target == target && session.ctx.Err() == nil
 }
 
-// endSessions ends the sessions of port, or of every port for 0.
-func (relay *PortRelay) endSessions(port int) {
+// endSessions ends the sessions of target, or of every one for the zero value.
+func (relay *PortRelay) endSessions(target portTarget) {
 	relay.mu.Lock()
 	defer relay.mu.Unlock()
 	for id, session := range relay.sessions {
-		if port == 0 || session.port == port {
+		if target == (portTarget{}) || session.target == target {
 			session.end()
 			delete(relay.sessions, id)
 		}
 	}
 	for id, ticket := range relay.tickets {
-		if port == 0 || ticket.port == port {
+		if target == (portTarget{}) || ticket.target == target {
 			delete(relay.tickets, id)
 		}
 	}
 }
 
 // SignOut ends every relayed page's session, as signing out of the Web UI
-// does.
-func (relay *PortRelay) SignOut() { relay.endSessions(0) }
+// does, and the connections to other hosts.
+func (relay *PortRelay) SignOut() {
+	relay.endSessions(portTarget{})
+	relay.closeJobPorts()
+}
+
+// Close is SignOut for a server that stops, which leaves no ssh behind.
+func (relay *PortRelay) Close() { relay.SignOut() }
 
 // signIn answers portSignInPath on the Web UI's name. A browser leaves the
 // Web UI's SameSite=Strict cookie out of a navigation that another site
@@ -379,6 +416,11 @@ func (relay *PortRelay) signIn(writer http.ResponseWriter, request *http.Request
 		http.Error(writer, portNumberProblem, http.StatusBadRequest)
 		return
 	}
+	target := portTarget{port: port, job: query.Get("job")}
+	if _, ok := relayedPort(target.label() + portHostSuffix); !ok {
+		http.Error(writer, "job names no job's port", http.StatusBadRequest)
+		return
+	}
 	again := query.Has("again")
 	query.Del("again")
 	if !signedIn {
@@ -394,21 +436,28 @@ func (relay *PortRelay) signIn(writer http.ResponseWriter, request *http.Request
 		http.Error(writer, portsNeedLocalhost, http.StatusForbidden)
 		return
 	}
-	ports, err := relay.store.List()
-	if err != nil {
-		http.Error(writer, "could not read the list of ports: "+err.Error(), http.StatusInternalServerError)
-		return
+	if target.job != "" {
+		if _, err := relay.openJobPort(target); err != nil {
+			http.Error(writer, err.Error(), http.StatusForbidden)
+			return
+		}
+	} else {
+		ports, err := relay.store.List()
+		if err != nil {
+			http.Error(writer, "could not read the list of ports: "+err.Error(), http.StatusInternalServerError)
+			return
+		}
+		if !slices.ContainsFunc(ports, func(kept openedports.Port) bool { return kept.Port == port }) {
+			http.Error(writer, fmt.Sprintf("Port %d is not in the Ports list of the Web UI. Open it from there first.", port), http.StatusForbidden)
+			return
+		}
 	}
-	if !slices.ContainsFunc(ports, func(kept openedports.Port) bool { return kept.Port == port }) {
-		http.Error(writer, fmt.Sprintf("Port %d is not in the Ports list of the Web UI. Open it from there first.", port), http.StatusForbidden)
-		return
-	}
-	target := relay.ticket(request, port, portPath(query.Get("next")))
+	address := relay.ticket(request, target, portPath(query.Get("next")))
 	if again {
-		goOnToPort(writer, port, target)
+		goOnToPort(writer, port, address)
 		return
 	}
-	http.Redirect(writer, request, target, http.StatusSeeOther) // NOSONAR: target is pPORT.localhost, with a checked port, at a path of the relay's own.
+	http.Redirect(writer, request, address, http.StatusSeeOther) // NOSONAR: address is a relayed name, with a checked port, at a path of the relay's own.
 }
 
 // goOnToPort answers a page of the Web UI that leads on to target by itself.
@@ -500,29 +549,34 @@ func portStatus(port int) (portlistener.Status, error) {
 	return statuses[port], refusePort(port, statuses[port])
 }
 
-func (relay *PortRelay) transport(port int) *http.Transport {
+func (relay *PortRelay) transport(target portTarget) *http.Transport {
 	relay.mu.Lock()
 	defer relay.mu.Unlock()
-	if transport := relay.transports[port]; transport != nil {
+	if transport := relay.transports[target]; transport != nil {
 		return transport
+	}
+	dial, idle := func(ctx context.Context) (net.Conn, error) { return dialPort(ctx, target.port) }, 30*time.Second
+	if target.job != "" {
+		dial, idle = func(context.Context) (net.Conn, error) { return relay.dialJobPort(target) }, jobPortIdle
 	}
 	transport := &http.Transport{
 		Proxy:               nil,
-		DialContext:         func(ctx context.Context, _, _ string) (net.Conn, error) { return dialPort(ctx, port) },
+		DialContext:         func(ctx context.Context, _, _ string) (net.Conn, error) { return dial(ctx) },
 		MaxIdleConnsPerHost: 8,
-		IdleConnTimeout:     30 * time.Second,
+		IdleConnTimeout:     idle,
 		// The browser and the program settle compression between them.
 		DisableCompression: true,
 	}
-	relay.transports[port] = transport
+	relay.transports[target] = transport
 	return transport
 }
 
-// proxy relays to port. The program is addressed as localhost:PORT, in Host
+// proxy relays to target. The program is addressed as localhost:PORT, in Host
 // and in the Origin and Referer of its own pages, since many refuse any other
 // name; X-Forwarded-Host tells one that writes whole addresses what the
 // browser used. framed answers a tab of the Web UI.
-func (relay *PortRelay) proxy(port int, framed bool) *httputil.ReverseProxy {
+func (relay *PortRelay) proxy(target portTarget, framed bool) *httputil.ReverseProxy {
+	port := target.port
 	local := "localhost:" + strconv.Itoa(port)
 	return &httputil.ReverseProxy{
 		Rewrite: func(out *httputil.ProxyRequest) {
@@ -538,7 +592,7 @@ func (relay *PortRelay) proxy(port int, framed bool) *httputil.ReverseProxy {
 			out.Out.Header.Del("X-Rotari-Token")
 			withoutRotariCookies(out.Out.Header)
 		},
-		Transport:     relay.transport(port),
+		Transport:     relay.transport(target),
 		FlushInterval: -1,
 		ModifyResponse: func(response *http.Response) error {
 			public := response.Request.Header.Get("X-Forwarded-Host")
@@ -553,7 +607,7 @@ func (relay *PortRelay) proxy(port int, framed bool) *httputil.ReverseProxy {
 			if errors.As(err, &refusal) {
 				noCacheAuthResponse(writer)
 				message := refusal.message
-				if refusal.status == http.StatusBadGateway {
+				if refusal.status == http.StatusBadGateway && target.job == "" {
 					message += " Start the program again, then reload this page."
 				}
 				http.Error(writer, message, refusal.status)
@@ -617,10 +671,10 @@ func allowInTab(header http.Header, public string) {
 	}
 }
 
-// portTabAddress is the Web UI's address that opens path of a port, in a tab
+// portTabAddress is the Web UI's address that opens path of target, in a tab
 // of the Web UI and again whenever that tab loads.
-func portTabAddress(port int, path string) string {
-	return portSignInPath + "?" + url.Values{"port": {strconv.Itoa(port)}, "next": {path}}.Encode()
+func portTabAddress(target portTarget, path string) string {
+	return portSignInPath + "?" + target.query(path)
 }
 
 // keepOnRelayedName changes what a program answered as localhost:PORT to fit

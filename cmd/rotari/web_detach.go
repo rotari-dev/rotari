@@ -93,6 +93,7 @@ func webDetachSettings(flags webCommandFlags, baseDir, token string, port int) (
 		settings.TerminalReplaySize = flags.terminal.ringSize
 		settings.TerminalShell = flags.terminal.shell
 		settings.TerminalNoShellIntegration = !flags.terminal.integration
+		settings.TerminalNoJobPorts = !flags.terminal.jobPorts
 	}
 	return settings, nil
 }

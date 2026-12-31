@@ -14,11 +14,12 @@ import (
 // webTrustedOptions let other people reach this host, so rotari web reads
 // them only from the command line, the environment, and trusted configs: the
 // global config and a file named with --config, when no other user can
-// change them. A config in the working directory, the basedir, or a project
+// change them. terminal-job-ports is one because it lets the Web UI connect to
+// other hosts. A config in the working directory, the basedir, or a project
 // can be written by someone else, or arrive with a cloned repository; its
 // values for them are ignored, with a warning, as are those of a global or
 // --config file another user could change.
-var webTrustedOptions = []string{"allow-exec", "allow-terminal", "allowed-host"}
+var webTrustedOptions = []string{"allow-exec", "allow-terminal", "allowed-host", "terminal-job-ports"}
 
 // webExposedOptions are read like webTrustedOptions by a live server that
 // accepts job control, the terminal, or launchers, and from every config
@@ -117,7 +118,7 @@ func webConfigSetting(name string, trustedOnly bool) (setting, ignored configSet
 func webOptionConfigured(name string) bool {
 	if isWebTrustedOption(name) {
 		_, configured := webEnvironmentOrConfig(name, true)
-		if configured.set && (name == "allow-exec" || name == "allow-terminal") {
+		if configured.set && (name == "allow-exec" || name == "allow-terminal" || name == "terminal-job-ports") {
 			// Turned off, as a static export is anyway, it does not conflict.
 			on, err := configured.boolean(name)
 			return on || err != nil
@@ -165,7 +166,7 @@ type webConfigured struct {
 	idleLimit                time.Duration
 	shellLimit, groupLimit   int
 	replaySize, shell        string
-	integration              bool
+	integration, jobPorts    bool
 	// from says where each option not left at its built-in default came from.
 	from map[string]string
 	// ignored are local config values left out of webTrustedOptions.
@@ -179,7 +180,7 @@ type webConfigured struct {
 func readWebConfigured(fs *flag.FlagSet) webConfigured {
 	configured := webConfigured{
 		idleLimit: webTerminalIdleLimit, shellLimit: webTerminalShellLimit, groupLimit: webTerminalGroupLimit,
-		replaySize: webTerminalRingSize, integration: true, from: map[string]string{}, ignored: map[string]configSetting{},
+		replaySize: webTerminalRingSize, integration: true, jobPorts: true, from: map[string]string{}, ignored: map[string]configSetting{},
 	}
 	read := func(name string, apply func(configuredValue) error) {
 		setting, ignored := webConfigSetting(name, isWebTrustedOption(name))
@@ -250,6 +251,10 @@ func readWebConfigured(fs *flag.FlagSet) webConfigured {
 	})
 	read("terminal-shell-integration", func(value configuredValue) (err error) {
 		configured.integration, err = value.boolean("terminal-shell-integration")
+		return err
+	})
+	read("terminal-job-ports", func(value configuredValue) (err error) {
+		configured.jobPorts, err = value.boolean("terminal-job-ports")
 		return err
 	})
 	return configured
@@ -394,9 +399,10 @@ func webNoAuthHint(flags webCommandFlags) string {
 }
 
 // localTurnsOff reports whether setting, from a config webTrustedOptions
-// leave out, turns allow-exec or allow-terminal off, which any config may.
+// leave out, turns allow-exec, allow-terminal, or terminal-job-ports off, which
+// any config may.
 func localTurnsOff(name string, setting configSetting) bool {
-	if name != "allow-exec" && name != "allow-terminal" {
+	if name != "allow-exec" && name != "allow-terminal" && name != "terminal-job-ports" {
 		return false
 	}
 	on, err := (configuredValue{raw: setting.value, from: setting.where(), set: true}).boolean(name)

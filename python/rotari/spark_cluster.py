@@ -110,7 +110,8 @@ class SparkCluster(WorkerCluster):
             self._start_workers(
                 [
                     *(sys.executable, "-m", "rotari._spark_worker"),
-                    *(self._url, conf, "--cores", str(cores), "--memory", memory),
+                    *(self._url, conf, self._page_file),
+                    *("--cores", str(cores), "--memory", memory),
                     *worker_args,
                 ]
             )
@@ -209,6 +210,8 @@ class SparkCluster(WorkerCluster):
         for name, value in (*settings.items(), *self._security()):
             builder = builder.config(name, value)
         self._session = builder.getOrCreate()
+        if self.dashboard_link:
+            self._publish_page("Spark", self.dashboard_link)
         return self._session
 
     @property

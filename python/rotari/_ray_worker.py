@@ -1,6 +1,6 @@
 """Run one Ray node as a job, and end it with the cluster.
 
-A job runs ``python -m rotari._ray_worker ADDRESS TOKEN_FILE [RAY_START_ARG...]``.
+A job runs ``python -m rotari._ray_worker ADDRESS TOKEN_FILE PAGE_FILE [RAY_START_ARG...]``.
 ``ray start`` alone goes on for a minute after the cluster has ended and then
 fails, and leaves its files in the temporary directory.
 """
@@ -18,6 +18,8 @@ import sys
 import tempfile
 import time
 from collections.abc import MutableMapping
+
+from ._cluster_page import print_page
 
 PROXY_EXCEPTIONS = "no_grpc_proxy"
 _ANY_ADDRESS = "0.0.0.0/0,::/0"
@@ -110,7 +112,7 @@ def _kill_rest(directory: str) -> None:
 
 
 def main() -> int:
-    address, token_file, *arguments = sys.argv[1:]
+    address, token_file, page_file, *arguments = sys.argv[1:]
     host, _, port = address.rpartition(":")
     environ = dict(os.environ)
     connect_directly(environ)
@@ -124,6 +126,7 @@ def main() -> int:
         raise SystemExit(128 + number)
 
     signal.signal(signal.SIGTERM, end)
+    print_page(page_file)
     # Not TMPDIR, which can be too long for the sockets that Ray makes there. One
     # directory for each node, as others may use this host for Ray as well; mkdtemp
     # makes a new one that only this user can open.

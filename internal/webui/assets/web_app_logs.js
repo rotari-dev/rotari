@@ -25,6 +25,269 @@ const logLinkLineLimit = 4096;
 // A path that is no file is asked about again, since a running job makes files.
 const logLinkMissingLife = 10000;
 let logLinkObserver = null;
+// Web addresses in a job's log. One that says no more than "this host", such as
+// http://127.0.0.1:8888, is on the host the job ran on, and one with a port may be, so
+// the server says how those open (log_addresses.go). The others are plain links, also
+// without an editor and in a static export, which asks nothing.
+const logAddressForm = /https?:\/\/[^\s"'`<>\\^{}|\x00-\x1f\x7f]+/gi;
+// A cluster of the Python client says where its page is, on the host of its script.
+const logClusterPageForm =
+  /^rotari: (?:Spark|Dask|Ray)'s page: \S+ on ([^\s]+)\s*$/;
+const logLoopbackName = /^(localhost|127(\.[0-9]+){3}|0\.0\.0\.0|\[::1?\])$/;
+const logPageIsStatic = () =>
+  typeof window.__ROTARI_STATIC_STATE__ !== "undefined";
+// logAddresses finds the addresses in a line: where each is, whether the server is to be
+// asked about it, and the host named after it.
+function logAddresses(line) {
+  const found = [];
+  for (const match of line.matchAll(logAddressForm)) {
+    let text = match[0];
+    // What ends the sentence, or closes a bracket opened before it, is not the address's.
+    for (;;) {
+      const last = text.at(-1);
+      const open = { ")": "(", "]": "[" }[last];
+      if (
+        /[.,:;!?*]/.test(last) ||
+        (open && text.split(last).length > text.split(open).length)
+      )
+        text = text.slice(0, -1);
+      else break;
+    }
+    let url;
+    try {
+      url = new URL(text);
+    } catch {
+      continue;
+    }
+    const loopback = logLoopbackName.test(url.hostname);
+    if (loopback && logPageIsStatic()) continue;
+    found.push({
+      start: match.index,
+      end: match.index + text.length,
+      text,
+      url,
+      ask: !logPageIsStatic() && (loopback || url.port !== ""),
+      host: (loopback && line.match(logClusterPageForm)?.[1]) || "",
+    });
+  }
+  return found;
+}
+const logAddressKey = (item) => item.host + "\n" + item.text;
+const logJobOf = (log) => ({
+  project_name: log.queue,
+  run_id: log.run,
+  job_id: log.job,
+  attempt_id: log.attemptID || "",
+});
+// askLogAddresses is the server's answer on each address, in the order asked.
+async function askLogAddresses(log, items) {
+  const response = await fetch("/api/log-addresses", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      ...logJobOf(log),
+      addresses: items.map(({ text, host }) => ({ address: text, host })),
+    }),
+  });
+  if (!response.ok)
+    throw new Error(
+      (await response.text()).trim() || "HTTP " + response.status,
+    );
+  return (await response.json()).addresses;
+}
+// learnLogAddresses asks about lines' addresses that are not known, or were long ago:
+// what opens changes as programs start and jobs end.
+async function learnLogAddresses(log, lines) {
+  const now = Date.now();
+  const unknown = new Map();
+  for (const { addresses } of lines)
+    for (const item of addresses)
+      if (item.ask && !(log.addresses.get(logAddressKey(item))?.until > now))
+        unknown.set(logAddressKey(item), item);
+  const items = [...unknown.values()];
+  for (let start = 0; start < items.length; start += logLinkAskLimit) {
+    const asked = items.slice(start, start + logLinkAskLimit);
+    let answers;
+    try {
+      answers = await askLogAddresses(log, asked);
+    } catch (error) {
+      if (!log.addressesFailed && log === selectedLog)
+        window.showEditorNote(
+          "Addresses of this job's host are not links: " + error.message,
+        );
+      log.addressesFailed = true;
+      return;
+    }
+    const until = Date.now() + logLinkMissingLife;
+    asked.forEach((item, index) =>
+      log.addresses.set(logAddressKey(item), { answer: answers[index], until }),
+    );
+  }
+}
+// logAddressLink is the link of an address, or null while it is not known to be one.
+function logAddressLink(log, item) {
+  const answer = item.ask
+    ? log.addresses.get(logAddressKey(item))?.answer
+    : { kind: "web" };
+  if (!answer) return null;
+  if (answer.kind === "web") {
+    const link = document.createElement("a");
+    link.className = "log-address";
+    link.href = item.url.href;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    link.textContent = item.text;
+    return link;
+  }
+  const link = document.createElement("span");
+  link.className = "log-address log-address-" + answer.kind;
+  link.textContent = item.text;
+  link.tabIndex = 0;
+  link.setAttribute("role", "link");
+  link.title =
+    answer.kind === "closed"
+      ? answer.reason
+      : "Port " +
+        logAddressPort(item) +
+        " on " +
+        answer.at +
+        (answer.kind === "port"
+          ? "; opens through rotari web"
+          : "; click for how to open it");
+  const open = (event) => {
+    if (answer.kind === "port")
+      window.openLogAddress(
+        { ...logJobOf(log), address: item.text, host: item.host },
+        event,
+      );
+    else showLogAddress(log, item, answer);
+  };
+  link.onclick = (event) => {
+    // Selecting text ends in a click too.
+    if (getSelection()?.isCollapsed ?? true) open(event);
+  };
+  link.onkeydown = (event) => {
+    if (event.key === "Enter") open(event);
+  };
+  return link;
+}
+const logAddressPort = (item) =>
+  item.url.port || (item.url.protocol === "https:" ? "443" : "80");
+// showLogAddress says where an address is that this browser does not reach, and offers to
+// connect there, and a command that brings the port to the user's own computer. What was
+// known of it is shown at once, and then what is so now.
+async function showLogAddress(log, item, known) {
+  document.getElementById("log-address-dialog")?.remove();
+  const make = (tag, className, text) => {
+    const made = document.createElement(tag);
+    if (className) made.className = className;
+    if (text !== undefined) made.textContent = text;
+    return made;
+  };
+  const button = (text, onclick) => {
+    const made = make("button", "", text);
+    made.type = "button";
+    made.onclick = onclick;
+    return made;
+  };
+  const dialog = make("dialog", "ports-dialog log-address-dialog");
+  dialog.id = "log-address-dialog";
+  const title = make("strong");
+  title.id = "log-address-title";
+  dialog.setAttribute("aria-labelledby", title.id);
+  const head = make("div", "ports-head");
+  head.append(
+    title,
+    button("Close", () => dialog.close()),
+  );
+  const problem = make("div", "ports-problem");
+  problem.setAttribute("role", "alert");
+  const body = make("div");
+  dialog.append(head, make("p", "ports-note", item.text), problem, body);
+  const say = (message) => (problem.textContent = message);
+  const show = (answer) => {
+    title.textContent =
+      "Port " + logAddressPort(item) + (answer.at ? " on " + answer.at : "");
+    body.replaceChildren();
+    if (answer.reason) body.append(make("p", "ports-note", answer.reason));
+    if (answer.connect || answer.kind === "port") {
+      const open = button("Open", async (event) => {
+        say("");
+        open.disabled = true;
+        open.textContent = answer.connect ? "Connecting…" : "Opening…";
+        const opened = await window.openLogAddress(
+          { ...logJobOf(log), address: item.text, host: item.host },
+          event,
+          say,
+        );
+        open.disabled = false;
+        open.textContent = "Open";
+        if (opened) dialog.close();
+      });
+      const line = make("p", "log-address-open");
+      line.append(
+        open,
+        make(
+          "span",
+          "",
+          answer.connect
+            ? "Connects from the host of rotari web with your ssh, until the job ends."
+            : "",
+        ),
+      );
+      body.append(line);
+    }
+    if (answer.command) {
+      const command = make("code", "", answer.command);
+      const copy = button("Copy", async () => {
+        await copyText(answer.command);
+        copy.textContent = "Copied";
+      });
+      const line = make("div", "log-address-command");
+      line.append(command, copy);
+      const there = new URL(item.url.href);
+      there.hostname = "127.0.0.1";
+      const link = make("a", "", there.origin + there.pathname);
+      link.href = there.href;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      const then = make("p", "ports-note", "While it runs, open ");
+      then.append(link, " there.");
+      body.append(
+        make(
+          "p",
+          "ports-note",
+          (answer.connect ? "Or run" : "Run") +
+            " this on your own computer, not on the server:",
+        ),
+        line,
+        then,
+        make(
+          "p",
+          "ports-note",
+          "The server is named as it names itself. Use the name you log in with if that is another one.",
+        ),
+      );
+    }
+  };
+  dialog.addEventListener("close", () => dialog.remove());
+  dialog.addEventListener("click", (event) => {
+    if (event.target === dialog) dialog.close();
+  });
+  show(known);
+  document.body.append(dialog);
+  dialog.showModal();
+  try {
+    const [answer] = await askLogAddresses(log, [item]);
+    log.addresses.set(logAddressKey(item), {
+      answer,
+      until: Date.now() + logLinkMissingLife,
+    });
+    if (JSON.stringify(answer) !== JSON.stringify(known)) show(answer);
+  } catch (error) {
+    say("Could not ask how it opens now: " + error.message);
+  }
+}
 // showLogOutput shows the text of the open log, and nothing else's.
 function showLogOutput(output, text) {
   const log = selectedLog;
@@ -33,24 +296,31 @@ function showLogOutput(output, text) {
   logLinkObserver?.disconnect();
   logLinkObserver = null;
   if (log) log.drawn = text;
-  if (
-    !log ||
-    log.error ||
-    !window.editorOffered() ||
-    typeof IntersectionObserver === "undefined"
-  ) {
+  if (!log || log.error) {
     output.textContent = text;
     return;
   }
+  const observes = typeof IntersectionObserver !== "undefined";
+  const findsPaths = observes && window.editorOffered();
   log.links ||= new Map();
+  log.addresses ||= new Map();
   const content = document.createDocumentFragment();
   const searched = [];
   let plain = "";
   text.split("\n").forEach((line, index) => {
     if (index) plain += "\n";
+    const short = line.length <= logLinkLineLimit;
+    const addresses = short ? logAddresses(line) : [];
     const candidates =
-      line.length > logLinkLineLimit ? [] : window.outputPathCandidates(line);
-    if (!candidates.length) {
+      short && findsPaths
+        ? window
+            .outputPathCandidates(line)
+            .filter(
+              ({ start, end }) =>
+                !addresses.some((item) => start < item.end && item.start < end),
+            )
+        : [];
+    if (!candidates.length && !addresses.length) {
       plain += line;
       return;
     }
@@ -58,28 +328,37 @@ function showLogOutput(output, text) {
     plain = "";
     const element = document.createElement("span");
     element.textContent = line;
-    searched.push({ element, line, candidates });
+    const item = { element, line, candidates, addresses };
+    // What needs no answer is a link at once.
+    if (addresses.length) linkLogLine(log, { ...item, candidates: [] });
+    if (candidates.length || addresses.some(({ ask }) => ask))
+      searched.push(item);
     content.append(element);
   });
   content.append(plain);
   output.replaceChildren(content);
+  if (!observes || !searched.length) return;
   const bySpan = new Map(searched.map((item) => [item.element, item]));
   logLinkObserver = new IntersectionObserver(
     (entries, observer) => {
       const inView = entries.filter((entry) => entry.isIntersecting);
       for (const entry of inView) observer.unobserve(entry.target);
-      if (inView.length)
-        linkLogLines(
-          log,
-          inView.map((entry) => bySpan.get(entry.target)),
-        );
+      if (!inView.length) return;
+      const lines = inView.map((entry) => bySpan.get(entry.target));
+      const draw = () => {
+        if (log !== selectedLog) return;
+        for (const line of lines)
+          if (line.element.isConnected) linkLogLine(log, line);
+      };
+      learnLogLinks(log, lines).then(draw);
+      learnLogAddresses(log, lines).then(draw);
     },
     { root: output },
   );
   for (const { element } of searched) logLinkObserver.observe(element);
 }
-// linkLogLines asks about lines' candidates and makes links of the answers.
-async function linkLogLines(log, lines) {
+// learnLogLinks asks about lines' candidates.
+async function learnLogLinks(log, lines) {
   const now = Date.now();
   const unknown = [
     ...new Set(
@@ -93,13 +372,7 @@ async function linkLogLines(log, lines) {
       const response = await fetch("/api/log-links", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          project_name: log.queue,
-          run_id: log.run,
-          job_id: log.job,
-          attempt_id: log.attemptID || "",
-          candidates,
-        }),
+        body: JSON.stringify({ ...logJobOf(log), candidates }),
       });
       if (!response.ok)
         throw new Error(
@@ -119,20 +392,30 @@ async function linkLogLines(log, lines) {
     for (const link of answer.links || [])
       log.links.set(link.text, { link, until: Infinity });
   }
-  if (log !== selectedLog) return;
-  for (const line of lines)
-    if (line.element.isConnected) linkLogLine(log, line);
 }
-// linkLogLine makes links of a line's paths, a longer one holding a shorter.
-function linkLogLine(log, { element, line, candidates }) {
-  const linked = candidates
-    .map((item) => ({ ...item, link: log.links.get(item.text)?.link }))
-    .filter((item) => item.link)
+// linkLogLine makes links of a line's addresses and paths, a longer path holding a shorter.
+function linkLogLine(log, { element, line, candidates, addresses }) {
+  const linked = [
+    ...candidates.map((item) => ({
+      ...item,
+      link: log.links.get(item.text)?.link,
+    })),
+    ...addresses.map((item) => ({
+      ...item,
+      address: logAddressLink(log, item),
+    })),
+  ]
+    .filter((item) => item.link || item.address)
     .sort((a, b) => a.start - b.start || b.end - a.end);
   const content = document.createDocumentFragment();
   let at = 0;
-  for (const { start, end, link } of linked) {
+  for (const { start, end, link, address } of linked) {
     if (start < at) continue;
+    if (address) {
+      content.append(line.slice(at, start), address);
+      at = end;
+      continue;
+    }
     const path = document.createElement("span");
     path.className = "log-path";
     path.textContent = line.slice(start, end);

@@ -54,8 +54,23 @@ type terminalPort struct {
 // terminalPortsResponse is the list. Unavailable says why this page can open
 // none.
 type terminalPortsResponse struct {
-	Ports       []terminalPort `json:"ports"`
-	Unavailable string         `json:"unavailable,omitempty"`
+	Ports       []terminalPort    `json:"ports"`
+	JobPorts    []terminalJobPort `json:"job_ports,omitempty"`
+	Unavailable string            `json:"unavailable,omitempty"`
+}
+
+// terminalJobPort is a port of a job on another host, opened from its log. State
+// is connected, or ended once the job has.
+type terminalJobPort struct {
+	ID          string `json:"id"`
+	Port        int    `json:"port"`
+	Host        string `json:"host"`
+	Path        string `json:"path,omitempty"`
+	State       string `json:"state"`
+	ProjectName string `json:"project_name"`
+	RunID       string `json:"run_id"`
+	JobID       string `json:"job_id"`
+	Job         string `json:"job"`
 }
 
 // terminalPortSettings is a port to add, or to edit, with all that the user
@@ -66,10 +81,11 @@ type terminalPortSettings struct {
 	Path string `json:"path"`
 }
 
-// terminalPortRequest opens or removes Port, or opens Address, one printed in
-// a shell, whose path is then opened too.
+// terminalPortRequest opens or removes Port, a job's one with ID, or opens
+// Address, one printed in a shell, whose path is then opened too.
 type terminalPortRequest struct {
 	Port    int    `json:"port,omitempty"`
+	ID      string `json:"id,omitempty"`
 	Address string `json:"address,omitempty"`
 }
 
@@ -164,6 +180,14 @@ func (s site) listPorts(writer http.ResponseWriter, request *http.Request) {
 			listed.Program = portProgram(status)
 		}
 		response.Ports[index] = listed
+	}
+	for _, port := range s.Ports.jobPorts() {
+		listed := terminalJobPort{ID: port.target.job, Port: port.target.port, Host: port.node.Host, Path: port.path, State: "connected",
+			ProjectName: port.project, RunID: port.run, JobID: port.job, Job: port.title}
+		if port.ctx.Err() != nil {
+			listed.State = "ended"
+		}
+		response.JobPorts = append(response.JobPorts, listed)
 	}
 	writeTerminalJSON(writer, http.StatusOK, response)
 }
@@ -330,7 +354,20 @@ func (s site) openPort(writer http.ResponseWriter, request *http.Request, asked 
 		http.Error(writer, portsNeedLocalhost, http.StatusForbidden)
 		return
 	}
-	port, path := asked.Port, "/"
+	if asked.ID != "" {
+		if asked.Address != "" {
+			http.Error(writer, "address is given without id", http.StatusBadRequest)
+			return
+		}
+		port, err := s.Ports.openJobPort(portTarget{port: asked.Port, job: asked.ID})
+		if err != nil {
+			http.Error(writer, err.Error(), http.StatusConflict)
+			return
+		}
+		s.answerJobPort(writer, request, port, portPath(port.path))
+		return
+	}
+	port, path := asked.Port, ""
 	if asked.Address != "" {
 		var ok bool
 		if port, path, ok = localAddress(asked.Address); !ok || asked.Port != 0 {
@@ -342,6 +379,22 @@ func (s site) openPort(writer http.ResponseWriter, request *http.Request, asked 
 		http.Error(writer, portNumberProblem, http.StatusBadRequest)
 		return
 	}
+	s.openHere(writer, request, port, path)
+}
+
+// openedPort is the answer that opens a port: once at URL, or in a tab of the
+// Web UI at Tab. ID is set for a job's.
+type openedPort struct {
+	URL     string `json:"url"`
+	Tab     string `json:"tab"`
+	Port    int    `json:"port"`
+	ID      string `json:"id,omitempty"`
+	Name    string `json:"name,omitempty"`
+	Program string `json:"program,omitempty"`
+}
+
+// openHere opens a port of this host at path, or for "" at the one the user set.
+func (s site) openHere(writer http.ResponseWriter, request *http.Request, port int, path string) {
 	if port == servingPort(request) {
 		http.Error(writer, ownPortRefusal(port).Error(), http.StatusConflict)
 		return
@@ -371,17 +424,12 @@ func (s site) openPort(writer http.ResponseWriter, request *http.Request, asked 
 			continue
 		}
 		name = listed.Name
-		if asked.Address == "" && listed.Path != "" {
+		if path == "" {
 			path = portPath(listed.Path)
 		}
 	}
-	writeTerminalJSON(writer, http.StatusOK, struct {
-		URL     string `json:"url"`
-		Tab     string `json:"tab"`
-		Port    int    `json:"port"`
-		Name    string `json:"name,omitempty"`
-		Program string `json:"program,omitempty"`
-	}{s.Ports.ticket(request, port, path), portTabAddress(port, path), port, name, program})
+	target := portTarget{port: port}
+	writeTerminalJSON(writer, http.StatusOK, openedPort{URL: s.Ports.ticket(request, target, path), Tab: portTabAddress(target, path), Port: port, Name: name, Program: program})
 }
 
 // removePort forgets a port and ends what this server relays of it.
@@ -390,10 +438,18 @@ func (s site) removePort(writer http.ResponseWriter, asked terminalPortRequest) 
 		http.Error(writer, "remove names a port", http.StatusBadRequest)
 		return
 	}
+	if asked.ID != "" {
+		if !s.Ports.removeJobPort(portTarget{port: asked.Port, job: asked.ID}) {
+			http.Error(writer, fmt.Sprintf("port %d of that job is not in the list", asked.Port), http.StatusNotFound)
+			return
+		}
+		writer.WriteHeader(http.StatusNoContent)
+		return
+	}
 	if err := s.Ports.store.Remove(asked.Port); err != nil {
 		http.Error(writer, "could not remove the port: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
-	s.Ports.endSessions(asked.Port)
+	s.Ports.endSessions(portTarget{port: asked.Port})
 	writer.WriteHeader(http.StatusNoContent)
 }

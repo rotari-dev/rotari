@@ -66,7 +66,9 @@ def assert_nothing_left(run_id):
         time.sleep(0.2)
 
 
-def test_calls_run_in_jobs_that_end_with_the_block(project, ray, monkeypatch):
+def test_calls_run_in_jobs_that_end_with_the_block(
+    project, ray, wait_for_page, monkeypatch
+):
     monkeypatch.setenv(PROXY_EXCEPTIONS, "example.org")
     with project.ray_cluster(num_workers=2, num_cpus=2) as cluster:
         cluster.wait_for_workers(2, timeout=90)
@@ -85,6 +87,7 @@ def test_calls_run_in_jobs_that_end_with_the_block(project, ray, monkeypatch):
         assert token.stat().st_mode & 0o077 == 0
         assert token.parent.stat().st_mode & 0o077 == 0
         assert cluster.dashboard_link.startswith("http://127.0.0.1:")
+        wait_for_page(cluster, "Ray")
         assert job_processes(run_id)
         with pytest.raises(ValueError, match="already running"):
             project.ray_cluster(num_workers=1)
@@ -170,7 +173,15 @@ def test_node_that_never_reaches_the_head_fails(ray):
     with socket.create_server(("127.0.0.1", 0)) as server:
         address = f"127.0.0.1:{server.getsockname()[1]}"
     ended = subprocess.run(
-        [sys.executable, "-m", "rotari._ray_worker", address, "", "--num-cpus=1"],
+        [
+            sys.executable,
+            "-m",
+            "rotari._ray_worker",
+            address,
+            "",
+            "none",
+            "--num-cpus=1",
+        ],
         capture_output=True,
         text=True,
         timeout=60,

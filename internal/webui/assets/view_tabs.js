@@ -59,9 +59,10 @@
   // another site, whose pages this one cannot look into.
   const portOf = (address) => {
     const url = new URL(address);
-    return url.pathname === root + "/_auth/port"
-      ? url.searchParams.get("port") || ""
-      : "";
+    if (url.pathname !== root + "/_auth/port") return "";
+    // A job's port, on another host, may have the number of one here.
+    const job = url.searchParams.get("job");
+    return (url.searchParams.get("port") || "") + (job ? "-" + job : "");
   };
   // viewKey tells whether two addresses are the same view. An app, and a port, is one
   // view wherever in it one is.

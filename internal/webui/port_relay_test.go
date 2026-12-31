@@ -12,7 +12,7 @@ import (
 // What follows the last colon of a Host is a port only if it is a number; as
 // anything else it could make the redirect to sign in name another host.
 func TestPortRelaySignInRedirectStaysOnThisHost(t *testing.T) {
-	handler := NewPortRelay(openedports.Store{}).Handler(http.NotFoundHandler())
+	handler := NewPortRelay(openedports.Store{}, false).Handler(http.NotFoundHandler())
 	for host, want := range map[string]string{
 		"p8000.localhost:7788":           "localhost:7788",
 		"p8000.localhost":                "localhost",

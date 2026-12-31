@@ -2744,6 +2744,57 @@ export asks nothing. A path is the server's, whichever host the job ran on. Impl
 and `web_app_logs.js`; covered by [`TestWebJobLogLinks`](../conformance/05-web/log_links_test.go) and the unit tests in
 [internal/webui/log_links_test.go](../internal/webui/log_links_test.go).
 
+**WEB-108** `http://` and `https://` addresses in a job's log dialog, on lines of at most 4096 characters, are links, with
+or without an editor. What ends the sentence (`.,:;!?*`) or closes a bracket opened before the address is not of it. One
+without a port and with a host of its own opens in a browser tab with no hold on this page. The others may be on the
+host the job ran on, and the page asks `POST /api/log-addresses` as they come into view: a JSON body of `project_name`,
+`run_id`, `job_id`, and `attempt_id`, as `/api/log`, and `addresses`, at most 64, each an `address` of at most 4096 bytes
+and an optional `host`. It answers for each, in order, a `kind`, `at`, the host it is on, and a `reason` for what does not
+open:
+
+- `web`: the browser opens it itself.
+- `port`: it is on the server's host, and opens as WEB-101 has it, whose checks decide.
+- `host`: the browser does not reach it. `command` forwards the port to the user's own computer, through the server's
+  host with `-J` when it is on another; it is never one to run on the server, where `ssh -L` would open the port to every
+  user. `connect` says that WEB-109 opens it.
+- `closed`: nothing opens. The job on another host has ended, nothing listens, the port is another user's, or no host is
+  recorded.
+
+A loopback or wildcard address, and a name of one of the attempt's recorded hosts, is on that host: the destination of an
+SSH job, always taken as another host, since its options may lead anywhere; or Slurm's name for the node; or the recorded
+host. A line `rotari: NAME's page: ADDRESS on HOST`, where NAME is Spark, Dask, or Ray, names the host itself; the workers
+of the Python client's clusters each print it once, for the page of the script that made them. The log's text stays as it
+is and never becomes markup. A body that is not JSON is 415, and an unknown run, job, or attempt, an unknown field, an
+address that is none, or a limit passed is 400. A static export links only addresses with a host of their own, and asks
+nothing. Implemented in [log_addresses.go](../internal/webui/log_addresses.go), `web_app_logs.js`, and
+[_cluster_page.py](../python/rotari/_cluster_page.py); covered by
+[`TestWebJobLogAddresses`](../conformance/05-web/log_addresses_test.go),
+[`TestLogAddressOpensInBrowser`](../conformance/05-web/log_addresses_browser_test.go), `TestLogAddressesInPage`,
+`TestAddressesBelongToAHost`, `TestForwardCommandRunsOnTheUsersComputer`, and the cluster tests of the Python client.
+
+**WEB-109** With the terminal on, a port of a running job on another host opens from its log (WEB-108) as one of the
+server's host does (WEB-101, WEB-103), through the user's own `ssh`, found on `PATH`, with `BatchMode`. Nothing connects
+before `POST /api/log-addresses/open` asks for it, with an `address` and `host` beside the job as in WEB-108, and nothing
+listens on the server's host: each connection is the input and output of an `ssh -W` of its own. First, and again for a
+connection more than five seconds after the last answer, `ssh` asks the node for the user's number there and its
+listening sockets (`/proc/net/tcp`, `tcp6`); as in WEB-101, every socket that could answer must be this user's. If one is
+not, nothing listens, or the answer is not whole, rotari does not connect, and says why; if `ssh` is refused, what it said
+is shown, and no other way is tried. Between that answer and the connection the port could change hands, which is
+accepted. Only a host recorded for the job is connected to, with the options of an SSH job's record, not one that only a
+log names; and not when another user could change the records (WEB-6). The page is at `http://pPORT-ID.localhost`, with
+an ID of its own for each attempt and host, and so a site of its own; its tab's address has `job=ID` too. The attempt is
+looked at every two seconds, and once it has ended, the port's connections, WebSocket included, and sessions end, and it
+does not open again. Signing out and stopping the server end them too. `GET /_terminal/ports` answers these ports as
+`job_ports`, `connected` or `ended`, with their job and host and without the query of the address, which may hold a
+secret; they are kept in memory only, at most 50. `POST /_terminal/ports/open` and `/remove` take one with its `port` and
+`id`, and **Ports** lists them, with **Open** and **Disconnect**. `--terminal-job-ports=false` turns all this off; as
+`--allow-terminal`, only the command line, the environment, and trusted configs can turn it on again (WEB-36).
+Implemented in [job_ports.go](../internal/webui/job_ports.go), [port_relay.go](../internal/webui/port_relay.go), and
+[internal/nodeport](../internal/nodeport/); covered by `TestWebOpensAPortOfAJobOnAnotherHost` and
+`TestWebJobPortsAreNotTurnedOnByAProject` in [log_addresses_test.go](../conformance/05-web/log_addresses_test.go),
+`TestLogAddressOpensInBrowser`, `TestStatusFromProc`, and the tests of `internal/nodeport`, among them
+`TestSSHIntegrationReachesAPort` with a real `sshd`.
+
 **WEB-46** With `rotari web --allow-terminal`, words a shell prints are links when they name something that exists.
 `POST /_terminal/shells/ID/links` takes a JSON body `{"candidates": [...]}`, at most 64 candidates of at most 4096
 bytes each (400 beyond, 415 for a body that is not JSON, unknown fields 400), with an optional `dir`, the directory
@@ -3180,7 +3231,7 @@ only when no other user can change them: the file and every directory leading to
 writable by group or others, sticky directories excepted, the check `launchers.toml` passes (WEB-15). One that fails is
 read like a project config for these options, its warning naming the file and the reason with its `chmod go-w` fix; its
 other options apply as usual. Workspace, basedir, and project configs stay untrusted whatever their permissions. A workspace, basedir, or project config's value
-for them is ignored, except a `false` for `--allow-terminal` or `--allow-exec`, which only narrows the server and
+for them is ignored, except a `false` for `--allow-terminal`, `--allow-exec`, or `--terminal-job-ports`, which only narrows the server and
 applies, over a trusted config's value too; the next place in the order (a trusted config, then the built-in default) supplying the value, and
 unless the command line or the environment replaces it anyway, `rotari web` says on stderr, before serving, which key,
 value, and file it ignored. It never shows a token. The `--terminal-*` limits, `--terminal-shell`, and `--terminal-shell-integration` are read from every

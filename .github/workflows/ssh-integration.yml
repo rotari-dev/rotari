@@ -5,6 +5,8 @@ on:
     paths:
       - "internal/executor/**"
       - "internal/model/**"
+      - "internal/nodeport/**"
+      - "internal/portlistener/**"
       - "internal/state/**"
       - "go.mod"
       - "go.sum"
@@ -13,6 +15,8 @@ on:
     paths:
       - "internal/executor/**"
       - "internal/model/**"
+      - "internal/nodeport/**"
+      - "internal/portlistener/**"
       - "internal/state/**"
       - "go.mod"
       - "go.sum"
@@ -85,7 +89,7 @@ jobs:
           echo "ROTARI_SSH_INTEGRATION_CONFIG=$test_dir/client_config" >> "$GITHUB_ENV"
 
       - name: Run real SSH integration tests
-        run: go test ./internal/executor -run '^TestSSHIntegration' -count=1 -v
+        run: go test ./internal/executor ./internal/nodeport -run '^TestSSHIntegration' -count=1 -v
 
       - name: Show SSH server log on failure
         if: failure()

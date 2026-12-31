@@ -5677,12 +5677,14 @@ function shellWord(value) {
     location.protocol === "http:" && loopbackName.test(location.hostname);
   // askPorts is the server's answer, or the reason it could not be had. With an action it
   // is a request to find, open, add, edit, or remove, and the list without one.
-  const askPorts = async (action, body) => {
+  const askPorts = (action, body) =>
+    askServer(portsPath + (action ? "/" + action : ""), action && body);
+  const askServer = async (path, body) => {
     let response;
     try {
       response = await serverFetch(
-        portsPath + (action ? "/" + action : ""),
-        action
+        path,
+        body
           ? {
               method: "POST",
               headers: { "Content-Type": "application/json" },
@@ -5699,39 +5701,49 @@ function shellWord(value) {
     if (response.status === 204) return {};
     return response.json().catch(() => ({ error: "the answer was not JSON" }));
   };
-  // openPort opens { port } or { address } in a tab of the Web UI (web_views.js), or in a
+  // openPort opens { port }, { port, id } of a job, or { address } in a tab of the Web UI (web_views.js), or in a
   // browser tab where Settings or the click's modifier says so. A browser tab gets no hold
   // on this page, and opens before the server is asked, since a browser may block one that
-  // opens later than the click. say shows why it could not.
+  // opens later than the click. say shows why it could not. ask gets the server's answer.
+  // It returns whether it opened.
   const openPort = async (
     wanted,
     event,
     say = (message) => showNote(message, 8000),
+    ask = () => askPorts("open", wanted),
   ) => {
     const within =
       window.opensViewTabs() &&
       !(event?.ctrlKey || event?.metaKey || event?.shiftKey);
     const tab = within ? null : window.open("about:blank", "_blank");
     if (tab) tab.opener = null;
-    const answer = await askPorts("open", wanted);
+    const answer = await ask();
     if (answer.error) {
       tab?.close();
       say("Could not open it: " + answer.error);
-      return;
+      return false;
     }
     refreshPortCount();
     for (const pane of panes)
-      if (pane.offered?.port === answer.port) hideOffer(pane);
+      if (!answer.id && pane.offered?.port === answer.port) hideOffer(pane);
     if (within)
       window.openViewTab(answer.tab, answer.name || "Port " + answer.port);
     else if (tab) tab.location.replace(answer.url);
-    else
+    else {
       say(
         "The browser blocked the new tab. Allow pop-ups for this page, then open port " +
           answer.port +
           " again.",
       );
+      return false;
+    }
+    return true;
   };
+  // A job's log opens what its address names (web_app_logs.js), on the job's host.
+  window.openLogAddress = (wanted, event, say) =>
+    openPort(wanted, event, say, () =>
+      askServer("/api/log-addresses/open", wanted),
+    );
   const httpAddress = (uri) => {
     try {
       const address = new URL(uri);
@@ -5875,11 +5887,14 @@ function shellWord(value) {
     button.textContent = answer.error
       ? "Ports (?)"
       : "Ports (" +
-        (answer.ports || []).filter((port) => port.state === "running").length +
+        ((answer.ports || []).filter((port) => port.state === "running")
+          .length +
+          (answer.job_ports || []).filter((port) => port.state === "connected")
+            .length) +
         ")";
     button.title = answer.error
       ? "Cannot list the ports: " + answer.error
-      : "Ports of the server's host, to open in this browser";
+      : "Ports of the server's host, and of jobs, to open in this browser";
   };
   const portDetail = (port) =>
     ({
@@ -6022,6 +6037,51 @@ function shellWord(value) {
       row.append(actions);
       return row;
     };
+    // A job's port on another host, opened from its log, ends with the job.
+    const jobPortRow = (port) => {
+      const row = makeElement("tr", "ports-row ports-job");
+      const cell = (text, className, title = text) => {
+        const made = makeElement("td", className, text);
+        made.title = title;
+        row.append(made);
+      };
+      const connected = port.state === "connected";
+      cell(String(port.port), "ports-number");
+      cell(port.job, "ports-name", port.project_name + " / " + port.run_id);
+      cell(port.state, "ports-state" + (connected ? " ports-running" : ""));
+      cell("job on " + port.host, "ports-program");
+      cell(port.path || "/", "ports-path");
+      const target = { port: port.port, id: port.id };
+      const action = (text, onclick) => {
+        const button = textButton(text, onclick);
+        button.dataset.port = port.port + "-" + port.id;
+        button.dataset.portAction = text;
+        button.setAttribute(
+          "aria-label",
+          text + " port " + port.port + " of " + port.job,
+        );
+        return button;
+      };
+      const actions = makeElement("td", "ports-actions");
+      if (connected)
+        actions.append(
+          action("Open", (event) => {
+            say("");
+            openPort(target, event, say);
+          }),
+        );
+      actions.append(
+        action(connected ? "Disconnect" : "Remove", async () => {
+          say("");
+          const answer = await askPorts("remove", target);
+          if (answer.error) say("Could not remove it: " + answer.error);
+          await refresh();
+          if (!dialog.contains(document.activeElement)) addButton.focus();
+        }),
+      );
+      row.append(actions);
+      return row;
+    };
     // The rows are drawn again only when something changed, with the focus kept.
     let shown = "";
     const show = (answer) => {
@@ -6035,13 +6095,14 @@ function shellWord(value) {
         ? document.activeElement.dataset
         : null;
       const ports = answer.ports || [];
+      const jobPorts = answer.job_ports || [];
       if (answer.error) list.replaceChildren();
-      else if (!ports.length)
+      else if (!ports.length && !jobPorts.length)
         list.replaceChildren(
           makeElement(
             "p",
             "ports-empty",
-            "No port yet. Add one, or click an address that a program prints in the terminal.",
+            "No port yet. Add one, or click an address that a program prints in the terminal or in a job's log.",
           ),
         );
       else {
@@ -6054,6 +6115,7 @@ function shellWord(value) {
           .createTBody()
           .append(
             ...ports.map((port) => portRow(port, Boolean(answer.unavailable))),
+            ...jobPorts.map(jobPortRow),
           );
         list.replaceChildren(table);
       }

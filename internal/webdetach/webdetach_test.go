@@ -131,6 +131,11 @@ func TestDifferences(t *testing.T) {
 	if names := terminal.Differences(plain, false); !reflect.DeepEqual(names, []string{"terminal-shell-integration"}) {
 		t.Fatalf("Differences of shell integration = %v", names)
 	}
+	plain = terminal
+	plain.TerminalNoJobPorts = true
+	if names := terminal.Differences(plain, false); !reflect.DeepEqual(names, []string{"terminal-job-ports"}) {
+		t.Fatalf("Differences of jobs' ports = %v", names)
+	}
 	other := running
 	other.AdditionalMasterDirs = []string{"/more"}
 	if names := running.Differences(other, false); !reflect.DeepEqual(names, []string{"add-masterdir"}) {

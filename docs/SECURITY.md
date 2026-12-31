@@ -334,6 +334,16 @@ nor its token. It is told that it was asked for as `localhost:PORT`, in `Host` a
 browser's address in `X-Forwarded-Host`; a program that relies on `Host` to tell local use apart from remote use therefore
 sees local use, which your sign-in stands for.
 
+A port of a running job on another host opens from its log the same way, through your own `ssh`
+(`--terminal-job-ports`, on by default with the terminal, whose shells could run the same `ssh`). Rotari connects only when you
+click **Open**, only to the host it recorded for the job, never to one that only a log names, and not if another user could change
+the job's records. Nothing listens on the host of `rotari web`: the connection is the input and output of `ssh -W`, not a
+forwarded port that others there could use. Before connecting, rotari reads your user number and `/proc/net/tcp` on that host and
+refuses a port that is not yours alone, so that another user's program does not get your token. That is looked up for connections
+more than five seconds apart, and not again after connecting: in the moment between, your program would have to end and another
+user take its port. The connections end with the job, since the port may then become another user's. The address's query, such as
+`?token=`, reaches the program and your browser, and the list does not keep it. A project's or state directory's config can turn this off but not on.
+
 The program's own port stays open to other users of the host, as it is without rotari. The list keeps port numbers,
 program names without their arguments, and the names and paths you set, in `web/HOST.ports.json` of the master
 directory, readable only by you.

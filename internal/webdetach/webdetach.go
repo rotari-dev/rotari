@@ -72,6 +72,8 @@ type Settings struct {
 	// TerminalNoShellIntegration is set when shell integration, on by default, is off, so
 	// that a record without it means the default.
 	TerminalNoShellIntegration bool `json:"terminal_no_shell_integration,omitempty"`
+	// TerminalNoJobPorts is set likewise when ports of jobs on other hosts are not opened.
+	TerminalNoJobPorts bool `json:"terminal_no_job_ports,omitempty"`
 	// TokenSHA256 identifies the server's token without holding it.
 	TokenSHA256 string `json:"token_sha256,omitempty"`
 }
@@ -114,6 +116,7 @@ func (s Settings) Differences(want Settings, portExplicit bool) []string {
 	add(terminal && s.TerminalReplaySize != want.TerminalReplaySize, "terminal-replay-size")
 	add(terminal && s.TerminalShell != want.TerminalShell, "terminal-shell")
 	add(terminal && s.TerminalNoShellIntegration != want.TerminalNoShellIntegration, "terminal-shell-integration")
+	add(terminal && s.TerminalNoJobPorts != want.TerminalNoJobPorts, "terminal-job-ports")
 	add(want.TokenSHA256 != "" && s.TokenSHA256 != want.TokenSHA256, "auth-token")
 	return names
 }

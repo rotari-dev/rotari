@@ -851,6 +851,17 @@ func (s site) baseHandler() http.Handler {
 		}
 		s.serveLogLinks(baseDir, writer, request)
 	})
+	for path, serve := range map[string]func(string, http.ResponseWriter, *http.Request){
+		"/api/log-addresses": s.serveLogAddresses, "/api/log-addresses/open": s.serveLogAddressOpen,
+	} {
+		mux.HandleFunc(path, func(writer http.ResponseWriter, request *http.Request) {
+			if request.Method != http.MethodPost {
+				methodNotAllowed(writer)
+				return
+			}
+			serve(baseDir, writer, request)
+		})
+	}
 	s.registerLaunchRoutes(mux, baseDir)
 	mux.Handle("/tableview/", http.StripPrefix("/tableview", tableView{
 		resolve:     func(request *http.Request) (tableViewSource, error) { return s.tableViewSourceOf(baseDir, request) },

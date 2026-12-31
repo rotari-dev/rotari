@@ -49,7 +49,7 @@ def assert_nothing_left(project):
         time.sleep(0.2)
 
 
-def test_calls_run_in_jobs_that_end_with_the_block(project, spark):
+def test_calls_run_in_jobs_that_end_with_the_block(project, spark, wait_for_page):
     # Twice, as Java goes on in this process, with the first cluster's settings.
     for _ in range(2):
         with project.spark_cluster(num_workers=2, memory="512m") as cluster:
@@ -75,6 +75,7 @@ def test_calls_run_in_jobs_that_end_with_the_block(project, spark):
             )
             assert cluster._key not in shown.stdout
             assert cluster.dashboard_link.startswith("http://127.0.0.1:")
+            wait_for_page(cluster, "Spark")
             with pytest.raises(ValueError, match="already running"):
                 project.spark_cluster(num_workers=1)
             application = context.applicationId
@@ -193,7 +194,14 @@ def test_worker_that_never_reaches_the_master_fails(spark, tmp_path):
     conf = tmp_path / "spark.conf"
     conf.touch()
     ended = subprocess.run(
-        [sys.executable, "-m", "rotari._spark_worker", f"spark://{address}", conf],
+        [
+            sys.executable,
+            "-m",
+            "rotari._spark_worker",
+            f"spark://{address}",
+            conf,
+            "none",
+        ],
         capture_output=True,
         text=True,
         timeout=60,

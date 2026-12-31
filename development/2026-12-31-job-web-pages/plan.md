@@ -1,8 +1,8 @@
 # Plan: Open the web pages of running jobs
 
 Created: 2026-12-31
-Status: Discussed with the user. Nothing is implemented. Phase 1 is next, once the
-user says so.
+Status: Both phases are implemented (2027-01-01). What was not tried on real systems is
+under [Remaining work](#remaining-work).
 
 ## Purpose
 
@@ -21,10 +21,10 @@ SSH tunnels cannot do, and the reason for this to be in rotari.
 | --- | --- | --- |
 | Made from files that a job left: TensorBoard, MLflow, Spark History Server | The launcher, which starts the tool on an artifact | Done |
 | Served by a program on the host of `rotari web` | **Ports** (WEB-101), at `http://pPORT.localhost` | Done; the user finds the address |
-| Served by a job on a compute node | Nothing | Phase 2 |
-| On a service, such as W&B | Nothing; the address in the log is plain text | Phase 1 |
+| Served by a job on a compute node | A click on its address in the job's log (WEB-109) | Done |
+| On a service, such as W&B | A link in the job's log (WEB-108) | Done |
 
-A job's log dialog links paths of files (WEB-65), but not URLs.
+Before this, a job's log dialog linked paths of files (WEB-65), but not URLs.
 
 ## Decisions
 
@@ -107,29 +107,26 @@ Then, if it proves useful, buttons for a few services, W&B first.
   connections are closed when the job ends.
 - **It can be turned off**, by a setting that a project's files cannot turn on.
 
-## Open questions
+## Answers to the open questions
 
-- **The name of a relayed port.** `pPORT.localhost` has no place for a host. Two nodes can
-  both use 8888, and each needs a site of its own.
-- **Where the setting goes, and its default.** As a click is needed anyway, on may be
-  acceptable.
-- **`srun --overlap`** enters the user's own allocation, and may be allowed where `ssh` to
-  nodes is not. It is for Slurm only, and older versions lack it. Add it if `ssh` proves
-  to be refused in practice.
-- **Which host name to connect to.** An attempt records its hosts, and for Slurm also the
-  node's name; they can differ, and a job can have several.
-- **The login host in the command to copy.** The server knows its own name, not the one by
-  which the user's computer reaches it.
-- **Secrets in addresses.** Jupyter prints `?token=`. The link needs it, but the list of
-  ports, which is kept in a file, must not store it.
-- **Whether the script's host can be named** so that it matches the host of `rotari web`,
-  for the clusters' printed address.
-
-- **How often to look the port up.** A page makes many connections, and each lookup is one
-  more `ssh`. Once for each opening of the page, or an answer kept for some seconds, may
-  do.
-- **Jobs in containers.** A program with a network of its own is not in the node's list,
-  and `ssh -W` does not reach it either. Say so rather than that nothing listens.
+- **The name of a relayed port** is `pPORT-ID.localhost`, where `ID` is a hash of the
+  attempt and its host, so that each has a site and cookies of its own.
+- **The setting** is `--terminal-job-ports` (`[web] terminal-job-ports`), on by default. A
+  project's files can only turn it off.
+- **`srun --overlap`** is not made; see Remaining work.
+- **The host to connect to** is the destination and options recorded for an SSH job, else
+  Slurm's name of the node, else the recorded host. A host that only the log names is
+  never connected to; its address gets the command.
+- **The login host in the command** is the server's own name, and the page says to use the
+  name with which one logs in.
+- **Secrets in addresses**: ports of jobs are kept in memory only, without the address's
+  path and query.
+- **The host of the clusters' script** is in the printed line, and is compared with the
+  host of `rotari web`.
+- **How often to look the port up**: an answer is kept for 5 seconds. The job is checked
+  every 2 seconds, and its connections are closed when it has ended.
+- **Jobs in containers**: the refusal says that a program with a network of its own cannot
+  be reached.
 
 ## Tests
 
@@ -140,3 +137,21 @@ Then, if it proves useful, buttons for a few services, W&B first.
   a cluster that refuses `ssh` to its nodes must be tried as well.
   Unit tests cover the lookup's answers: this user's port, another user's, both on one
   number, none, IPv6 only, no `tcp6` file, and an answer that is cut off.
+
+## Results
+
+- Conformance tests cover WEB-108 and WEB-109 with a stand-in for `ssh`, and one opens an
+  address in Chrome.
+- `internal/nodeport` reached a port through a real `ssh` and `sshd`. The workflow
+  `ssh-integration.yml` runs the same test, with the lookup, against a Linux host.
+- A job of the SSH executor was run through a real `sshd` on a Mac, and its page opened
+  from its log: 0.15 s for the click, 0.08 s for each request. The page closed when the
+  job ended. The Mac has no `/proc`, `setsid`, or GNU `stat`, so stand-ins gave the list
+  of ports and the wrapper's tools.
+
+## Remaining work
+
+- Try it on a real Slurm cluster, and on one that refuses `ssh` to its nodes. If refusals
+  are common, add `srun --overlap`.
+- Try it in Safari.
+- Buttons for services such as W&B, if links in the log prove not to be enough.

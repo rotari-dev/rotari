@@ -263,6 +263,25 @@ func (ssh SSH) Cancel(jobDir string) error {
 	return process.command.Process.Signal(syscall.SIGTERM)
 }
 
+// SSHDestination is the host an SSH job's attempt was sent to, and the options
+// ssh took for it; ok is false for another executor's attempt.
+func SSHDestination(store state.Store, jobDir string) (host string, options []string, ok bool, err error) {
+	var metadata sshJobMetadata
+	if err := store.ReadJSON(filepath.Join(jobDir, "job.json"), &metadata); err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return "", nil, false, nil
+		}
+		return "", nil, false, fmt.Errorf("read the attempt's executor record: %w", err)
+	}
+	if metadata.Executor != "ssh" {
+		return "", nil, false, nil
+	}
+	if metadata.Host == "" || strings.HasPrefix(metadata.Host, "-") {
+		return "", nil, false, fmt.Errorf("the attempt's SSH record has no valid host: %q", metadata.Host)
+	}
+	return metadata.Host, metadata.SSHOptions, true, nil
+}
+
 func readSSHMetadata(store state.Store, jobDir string) (sshJobMetadata, error) {
 	var metadata sshJobMetadata
 	if err := store.ReadJSON(filepath.Join(jobDir, "job.json"), &metadata); err != nil {

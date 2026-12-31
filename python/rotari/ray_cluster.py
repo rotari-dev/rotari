@@ -79,9 +79,12 @@ class RayCluster(WorkerCluster):
             self._dashboard = context.dashboard_url
             disabled = os.environ.get("RAY_AUTH_MODE", "token") == "disabled"
             token = "" if disabled else self._save_secret("token", _read_token())
+            if self.dashboard_link:
+                self._publish_page("Ray", self.dashboard_link)
             self._start_workers(
                 [
-                    *(sys.executable, "-m", "rotari._ray_worker", self._address, token),
+                    *(sys.executable, "-m", "rotari._ray_worker"),
+                    *(self._address, token, self._page_file),
                     *(f"--num-cpus={num_cpus}", f"--num-gpus={num_gpus}"),
                     *worker_args,
                 ]

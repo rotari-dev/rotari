@@ -5536,6 +5536,21 @@ CLI_SCHEMA: dict[str, Any] = {
                     "value_name": "DURATION",
                 },
                 {
+                    "description": "with --allow-terminal, open the ports that "
+                    "running jobs listen on on other hosts, such "
+                    "as compute nodes, from their logs, through "
+                    "your own ssh and only when asked to (default "
+                    "true; pass --terminal-job-ports=false to "
+                    "connect to no other host); read only from "
+                    "the command line, the environment, the "
+                    "global config, or --config FILE when no "
+                    "other user can change it, not from a "
+                    "workspace, basedir, or project config, which "
+                    "can only turn it off",
+                    "environment": "ROTARI_WEB_TERMINAL_JOB_PORTS",
+                    "name": "terminal-job-ports",
+                },
+                {
                     "description": "with --allow-terminal, how many shells may "
                     "run at once (default 32)",
                     "environment": "ROTARI_WEB_TERMINAL_MAX_SHELLS",
@@ -7129,6 +7144,13 @@ CLI_SCHEMA: dict[str, Any] = {
             "description": "Default for rotari web --terminal-idle-timeout.",
             "job": False,
             "name": "ROTARI_WEB_TERMINAL_IDLE_TIMEOUT",
+        },
+        {
+            "array": False,
+            "cli_default": True,
+            "description": "Default for rotari web --terminal-job-ports.",
+            "job": False,
+            "name": "ROTARI_WEB_TERMINAL_JOB_PORTS",
         },
         {
             "array": False,
