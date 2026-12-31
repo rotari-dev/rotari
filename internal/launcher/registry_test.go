@@ -17,17 +17,18 @@ func TestBuiltinCommands(t *testing.T) {
 		patterns   []string
 		readyPath  string
 	}{
-		"TensorBoard":         {"tensorboard", []TargetKind{TargetDirectory}, nil, DefaultReadyPath},
-		"Jupyter Lab":         {"jupyter", []TargetKind{TargetDirectory}, nil, "/api"},
-		"MLflow":              {"mlflow", []TargetKind{TargetDirectory}, []string{"mlruns"}, "/health"},
-		"MLflow (SQLite)":     {"mlflow", []TargetKind{TargetFile}, []string{"mlflow.db"}, "/health"},
-		"Aim":                 {"aim", []TargetKind{TargetDirectory}, nil, DefaultReadyPath},
-		"Streamlit":           {"streamlit", []TargetKind{TargetFile}, []string{"*.py"}, "/_stcore/health"},
-		"Datasette":           {"datasette", []TargetKind{TargetFile}, []string{"*.db", "*.sqlite", "*.sqlite3"}, DefaultReadyPath},
-		"marimo":              {"marimo", []TargetKind{TargetFile, TargetDirectory}, nil, "/health"},
-		"Panel":               {"panel", []TargetKind{TargetFile}, []string{"*.py"}, DefaultReadyPath},
-		"Gradio":              {"gradio", []TargetKind{TargetFile}, []string{"*.py"}, DefaultReadyPath},
-		"VS Code for the Web": {"code-cli", []TargetKind{TargetDirectory}, nil, "/version"},
+		"TensorBoard":          {"tensorboard", []TargetKind{TargetDirectory}, nil, DefaultReadyPath},
+		"Jupyter Lab":          {"jupyter", []TargetKind{TargetDirectory}, nil, "/api"},
+		"MLflow":               {"mlflow", []TargetKind{TargetDirectory}, []string{"mlruns"}, "/health"},
+		"MLflow (SQLite)":      {"mlflow", []TargetKind{TargetFile}, []string{"mlflow.db"}, "/health"},
+		"Aim":                  {"aim", []TargetKind{TargetDirectory}, nil, DefaultReadyPath},
+		"Streamlit":            {"streamlit", []TargetKind{TargetFile}, []string{"*.py"}, "/_stcore/health"},
+		"Datasette":            {"datasette", []TargetKind{TargetFile}, []string{"*.db", "*.sqlite", "*.sqlite3"}, DefaultReadyPath},
+		"marimo":               {"marimo", []TargetKind{TargetFile, TargetDirectory}, nil, "/health"},
+		"Panel":                {"panel", []TargetKind{TargetFile}, []string{"*.py"}, DefaultReadyPath},
+		"Gradio":               {"gradio", []TargetKind{TargetFile}, []string{"*.py"}, DefaultReadyPath},
+		"Spark History Server": {"spark-class", []TargetKind{TargetDirectory}, []string{"spark-events"}, DefaultReadyPath},
+		"VS Code for the Web":  {"code-cli", []TargetKind{TargetDirectory}, nil, "/version"},
 	}
 	builtins := BuiltinCommands()
 	if len(builtins) != len(want) {
@@ -50,7 +51,9 @@ func TestBuiltinCommands(t *testing.T) {
 		// Every built-in serves only on loopback, on its port, under its
 		// base path, and quotes what it is given.
 		for _, variable := range []string{EnvArtifact, EnvPort, EnvBasePath} {
-			if !strings.Contains(got.Command, `"$`+variable+`"`) && !strings.Contains(got.Command, `$`+variable+`"`) {
+			if !strings.Contains(got.Command, `"$`+variable+`"`) && !strings.Contains(got.Command, `$`+variable+`"`) &&
+				// A line of a here-document, which no shell splits.
+				!strings.Contains(got.Command, `=$`+variable+"\n") {
 				t.Errorf("built-in %s does not quote $%s: %s", got.Name, variable, got.Command)
 			}
 		}
@@ -269,12 +272,12 @@ func TestLoadRegistryReplacesBuiltins(t *testing.T) {
 		return strings.Join(names, ",")
 	}
 	registry := write(plot)
-	if got := names(registry); got != "TensorBoard,Jupyter Lab,MLflow,MLflow (SQLite),Aim,Streamlit,Datasette,marimo,Panel,Gradio,VS Code for the Web,Plot" {
+	if got := names(registry); got != "TensorBoard,Jupyter Lab,MLflow,MLflow (SQLite),Aim,Streamlit,Datasette,marimo,Panel,Gradio,VS Code for the Web,Spark History Server,Plot" {
 		t.Fatalf("file without built-in names = %s", got)
 	}
 	registry = write(plot + "[[launcher]]\nname = \"TensorBoard\"\ncommand = \"conda run -n tb tensorboard\"\ntargets = [\"directory\"]\nmode = \"service\"\n")
 	replaced := registry.Commands[len(registry.Commands)-1]
-	if got := names(registry); got != "Jupyter Lab,MLflow,MLflow (SQLite),Aim,Streamlit,Datasette,marimo,Panel,Gradio,VS Code for the Web,Plot,TensorBoard" ||
+	if got := names(registry); got != "Jupyter Lab,MLflow,MLflow (SQLite),Aim,Streamlit,Datasette,marimo,Panel,Gradio,VS Code for the Web,Spark History Server,Plot,TensorBoard" ||
 		replaced.Builtin || replaced.Command != "conda run -n tb tensorboard" {
 		t.Fatalf("file replacing TensorBoard = %s, %+v", got, replaced)
 	}

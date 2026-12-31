@@ -81,6 +81,9 @@ func (manager *Manager) awaitReady(launch *Launch, command Command, deadline tim
 	manager.mu.Lock()
 	process, port, path, headers := launch.process, launch.Port, launch.BasePath+command.ReadyPath, launch.resolvedProxyHeaders()
 	manager.mu.Unlock()
+	if command.StripPrefix {
+		path = command.ReadyPath
+	}
 	address := net.JoinHostPort(LoopbackHost, strconv.Itoa(port))
 	listened := false
 	for {
@@ -162,6 +165,8 @@ type Upstream struct {
 	// Headers are added to every forwarded request (Command.ProxyHeaders,
 	// with the launch's token resolved).
 	Headers map[string]string
+	// StripPrefix is a base path to remove from each request, or empty.
+	StripPrefix string
 }
 
 // ServiceUpstream returns a ready service's upstream.
@@ -175,5 +180,9 @@ func (manager *Manager) ServiceUpstream(id string) (Upstream, error) {
 	if launch.Mode != ModeService || launch.State != StateRunning {
 		return Upstream{}, fmt.Errorf("%w: %s is %s", ErrNotServing, launch.Name, launch.State)
 	}
-	return Upstream{Port: launch.Port, PGID: launch.process.PGID(), Headers: launch.resolvedProxyHeaders()}, nil
+	upstream := Upstream{Port: launch.Port, PGID: launch.process.PGID(), Headers: launch.resolvedProxyHeaders()}
+	if launch.stripPrefix {
+		upstream.StripPrefix = launch.BasePath
+	}
+	return upstream, nil
 }

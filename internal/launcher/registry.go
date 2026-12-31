@@ -82,6 +82,10 @@ type Command struct {
 	// launch's token, so a service can require a secret that only the
 	// proxy presents. Service mode only.
 	ProxyHeaders map[string]string
+	// StripPrefix makes the proxy remove the launch's base path from the
+	// requests it forwards, for a service that only writes the path into its
+	// links. Service mode only.
+	StripPrefix bool
 }
 
 // PatternsFor are the patterns that limit a target of kind.
@@ -148,6 +152,14 @@ const (
 	// it has downloaded its server, with a page asking to wait. Installing
 	// code-cli is what accepts the license terms the flag acknowledges.
 	vscodeCommand = `code-cli serve-web --host 127.0.0.1 --port "$ROTARI_LAUNCHER_PORT" --server-base-path "$ROTARI_LAUNCHER_BASE_PATH" --connection-token-file "$ROTARI_LAUNCHER_TOKEN_FILE" --accept-server-license-terms --disable-telemetry --default-folder "$ROTARI_LAUNCHER_ARTIFACT"`
+	// Spark 4.3: the artifact is a directory of event logs. The settings go
+	// through standard input, as SPARK_HISTORY_OPTS is split at spaces.
+	// SPARK_LOCAL_IP is the address it listens on.
+	sparkHistoryCommand = `SPARK_LOCAL_IP=127.0.0.1 spark-class org.apache.spark.deploy.history.HistoryServer --properties-file /dev/stdin <<EOF
+spark.history.fs.logDirectory=$ROTARI_LAUNCHER_ARTIFACT
+spark.history.ui.port=$ROTARI_LAUNCHER_PORT
+spark.ui.proxyBase=$ROTARI_LAUNCHER_BASE_PATH
+EOF`
 	// marimo 0.25: the artifact is a notebook, in Python or Markdown, or a
 	// directory of them. The
 	// launch token is its password, which only the proxy presents
@@ -188,6 +200,9 @@ func BuiltinCommands() []Command {
 	panel.Patterns = []string{"*.py"}
 	gradio := service("Gradio", gradioCommand, []TargetKind{TargetFile}, DefaultReadyPath)
 	gradio.Patterns = []string{"*.py"}
+	spark := service("Spark History Server", sparkHistoryCommand, directory, DefaultReadyPath)
+	spark.Patterns = []string{"spark-events"}
+	spark.StripPrefix = true
 	vscode := service("VS Code for the Web", vscodeCommand, directory, "/version")
 	vscode.ProxyHeaders = map[string]string{"Cookie": "vscode-tkn=$" + EnvToken}
 	return []Command{
@@ -202,6 +217,7 @@ func BuiltinCommands() []Command {
 		panel,
 		gradio,
 		vscode,
+		spark,
 	}
 }
 

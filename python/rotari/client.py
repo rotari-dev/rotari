@@ -16,6 +16,7 @@ if TYPE_CHECKING:
     from .dask_cluster import DaskCluster
     from .functions import FunctionJob, FunctionJobs
     from .ray_cluster import RayCluster
+    from .spark_cluster import SparkCluster
 
 JobT = TypeVar("JobT", bound="Job")
 
@@ -714,6 +715,32 @@ class Rotari:
 
         return RayCluster(
             self, num_workers, num_cpus, num_gpus, worker_args, host, options
+        )
+
+    def spark_cluster(
+        self,
+        *,
+        num_workers: int,
+        cores: int = 1,
+        memory: str = "1g",
+        worker_args: Sequence[str] = (),
+        host: str | None = None,
+        **options: object,
+    ) -> SparkCluster:
+        """Start Spark workers as jobs, in a run of their own.
+
+        Use it in a ``with`` statement, which ends the workers, and call its
+        ``session()`` for the ``SparkSession``. Spark's master runs on this host,
+        so the jobs must be able to connect to it at ``host``. ``cores`` and
+        ``memory`` are what Spark may use of each job: ask the executor for as
+        much. ``options`` are those of ``add()``, for each job. Needs ``pyspark``
+        and Java 17 or later.
+        """
+
+        from .spark_cluster import SparkCluster
+
+        return SparkCluster(
+            self, num_workers, cores, memory, worker_args, host, options
         )
 
     def run(self, **options: object) -> Run:

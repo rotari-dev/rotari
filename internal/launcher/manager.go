@@ -154,6 +154,7 @@ type Launch struct {
 	// jupyterConfig is EnvJupyterConfig for a service.
 	jupyterConfig string
 	proxyHeaders  map[string]string
+	stripPrefix   bool
 	stopGrace     time.Duration
 	process       *Process
 	log           *rotatingLog
@@ -271,6 +272,7 @@ func (manager *Manager) Start(request StartRequest) (Launch, error) {
 			return Launch{}, err
 		}
 		launch.proxyHeaders = command.ProxyHeaders
+		launch.stripPrefix = command.StripPrefix
 		launch.jupyterConfig = filepath.Join(manager.dir, jupyterConfigName)
 	}
 	err = manager.prepare(launch)

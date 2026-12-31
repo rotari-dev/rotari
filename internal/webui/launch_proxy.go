@@ -120,6 +120,10 @@ func (s site) serveLaunchProxy(writer http.ResponseWriter, request *http.Request
 	upstream := &url.URL{Scheme: "http", Host: net.JoinHostPort(launcher.LoopbackHost, strconv.Itoa(upstreamService.Port))}
 	proxy := &httputil.ReverseProxy{
 		Rewrite: func(out *httputil.ProxyRequest) {
+			if prefix := upstreamService.StripPrefix; prefix != "" {
+				out.Out.URL.Path = strings.TrimPrefix(out.Out.URL.Path, prefix)
+				out.Out.URL.RawPath = strings.TrimPrefix(out.Out.URL.RawPath, prefix)
+			}
 			out.SetURL(upstream)
 			// The address the browser used, which WithExecGuard has checked:
 			// a service building absolute URLs must not name its loopback port.
