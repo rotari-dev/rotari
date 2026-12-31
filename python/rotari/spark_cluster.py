@@ -157,7 +157,8 @@ class SparkCluster(WorkerCluster):
             url = re.search(r"Starting Spark master at (spark://\S+)", text)
             page = re.search(r"'MasterUI' on port (\d+)", text)
             if url and page:
-                return url[1], f"http://{_LOOPBACK}:{page[1]}"
+                # Spark serves the page over plain HTTP, here on loopback only.
+                return url[1], f"http://{_LOOPBACK}:{page[1]}"  # NOSONAR
             if self._master.poll() is not None or time.monotonic() > deadline:
                 raise RuntimeError(f"Spark's master did not start:\n{text[-2000:]}")
             time.sleep(0.1)
@@ -215,8 +216,10 @@ class SparkCluster(WorkerCluster):
         """The URL of Spark's page about the session, open to this host only."""
 
         link = self._session.sparkContext.uiWebUrl if self._session else None
-        # Spark names the driver's address, but serves the page on loopback.
-        return f"http://{_LOOPBACK}:{link.rpartition(':')[2]}" if link else ""
+        # Spark names the driver's address, but serves the page on loopback, over
+        # plain HTTP.
+        port = link.rpartition(":")[2] if link else ""
+        return f"http://{_LOOPBACK}:{port}" if port else ""  # NOSONAR
 
     def _connected(self) -> int:
         direct = urllib.request.build_opener(urllib.request.ProxyHandler({}))

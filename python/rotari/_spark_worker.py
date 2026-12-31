@@ -58,7 +58,8 @@ def stop(process: subprocess.Popen[bytes]) -> None:
 def hold(command: list[str]) -> int:
     """Run Spark's master until standard input closes, which the script's end does."""
 
-    master = subprocess.Popen(command, stdin=subprocess.DEVNULL)
+    # spark_cluster made the command, and no shell reads it.
+    master = subprocess.Popen(command, stdin=subprocess.DEVNULL)  # NOSONAR
 
     def end_with_script() -> None:
         sys.stdin.buffer.read()
@@ -144,7 +145,8 @@ def main() -> int:
     }
     work = os.path.join(directory, "work")
     try:
-        worker = subprocess.Popen(
+        # The arguments are the job's own command, and no shell reads them.
+        worker = subprocess.Popen(  # NOSONAR
             [
                 *(spark_class(), "org.apache.spark.deploy.worker.Worker"),
                 *("--webui-port", "0", "--work-dir", work),
