@@ -84,12 +84,27 @@ Then, if it proves useful, buttons for a few services, W&B first.
 - **Nothing listens on the host of `rotari web`.** The connection goes through the input
   and output of `ssh`, as with `ssh -W`, not through a forwarded port that others on that
   host could use.
-- **The port must be this user's on the node.** Compute nodes are shared, and the number
-  may be another user's. WEB-101 looks at the sockets before and after each connection;
-  the same must happen on the node. `ssh -W` alone cannot do that, so a small rotari
-  command run over `ssh` is likely needed, as `rotari mcp` has one
-  ([connect.go](../../internal/mcptransport/connect.go)).
-- **Only while the job runs.** Afterwards the number may become another user's.
+- **The port must be this user's on the node**, looked up once before connecting:
+
+  1. `ssh NODE 'id -u; cat /proc/net/tcp /proc/net/tcp6'` gives the user's number there,
+     which can differ from the one on this host, and the listening sockets with the
+     number of the user of each. Any user can read them.
+  2. The host of `rotari web` judges the answer, with the parser that Ports uses
+     ([find_linux.go](../../internal/portlistener/find_linux.go)), which now reads only
+     this host's files. As in WEB-101, every socket that could answer must be this
+     user's. If one is not, or the answer cannot be read, rotari does not connect, and
+     says why.
+  3. `ssh -W 127.0.0.1:PORT NODE` connects.
+
+  This protects the user, not the owner of the other program: a page taken for one's own
+  Jupyter would get its token. Nothing of rotari has to run on the node.
+
+  Between 1 and 3 the port can change hands. WEB-101 closes that gap on this host by
+  looking again after connecting, which on a node would need a program of rotari's there.
+  The gap is accepted: the address comes from the log of the user's own running job, so
+  its program would have to end, and another user take its port, within that moment.
+- **Only while the job runs.** Afterwards the number may become another user's, so the
+  connections are closed when the job ends.
 - **It can be turned off**, by a setting that a project's files cannot turn on.
 
 ## Open questions
@@ -110,6 +125,12 @@ Then, if it proves useful, buttons for a few services, W&B first.
 - **Whether the script's host can be named** so that it matches the host of `rotari web`,
   for the clusters' printed address.
 
+- **How often to look the port up.** A page makes many connections, and each lookup is one
+  more `ssh`. Once for each opening of the page, or an answer kept for some seconds, may
+  do.
+- **Jobs in containers.** A program with a network of its own is not in the node's list,
+  and `ssh -W` does not reach it either. Say so rather than that nothing listens.
+
 ## Tests
 
 - Phase 1: conformance tests for a URL, a loopback address on the same host, on another
@@ -117,3 +138,5 @@ Then, if it proves useful, buttons for a few services, W&B first.
   a sentence or in brackets.
 - Phase 2: a second host is needed. The SSH executor's integration test is where to start;
   a cluster that refuses `ssh` to its nodes must be tried as well.
+  Unit tests cover the lookup's answers: this user's port, another user's, both on one
+  number, none, IPv6 only, no `tcp6` file, and an answer that is cut off.
