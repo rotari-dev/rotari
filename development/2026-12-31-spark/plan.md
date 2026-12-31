@@ -35,7 +35,7 @@ without a Spark cluster of their own. On one machine `local[*]` is enough.
   `spark-events`, and the launcher setting `strip_prefix` (WEB-17), as that server
   writes the base path into its links but does not serve under it.
 - Tests in `python/tests/test_spark_cluster.py`, with a step in the Python workflow
-  that has not run yet, and WEB-17's conformance test.
+  that passed on Linux, and WEB-17's conformance test.
 - `docs/PYTHON_FRAMEWORKS.md`, reordered to start from the reader's situation.
 
 ## Decisions
@@ -81,7 +81,9 @@ PySpark 4.3.0 from pip, Java 17, Python 3.12, macOS, local jobs:
    `docs/PYTHON_FRAMEWORKS.md`, and the same words in
    `changes/unreleased/python-spark-cluster.md`.
 4. Look at the History Server's pages in a browser, from the Web UI's button.
-5. See the new step of the Python workflow pass on Linux.
+5. Done on 2026-12-31: the new step of the Python workflow passed on Linux.
 6. Open: a target path with a backslash or a newline breaks the History Server's
    settings, which are a Java properties file.
 7. Open: the master's log is deleted with the key, so only a failed start shows it.
+8. The page of a running session is part of
+   [another plan](../2026-12-31-job-web-pages/plan.md).
