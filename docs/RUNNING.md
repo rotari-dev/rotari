@@ -1235,8 +1235,6 @@ the Web UI, and press **Schedule…** above its queue:
 - **Directory:** where the jobs run, as if you typed `rotari run` there.
 - **When:** daily at a time of the machine `rotari web` runs on, or every so
   long, such as `6h` (at least `10m`).
-- **Notifications:** as your [notification settings](NOTIFICATIONS.md) say,
-  always how each round ended, or never.
 
 The jobs are copied at that moment: what you do with the queue later changes
 nothing in the schedule. The **Scheduled** page lists it with its last and next
