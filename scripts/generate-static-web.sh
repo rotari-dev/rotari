@@ -259,7 +259,6 @@ from = "eval"
 name = "nightly-eval"
 at = "02:00"
 directory = "${eval_dir}"
-notify = "always"
 from = "eval"
 TOML
 cat >"${state_dir}/probe-hosts.toml" <<'TOML'
