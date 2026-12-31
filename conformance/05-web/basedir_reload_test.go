@@ -62,7 +62,7 @@ func TestWebSwitchesMasterDirs(t *testing.T) {
 	if got := e.HTTPGet(base + mount + "/api/state"); got.Status != 200 || !strings.Contains(got.Body, run.Project) || strings.Contains(got.Body, `"alpha"`) {
 		t.Fatalf("other state = %+v", got)
 	}
-	inbox := getInbox(t, e, base+mount, id)
+	inbox := getInbox(t, e, base+mount)
 	if len(inbox.Entries) != 1 || inbox.Entries[0].URL != mount+"/project/"+run.Project+"/run/"+run.RunID {
 		t.Fatalf("other inbox = %+v", inbox)
 	}

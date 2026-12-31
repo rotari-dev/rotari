@@ -205,7 +205,6 @@ function clustersFormHTML(cluster) {
       "clusters",
       cluster,
       "e.g. 5m or 1h; default 5m, at least 1m",
-      false,
     ) +
     '<div class="probe-hosts-form-buttons"><button type="submit">Save</button> <button type="button" class="clusters-cancel">Cancel</button></div></form>'
   );

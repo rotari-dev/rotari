@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/rotari-dev/rotari/conformance/support"
-	"github.com/rotari-dev/rotari/internal/notification"
 )
 
 // Sticky notes saved through the Web API belong to their page, outlive the
@@ -313,7 +312,7 @@ func TestCLIStickyNotifyAddsUnreadInboxEntry(t *testing.T) {
 		t.Fatalf("rotari stickies add --notify = %d: %s%s", put.Code, put.Stdout, put.Stderr)
 	}
 
-	web := e.HTTPGet(base + "/api/notifications?basedirs=" + notification.WebBaseDirID(e.Base))
+	web := e.HTTPGet(base + "/api/notifications")
 	var inbox struct {
 		Entries []struct {
 			Title string `json:"title"`

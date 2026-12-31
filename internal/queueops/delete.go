@@ -88,6 +88,11 @@ func (editor Editor) DeleteProject(baseDir, projectName string) (string, error) 
 		editor.Warn(fmt.Sprintf("project %q is deleted, but its files could not all be removed: %v; remove %s by hand", projectName, err, trash))
 	}
 	_ = os.Remove(filepath.Dir(trash))
+	if editor.ForgetBell != nil {
+		if err := editor.ForgetBell(paths.BaseDir, projectName); err != nil && editor.Warn != nil {
+			editor.Warn(fmt.Sprintf("project %q is deleted, but its notification bell could not be turned back on: %v; a new project of that name may not notify", projectName, err))
+		}
+	}
 	for _, runID := range runIDs {
 		if err := editor.UnregisterRun(runID); err != nil {
 			return "", fmt.Errorf("project %q is deleted, but removing run registry entry %q failed: %w; run 'rotari gc' to remove the remaining entries", projectName, runID, err)

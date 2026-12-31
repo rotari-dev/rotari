@@ -27,10 +27,10 @@ func TestComposeKeepsPlaceholderTextInValues(t *testing.T) {
 	})
 
 	t.Run("main page", func(t *testing.T) {
-		const planted = "/state/__ROTARI_STATIC_BOOTSTRAP__/__ROTARI_NOTIFICATION_SESSION__/__ROTARI_STATUS_TONES__"
-		page := composeWebHTMLWithSession(nil, false, "<script>bootstrap</script>", "session-key",
+		const planted = "/state/__ROTARI_STATIC_BOOTSTRAP__/__ROTARI_NOTIFICATION_ICON__/__ROTARI_STATUS_TONES__"
+		page := composeWebHTML(nil, false, "<script>bootstrap</script>",
 			[]webBaseDir{newWebBaseDir("id", planted, true)})
-		for _, want := range []string{planted, "<script>bootstrap</script>", "session-key", statusTonesJSON()} {
+		for _, want := range []string{planted, "<script>bootstrap</script>", statusTonesJSON()} {
 			if !strings.Contains(page, want) {
 				t.Errorf("page lacks %q", want)
 			}

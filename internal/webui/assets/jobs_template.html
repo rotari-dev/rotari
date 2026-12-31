@@ -711,8 +711,6 @@
       const jobsNotificationsDefaultOn = __ROTARI_NOTIFICATION_DEFAULT__;
       const jobsNotificationIcon = "__ROTARI_NOTIFICATION_ICON__";
       const jobsNotificationsEnabledKey = "rotari-notifications-enabled";
-      const jobsNotificationBasedirsKey =
-        "rotari-notification-basedirs:" + "__ROTARI_NOTIFICATION_SESSION__";
       function jobsNotificationsEnabled() {
         const stored = localStorage.getItem(jobsNotificationsEnabledKey);
         return stored === null
@@ -772,95 +770,10 @@
           };
       }
 
-      function jobsNotificationCheckboxes() {
-        return [...document.querySelectorAll(".basedir-notification-toggle")];
-      }
-
-      function jobsNotificationBasedirIDs() {
-        return jobsNotificationCheckboxes()
-          .filter((checkbox) => checkbox.checked)
-          .map((checkbox) => checkbox.dataset.basedirId);
-      }
-
-      function updateJobsNotificationTooltip(checkbox) {
-        const text = checkbox.checked
-          ? "Disable notifications"
-          : "Enable notifications";
-        const bell = checkbox.closest(".basedir-bell");
-        if (bell) bell.title = text;
-      }
-
-      function restoreJobsNotificationTargets() {
-        const stored = localStorage.getItem(jobsNotificationBasedirsKey);
-        let selected = stored === null ? null : new Set(JSON.parse(stored));
-        const activeCheckbox = jobsNotificationCheckboxes().find((checkbox) =>
-          checkbox.closest(".basedir-entry").classList.contains("expanded"),
-        );
-        if (selected && activeCheckbox) {
-          selected.add(activeCheckbox.dataset.basedirId);
-          localStorage.setItem(
-            jobsNotificationBasedirsKey,
-            JSON.stringify([...selected]),
-          );
-        }
-        // Until a bell is switched in this rotari web session, every
-        // basedir is selected.
-        jobsNotificationCheckboxes().forEach((checkbox) => {
-          checkbox.checked =
-            selected === null || selected.has(checkbox.dataset.basedirId);
-          updateJobsNotificationTooltip(checkbox);
-        });
-        updateAllJobsNotificationToggle();
-      }
-
-      // The heading bell is on when every basedir bell is on and mixed when
-      // only some are.
-      function updateAllJobsNotificationToggle() {
-        const all = document.querySelector(".basedir-notification-all");
-        if (!all) return;
-        const checkboxes = jobsNotificationCheckboxes();
-        const checked = checkboxes.filter((checkbox) => checkbox.checked);
-        all.checked =
-          checkboxes.length > 0 && checked.length === checkboxes.length;
-        all.indeterminate =
-          checked.length > 0 && checked.length < checkboxes.length;
-        const bell = all.closest(".basedir-bell");
-        bell.hidden = checkboxes.length < 2;
-        bell.title = all.checked
-          ? "Disable notifications for all basedirs"
-          : "Enable notifications for all basedirs";
-      }
-
-      function saveJobsNotificationTargets() {
-        localStorage.setItem(
-          jobsNotificationBasedirsKey,
-          JSON.stringify(jobsNotificationBasedirIDs()),
-        );
-      }
-
-      function toggleJobsNotificationBasedir(checkbox) {
-        updateJobsNotificationTooltip(checkbox);
-        saveJobsNotificationTargets();
-        updateAllJobsNotificationToggle();
-        window.refreshNotificationInbox?.();
-      }
-
-      function toggleAllJobsNotificationBasedirs(all) {
-        jobsNotificationCheckboxes().forEach((checkbox) => {
-          checkbox.checked = all.checked;
-          updateJobsNotificationTooltip(checkbox);
-        });
-        saveJobsNotificationTargets();
-        updateAllJobsNotificationToggle();
-        window.refreshNotificationInbox?.();
-      }
-
-      restoreJobsNotificationTargets();
       updateJobsNotifyToggleLabel();
       window.watchNotificationPermission(updateJobsNotifyToggleLabel);
       if (jobsPageIsLive)
         window.initializeNotificationInbox({
-          basedirIDs: jobsNotificationBasedirIDs,
           desktop: showJobsDesktopNotification,
         });
     </script>

@@ -41,9 +41,36 @@ from a run's merged command configuration.
 `rotari run --notify always` (or `rotari retry`) notifies how that run ended
 whatever `run_success` and `run_failure` say, on each channel you have set up;
 job events stay as the settings say. `--notify never` notifies nothing of that
-run or its jobs. `rotari continue` keeps the choice. A
-[scheduled queue](RUNNING.md#run-a-queue-on-a-schedule) and a
-[scheduled probe](RUNNING.md#scheduled-probes) have the same choice.
+run or its jobs. `rotari continue` keeps the choice. A bell that is off wins
+over `--notify always`.
+
+## Turn notifications off for a project or state directory
+
+In the live Web UI's sidebar, every registered basedir and every project has a
+bell. All are on at first. A bell that is off stops the inbox, desktop
+notifications, Webhooks, and the notification command for that project, or for
+every project of that basedir, including runs that are already active. A
+project's bell shows when the pointer is on its row, and always while it is
+off. With several basedirs, the bell beside the **Registered basedirs** heading
+switches all of them at once; it looks mixed while only some are on.
+
+A [scheduled queue](RUNNING.md#run-a-queue-on-a-schedule) runs in a project of
+its own, whose bell is also on its row of the **Scheduled** page. The
+[scheduled probes](RUNNING.md#scheduled-probes) of a basedir share the
+`probe-hosts` project, so one bell covers them all.
+
+The bells are kept in the master directory (`notifications/muted.json`), so
+they stay after `rotari web` restarts, are the same in every browser, and work
+while no Web UI runs. A run on a host with another master directory, such as
+one with a different home directory, does not see them: its Webhook and
+command are still sent. A server started with `--allow-control=false` shows
+the bells but cannot switch them.
+
+Runs keep recording while a bell is off, so turning it on again shows their
+entries of the last 10 days in the inbox, without pop-ups. Webhooks and
+commands that were not sent are not sent later. **Clear notifications** clears
+the whole basedir, so it also clears what a project recorded while its bell was
+off.
 
 ## Browser notifications
 
@@ -59,8 +86,9 @@ local and never sends data to an external service.
 
 The live Web UI and Recent jobs page have an **Inbox (N)** button. The number
 is the unread count; opening the inbox marks its entries read. It shows the
-latest 50 entries of the selected basedirs, including those recorded before
-the page was opened. Read and cleared entries stay that way after a reload or
+latest 50 entries of the basedirs and projects whose
+[bells](#turn-notifications-off-for-a-project-or-state-directory) are on,
+including those recorded before the page was opened. Read and cleared entries stay that way after a reload or
 a restart of `rotari web`, and in every other page and browser that uses the
 same master directory. Each basedir keeps its own read and cleared state, so
 opening or clearing the inbox affects only the basedirs it shows: turning on
@@ -72,7 +100,7 @@ until the page is reloaded.
 
 Entries that arrive while a page is open are also announced to screen readers
 and, when enabled, shown as desktop notifications. Entries that were already
-recorded when the page opened, or when a basedir's bell was turned on, are
+recorded when the page opened, or that a bell turned on brings back, are
 not.
 
 This works without the desktop Notification API or its permission, including
@@ -205,7 +233,9 @@ directory unless `--basedir` names one, and `PROJECT` or `--project-name`
 narrows it to one project. `--since` (default `1d`) selects how far back to
 look; records are kept for 10 days. Listing never marks anything read: the
 read state belongs to the Web inbox, and `--unread` and the `(unread)` marks
-(the `unread` field in JSON) only report it. A record that cannot be read is
+(the `unread` field in JSON) only report it. Like the inbox, it leaves out projects
+and state directories whose [bell](#turn-notifications-off-for-a-project-or-state-directory)
+is off, and says on stderr how many notifications that was. A record that cannot be read is
 reported as a warning on stderr.
 
 ### Sticky messages from the CLI
@@ -288,13 +318,6 @@ browser notifications, the default `link` opens the exact run page, and a
 notification about a single job also scrolls to that job's row and highlights
 it. One about several jobs, or about the run's completion, opens the run page
 alone. Removing `link` disables click navigation.
-
-Each basedir in the sidebar has a bell that selects it for notifications;
-every registered basedir starts selected. With several basedirs registered,
-the bell beside the **Registered basedirs** heading selects all of them at
-once, or clears them when all are selected; it looks mixed while only some
-are selected. The selection lasts until `rotari web` restarts. The main Web UI
-always includes the basedir it shows; Recent jobs uses only the selected bells.
 
 The inbox is checked every two seconds. Static exports have no server to load
 notification settings or records, so they provide neither the editor nor an

@@ -116,8 +116,6 @@ type Plan struct {
 	// Schedule names the schedule that submits the round, "" for a round
 	// started by hand.
 	Schedule string `json:"schedule,omitempty"`
-	// Notify is the Notify of the round's run.
-	Notify string `json:"notify,omitempty"`
 }
 
 // Round is a submitted round: its plan and the run that executes it.
@@ -525,7 +523,7 @@ func submitLockPath(paths state.ProjectPaths) string {
 // submit is Start with the submit lock held.
 func submit(plan Plan, rotariPath string, paths state.ProjectPaths) (Round, error) {
 	round := Round{Plan: plan}
-	submission := rounds.Submission{RotariPath: rotariPath, Paths: paths, RunName: Project, Note: plan.note(), Notify: plan.Notify}
+	submission := rounds.Submission{RotariPath: rotariPath, Paths: paths, RunName: Project, Note: plan.note()}
 	submission.Fill = func(rotari rounds.Rotari) (added []string, err error) {
 		// The limit applies from the run's start; set it before any job is
 		// added, so a refusal leaves nothing queued.

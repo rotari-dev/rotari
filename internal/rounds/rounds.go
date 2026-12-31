@@ -216,9 +216,8 @@ type Submission struct {
 	// Fill puts the round's jobs in the project's empty queue and returns
 	// their IDs, those already in when it fails too.
 	Fill func(rotari Rotari) (jobIDs []string, err error)
-	// RunName, Note, and Notify are the run's, the last one's "" leaving it
-	// to the notification settings.
-	RunName, Note, Notify string
+	// RunName and Note are the run's.
+	RunName, Note string
 }
 
 // Rotari runs a rotari command on stdin and returns its standard output.
@@ -285,9 +284,6 @@ func (round Submission) Submit() (runID string, warnings []string, err error) {
 		return "", warnings, withdraw(err)
 	}
 	args := append(append([]string{"run"}, round.Location()...), "--async", "--json", "--quiet", "--run-name", round.RunName, "--note", round.Note)
-	if round.Notify != "" {
-		args = append(args, "--notify", round.Notify)
-	}
 	output, err := run(nil, args...)
 	if err != nil {
 		return "", warnings, withdraw(err)

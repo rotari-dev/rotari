@@ -59,7 +59,7 @@ func TestStickiesAPIRejectsInvalidAndReadOnly(t *testing.T) {
 	if response := stickiesRequest(handler, http.MethodDelete, "p", ""); response.Code != http.StatusMethodNotAllowed {
 		t.Errorf("DELETE status = %d, want 405", response.Code)
 	}
-	readOnly := site{Options: testOptions(baseDir, false), notificationSession: newNotificationSession()}.handler()
+	readOnly := site{Options: testOptions(baseDir, false)}.handler()
 	save := `{"page":"p","notes":[{"id":"a","color":"yellow"}]}`
 	if response := stickiesRequest(readOnly, http.MethodPost, "", save); response.Code != http.StatusForbidden {
 		t.Errorf("read-only POST status = %d, want 403", response.Code)
@@ -73,7 +73,7 @@ func TestStickiesAPIRejectsInvalidAndReadOnly(t *testing.T) {
 // controls as the application pages; its static export has none of them,
 // since it has no server behind it.
 func TestRecentJobsPageHasTheSharedTopBarControls(t *testing.T) {
-	live := jobsPage(livePage{logout: true}, newJobsView("/", nil, nil, jobsSelection{}, true, false, ""))
+	live := jobsPage(livePage{logout: true}, newJobsView("/", nil, nil, jobsSelection{}, true, false))
 	for _, want := range []string{`action="/_auth/logout"`, `id="stickies-menu"`, `id="launches-button"`, "function showJobsPageLaunches", "function renderStickies"} {
 		if !strings.Contains(live, want) {
 			t.Errorf("live Recent jobs page lacks %s", want)
@@ -88,7 +88,7 @@ func TestRecentJobsPageHasTheSharedTopBarControls(t *testing.T) {
 			t.Errorf("static Recent jobs page has %s", unwanted)
 		}
 	}
-	if noAuth := jobsPage(livePage{}, newJobsView("/", nil, nil, jobsSelection{}, true, false, "")); strings.Contains(noAuth, `action="/_auth/logout"`) {
+	if noAuth := jobsPage(livePage{}, newJobsView("/", nil, nil, jobsSelection{}, true, false)); strings.Contains(noAuth, `action="/_auth/logout"`) {
 		t.Error("Sign out is offered without a sign-in")
 	}
 }
@@ -112,7 +112,7 @@ func TestRecentJobsPageMarksStickiesAndKeepsSettingsMenuWorking(t *testing.T) {
 		t.Skip("node is not installed")
 	}
 	htmlPath := filepath.Join(t.TempDir(), "jobs.html")
-	page := jobsPage(livePage{}, newJobsView("/", []string{"alpha", "beta"}, nil, jobsSelection{}, true, false, ""))
+	page := jobsPage(livePage{}, newJobsView("/", []string{"alpha", "beta"}, nil, jobsSelection{}, true, false))
 	if err := os.WriteFile(htmlPath, []byte(page), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -137,7 +137,7 @@ const dom = new JSDOM(fs.readFileSync(process.argv[1], 'utf8'), {
       url = String(url);
       if (url === '/api/stickies?all_basedirs=1') return { ok: true, json: async () => ({ basedirs: [{ id: 'here', path: '/state/here', current: true, parent: 'state', name: 'here', pages }] }) };
       if (url.startsWith('/api/stickies?page=')) return { ok: true, json: async () => ({ page: 'jobs', notes: [] }) };
-      if (url.startsWith('/api/notifications')) return { ok: true, json: async () => ({ entries: [], basedirs: {} }) };
+      if (url.startsWith('/api/notifications')) return { ok: true, json: async () => ({ entries: [], basedirs: {}, muted: { basedirs: [], projects: {} } }) };
       return { ok: false, json: async () => ({}), text: async () => '' };
     };
   },
@@ -209,7 +209,7 @@ func TestStickiesBrowserKeepsAndShowsNotesAddedElsewhere(t *testing.T) {
 		t.Skip("node is not installed")
 	}
 	htmlPath := filepath.Join(t.TempDir(), "jobs.html")
-	page := jobsPage(livePage{}, newJobsView("/", nil, nil, jobsSelection{}, true, false, ""))
+	page := jobsPage(livePage{}, newJobsView("/", nil, nil, jobsSelection{}, true, false))
 	if err := os.WriteFile(htmlPath, []byte(page), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -238,7 +238,7 @@ const dom = new JSDOM(fs.readFileSync(process.argv[1], 'utf8'), {
       }
       if (url === '/api/stickies?all_basedirs=1') return { ok: true, json: async () => ({ basedirs: [] }) };
       if (url.startsWith('/api/stickies?page=')) return { ok: true, json: async () => ({ page: 'jobs', notes: [{ id: 'mine', text: 'mine', color: 'yellow', x: 10, y: 90 }] }) };
-      if (url.startsWith('/api/notifications')) return { ok: true, json: async () => ({ entries: [], basedirs: {} }) };
+      if (url.startsWith('/api/notifications')) return { ok: true, json: async () => ({ entries: [], basedirs: {}, muted: { basedirs: [], projects: {} } }) };
       return { ok: false, json: async () => ({}), text: async () => '' };
     };
   },
@@ -289,7 +289,7 @@ func TestStickiesAPIListsEveryBasedir(t *testing.T) {
 	}
 	options := testOptions(root, true)
 	options.BaseDirs = []string{other, broken, missing}
-	handler := site{Options: options, notificationSession: newNotificationSession()}.handler()
+	handler := site{Options: options}.handler()
 	list := func(target string) map[string]webBasedirStickies {
 		t.Helper()
 		response := serveWebGet(t, handler, target)
@@ -360,7 +360,7 @@ func TestStickiesBrowserCoversEveryBasedir(t *testing.T) {
 	there := newWebBaseDir("bbbb", filepath.Join(state, "there"), false)
 	locked := newWebBaseDir("cccc", filepath.Join(state, "locked"), false)
 	htmlPath := filepath.Join(t.TempDir(), "jobs.html")
-	page := jobsPage(livePage{}, newJobsView("/_basedir/bbbb/", []string{"alpha"}, nil, jobsSelection{}, true, false, "", []webBaseDir{here, locked, there}))
+	page := jobsPage(livePage{}, newJobsView("/_basedir/bbbb/", []string{"alpha"}, nil, jobsSelection{}, true, false, []webBaseDir{here, locked, there}))
 	if err := os.WriteFile(htmlPath, []byte(page), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -402,7 +402,7 @@ const dom = new JSDOM(fs.readFileSync(process.argv[1], 'utf8'), {
       if (url === '/_basedir/bbbb/api/stickies?all_basedirs=1') return { ok: true, json: async () => ({ basedirs }) };
       if (url === '/_basedir/bbbb/api/stickies?page=jobs') return { ok: true, json: async () => ({ page: 'jobs', notes: basedirs[2].pages[0].notes }) };
       if (url === '/_basedir/aaaa/api/stickies?page=project%2Falpha') return { ok: true, json: async () => ({ page: 'project/alpha', notes: basedirs[0].pages[1].notes }) };
-      if (url.includes('/api/notifications')) return { ok: true, json: async () => ({ entries: [], basedirs: {} }) };
+      if (url.includes('/api/notifications')) return { ok: true, json: async () => ({ entries: [], basedirs: {}, muted: { basedirs: [], projects: {} } }) };
       return { ok: false, json: async () => ({}), text: async () => '' };
     };
   },
@@ -471,7 +471,7 @@ func TestStickiesBrowserShowsAndOrdersByLastUpdate(t *testing.T) {
 		t.Skip("node is not installed")
 	}
 	htmlPath := filepath.Join(t.TempDir(), "jobs.html")
-	page := jobsPage(livePage{}, newJobsView("/", nil, nil, jobsSelection{}, true, false, ""))
+	page := jobsPage(livePage{}, newJobsView("/", nil, nil, jobsSelection{}, true, false))
 	if err := os.WriteFile(htmlPath, []byte(page), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -508,7 +508,7 @@ const dom = new JSDOM(fs.readFileSync(process.argv[1], 'utf8'), {
       }
       if (url === '/api/stickies?all_basedirs=1') return { ok: true, json: async () => ({ basedirs: [{ id: 'here', path: '/state/here', current: true, parent: 'state', name: 'here', pages }] }) };
       if (url.startsWith('/api/stickies?page=')) return { ok: true, json: async () => ({ page: 'jobs', notes: [{ id: 'mine', text: 'mine', color: 'yellow', x: 10, y: 90, width: 0, height: 0, created_at: loadedAt, updated_at: loadedAt }] }) };
-      if (url.startsWith('/api/notifications')) return { ok: true, json: async () => ({ entries: [], basedirs: {} }) };
+      if (url.startsWith('/api/notifications')) return { ok: true, json: async () => ({ entries: [], basedirs: {}, muted: { basedirs: [], projects: {} } }) };
       return { ok: false, json: async () => ({}), text: async () => '' };
     };
   },
@@ -555,7 +555,7 @@ func TestStickiesBrowserTakesChangesMadeElsewhere(t *testing.T) {
 		t.Skip("node is not installed")
 	}
 	htmlPath := filepath.Join(t.TempDir(), "jobs.html")
-	page := jobsPage(livePage{}, newJobsView("/", nil, nil, jobsSelection{}, true, false, ""))
+	page := jobsPage(livePage{}, newJobsView("/", nil, nil, jobsSelection{}, true, false))
 	if err := os.WriteFile(htmlPath, []byte(page), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -617,7 +617,7 @@ const dom = new JSDOM(fs.readFileSync(process.argv[1], 'utf8'), {
       }
       if (url === '/api/stickies?all_basedirs=1') return { ok: true, json: async () => ({ basedirs: [{ id: 'here', path: '/state/here', current: true, parent: 'state', name: 'here', pages: [{ page: 'jobs', notes: copy() }] }] }) };
       if (url.startsWith('/api/stickies?page=')) return { ok: true, json: async () => ({ page: 'jobs', notes: copy() }) };
-      if (url.startsWith('/api/notifications')) return { ok: true, json: async () => ({ entries: [], basedirs: {} }) };
+      if (url.startsWith('/api/notifications')) return { ok: true, json: async () => ({ entries: [], basedirs: {}, muted: { basedirs: [], projects: {} } }) };
       return { ok: false, json: async () => ({}), text: async () => '' };
     };
   },
@@ -720,7 +720,7 @@ func TestStickiesBrowserRefreshRemovesDeletedNotes(t *testing.T) {
 		t.Skip("node is not installed")
 	}
 	htmlPath := filepath.Join(t.TempDir(), "jobs.html")
-	page := jobsPage(livePage{}, newJobsView("/", nil, nil, jobsSelection{}, true, false, ""))
+	page := jobsPage(livePage{}, newJobsView("/", nil, nil, jobsSelection{}, true, false))
 	if err := os.WriteFile(htmlPath, []byte(page), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -743,7 +743,7 @@ const dom = new JSDOM(fs.readFileSync(process.argv[1], 'utf8'), {
       url = String(url);
       if (url === '/api/stickies?all_basedirs=1') return { ok: true, json: async () => ({ basedirs: basedirs() }) };
       if (url.startsWith('/api/stickies?page=')) return { ok: true, json: async () => ({ page: 'jobs', notes: copy() }) };
-      if (url.startsWith('/api/notifications')) return { ok: true, json: async () => ({ entries: [], basedirs: {} }) };
+      if (url.startsWith('/api/notifications')) return { ok: true, json: async () => ({ entries: [], basedirs: {}, muted: { basedirs: [], projects: {} } }) };
       return { ok: false, json: async () => ({}) };
     };
   },

@@ -13,11 +13,16 @@ import (
 // DeliverInterrupted delivers a run.interrupted event with the settings the
 // run started with: to the command channel and, when webhook is set, to the
 // Webhook, concurrently, both bounded by ctx. Only a stopping coordinator
-// sends the Webhook.
-func DeliverInterrupted(ctx context.Context, paths state.ProjectPaths, event notification.Event, webhook bool) error {
+// sends the Webhook. Nothing is sent while a bell in masterDir (the resolved
+// one when empty) is off for the project.
+func DeliverInterrupted(ctx context.Context, masterDir string, paths state.ProjectPaths, event notification.Event, webhook bool) error {
 	settings, err := LoadRunSettings(paths, event.RunID)
 	if err != nil {
 		return err
+	}
+	off, bellErr := muted(masterDir, paths.BaseDir, paths.ProjectName)
+	if off {
+		return nil
 	}
 	event.Notify = state.RunNotify(store(), paths.BaseDir, paths.ProjectName, event.RunID)
 	events := []notification.Event{event}
@@ -48,7 +53,7 @@ func DeliverInterrupted(ctx context.Context, paths state.ProjectPaths, event not
 	}
 	pending.Wait()
 	close(problems)
-	var errs []error
+	errs := []error{bellErr}
 	for err := range problems {
 		errs = append(errs, err)
 	}

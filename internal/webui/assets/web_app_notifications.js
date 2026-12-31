@@ -37,18 +37,6 @@ async function toggleRunNotifications() {
   }
   updateNotifyToggleLabel();
 }
-// The basedirs the inbox reads: the page's own and the others whose bell is
-// on.
-function notificationBasedirIDs() {
-  const registered = new Set(registeredBasedirs.map((entry) => entry.id));
-  const ids = [...selectedNotificationBasedirIDs()].filter((id) =>
-    registered.has(id),
-  );
-  const own =
-    mountedBasedirID || registeredBasedirs.find((entry) => entry.current)?.id;
-  if (own) ids.push(own);
-  return ids;
-}
 function showDesktopNotification(item) {
   updateNotifyToggleLabel();
   if (
@@ -79,6 +67,5 @@ if (
   (typeof staticDemo === "function" && staticDemo())
 )
   window.initializeNotificationInbox({
-    basedirIDs: notificationBasedirIDs,
     desktop: showDesktopNotification,
   });

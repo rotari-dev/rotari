@@ -13,6 +13,7 @@ import (
 	"github.com/rotari-dev/rotari/internal/jobcontrol"
 	"github.com/rotari-dev/rotari/internal/launcher"
 	"github.com/rotari-dev/rotari/internal/model"
+	"github.com/rotari-dev/rotari/internal/notificationlog"
 	"github.com/rotari-dev/rotari/internal/notifydelivery"
 	"github.com/rotari-dev/rotari/internal/project"
 	"github.com/rotari-dev/rotari/internal/queueops"
@@ -311,7 +312,17 @@ func jobController() jobcontrol.Controller {
 }
 
 func queueEditor() queueops.Editor {
-	return queueops.Editor{Store: jsonStore(), Executors: executorRegistry, NewJobID: makeJobID, UnregisterRun: unregisterRun, RegisterBaseDir: registerBasedir}
+	return queueops.Editor{Store: jsonStore(), Executors: executorRegistry, NewJobID: makeJobID, UnregisterRun: unregisterRun, ForgetBell: forgetBell, RegisterBaseDir: registerBasedir}
+}
+
+// forgetBell turns a deleted project's notification bell in the default
+// master directory back on.
+func forgetBell(baseDir, project string) error {
+	log, err := notificationlog.Default()
+	if err != nil {
+		return err
+	}
+	return log.ForgetProject(baseDir, project)
 }
 
 func loadWrapperStatus(path string) (executor.WrapperStatus, bool) {

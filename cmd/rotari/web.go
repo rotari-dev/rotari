@@ -373,7 +373,7 @@ func generateStaticWeb(output string, options webui.Options) int {
 func watchInterruptedRuns(masterDir string, log notificationlog.Log, baseDir string, registered func() ([]string, error)) {
 	go watchCoordinatorList(masterDir)
 	watcher := runwatch.NewWatcher()
-	watcher.Interrupted = notifyObservedInterruption
+	watcher.Interrupted = notifyObservedInterruption(masterDir)
 	lastProblem := ""
 	for {
 		baseDirs, err := registered()
@@ -412,6 +412,7 @@ func webMasterOptions(options webui.Options, masterDir string) (webui.Options, e
 	options.Editor.UnregisterRun = runregistry.Open(masterDir).Unregister
 	log := notificationlog.Open(masterDir)
 	options.NotificationLog = &log
+	options.Editor.ForgetBell = log.ForgetProject
 	return options, nil
 }
 

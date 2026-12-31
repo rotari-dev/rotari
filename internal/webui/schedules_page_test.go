@@ -26,9 +26,10 @@ const assert = require('node:assert/strict');
 const { JSDOM, VirtualConsole } = require('jsdom');
 const [, html, currentPath, currentID] = process.argv;
 const basedir = { id: currentID, path: currentPath, current: true, parent: '', name: 'state' };
-const made = { name: 'nightly', enabled: true, at: '02:00', notify: 'never', from: 'exp', directory: '/work', job_count: 3, jobs: [{ name: 'train <b>', command: ['x'] }, { command: ['python', 'eval.py'] }],
+const made = { name: 'nightly', enabled: true, at: '02:00', from: 'exp', directory: '/work', job_count: 3, jobs: [{ name: 'train <b>', command: ['x'] }, { command: ['python', 'eval.py'] }],
   last_round_at: '2026-12-28T02:00:00Z', run_id: 'r1', next_round_at: '2026-12-29T02:00:00Z', skipped: 'still running', skipped_at: '2026-12-29T01:00:00Z' };
 const listing = { enabled: true, can_edit: true, can_schedule: true, basedirs: [{ basedir, path: '/b/schedules.toml', schedules: [made] }] };
+const muted = { basedirs: [], projects: {} }, switched = [];
 const posts = [], alerts = [], confirms = [], errors = [];
 let refusals = [], confirmAnswer = true;
 const load = async (path) => {
@@ -51,6 +52,12 @@ const load = async (path) => {
           const refusal = refusals.shift();
           if (refusal) return { ok: false, status: 409, headers: { get: () => refusal }, text: async () => 'refused' };
           return answer({ ...listing, project: 'exp', warnings: posts.at(-1).action === 'create' ? ['config.toml does not apply'] : undefined });
+        }
+        if (url === '/api/notifications') return answer({ entries: [], basedirs: {}, muted, can_switch: true });
+        if (url === '/api/notifications/bells') {
+          switched.push(...JSON.parse(init.body).bells);
+          muted.projects = { [currentID]: ['nightly'] };
+          return answer({ muted });
         }
         if (url.startsWith('/api/probe-hosts')) return answer({ enabled: true, can_edit: true, basedirs: [] });
         if (url.startsWith('/api/clusters')) return answer({ enabled: true, can_edit: true, clusters: [] });
@@ -75,13 +82,13 @@ const choose = (field, value) => { field.value = value; field.dispatchEvent(new 
   let dialog = await open();
   let form = dialog.querySelector('form');
   // A schedule made from this queue before fills the form in.
-  assert.deepEqual(['name', 'when', 'at', 'notify'].map(key => form.elements[key].value), ['nightly', 'at', '02:00', 'never']);
+  assert.deepEqual(['name', 'when', 'at'].map(key => form.elements[key].value), ['nightly', 'at', '02:00']);
   assert.equal(form.elements.interval.hidden, true);
   refusals = ['exists'];
   await submit(form);
   assert(confirms.pop().includes('nightly exists already'));
   assert.deepEqual(posts.map(post => post.replace), [undefined, true]);
-  assert.deepEqual(posts[0], { basedir: currentID, name: 'nightly', action: 'create', from: 'exp', directory: '/work', at: '02:00', notify: 'never' });
+  assert.deepEqual(posts[0], { basedir: currentID, name: 'nightly', action: 'create', from: 'exp', directory: '/work', at: '02:00' });
   assert(dialog.textContent.includes('Scheduled as nightly.') && dialog.textContent.includes('config.toml does not apply'), dialog.textContent);
   // A queue not scheduled before is suggested where the project last ran.
   const schedules = listing.basedirs[0].schedules;
@@ -115,10 +122,17 @@ const choose = (field, value) => { field.value = value; field.dispatchEvent(new 
   const cells = [...row().cells].map(cell => cell.textContent);
   assert.equal(document.querySelector('.scheduled-none').hidden, true);
   assert(cells[1].includes('Queue: nightly') && cells[1].includes('3 jobs of project exp') && cells[1].includes('train <b>') && cells[1].includes('python eval.py') && cells[1].includes('and 1 more'), cells[1]);
-  assert.equal(cells[3], 'daily at 02:00no notifications');
+  assert.equal(cells[3], 'daily at 02:00');
   assert.equal(row().querySelector('a[href*="/run/"]').getAttribute('href'), '/project/nightly/run/r1');
   assert(cells[6].includes('still running'));
   assert.equal(document.querySelector('.sidebar-scheduled-link').title, '1 problem to look at');
+  // The row has the bell of the project its rounds run in.
+  const bell = () => row().querySelector('.project-notification-toggle');
+  assert(bell().checked && !bell().closest('label').hidden, 'the schedule shows no bell');
+  bell().click();
+  await settle();
+  assert.deepEqual(switched, [{ basedir: currentID, project: 'nightly', off: true }]);
+  assert.equal(bell().checked, false);
   // The jobs opened in a row stay open over a refresh.
   row().querySelector('details').open = true;
   document.querySelector('.scheduled-refresh').click();
@@ -133,7 +147,6 @@ const choose = (field, value) => { field.value = value; field.dispatchEvent(new 
   form = document.querySelector('.queue-schedules form');
   choose(form.elements.when, 'every');
   form.elements.interval.value = '6h';
-  form.elements.notify.value = 'always';
   document.querySelector('.scheduled-refresh').click();
   await settle();
   assert.equal(form.isConnected && form.elements.interval.value, '6h', 'a refresh dropped what was typed');
@@ -145,7 +158,7 @@ const choose = (field, value) => { field.value = value; field.dispatchEvent(new 
   assert(form.isConnected, 'a declined save closed the form');
   confirmAnswer = true;
   await submit(form);
-  assert.deepEqual(posts.at(-1), { basedir: currentID, name: 'nightly', action: 'change', interval: '6h', notify: 'always' });
+  assert.deepEqual(posts.at(-1), { basedir: currentID, name: 'nightly', action: 'change', interval: '6h' });
   assert.equal(document.querySelector('.queue-schedules form'), null);
 
   row().querySelector('.queue-schedules-jobs').click();

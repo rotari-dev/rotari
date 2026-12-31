@@ -106,7 +106,7 @@ func TestSubmitKeepsToItsOwnJobs(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	round := Submission{RotariPath: path, Paths: paths, RunName: "nightly", Note: "a round", Notify: "never", Fill: func(Rotari) ([]string, error) {
+	round := Submission{RotariPath: path, Paths: paths, RunName: "nightly", Note: "a round", Fill: func(Rotari) ([]string, error) {
 		filled++
 		queue("mine")
 		return []string{"mine"}, nil
@@ -116,7 +116,7 @@ func TestSubmitKeepsToItsOwnJobs(t *testing.T) {
 		t.Fatalf("Submit = %q, %v, %v", runID, warnings, err)
 	}
 	ran, _ := os.ReadFile(log)
-	for _, want := range []string{"run --basedir " + paths.BaseDir + " --project-name nightly", "--async", "--run-name nightly", "--note a round", "--notify never"} {
+	for _, want := range []string{"run --basedir " + paths.BaseDir + " --project-name nightly", "--async", "--run-name nightly", "--note a round"} {
 		if !strings.Contains(string(ran), want) {
 			t.Errorf("commands lack %q:\n%s", want, ran)
 		}

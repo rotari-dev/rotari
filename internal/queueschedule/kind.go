@@ -129,7 +129,7 @@ func (kind *Kind) start(baseDir string, spec Spec, paths state.ProjectPaths) (st
 	if err != nil {
 		return "", nil, err
 	}
-	submission := rounds.Submission{RotariPath: kind.rotariPath, Paths: paths, Dir: spec.Directory, RunName: spec.Name, Note: "scheduled round of " + spec.Name, Notify: spec.Notify}
+	submission := rounds.Submission{RotariPath: kind.rotariPath, Paths: paths, Dir: spec.Directory, RunName: spec.Name, Note: "scheduled round of " + spec.Name}
 	submission.Fill = func(rotari rounds.Rotari) ([]string, error) {
 		return importJobs(rotari, data, submission.Location())
 	}
@@ -331,7 +331,6 @@ type Change struct {
 	Enabled  *bool   `json:"enabled,omitempty"`
 	Interval *string `json:"interval,omitempty"`
 	At       *string `json:"at,omitempty"`
-	Notify   *string `json:"notify,omitempty"`
 }
 
 // Update changes the schedule name.
@@ -353,9 +352,6 @@ func Update(baseDir, name string, change Change, dropComments bool) error {
 			if change.At != nil {
 				spec.At = *change.At
 			}
-		}
-		if change.Notify != nil {
-			spec.Notify = *change.Notify
 		}
 		return specs, spec.validate()
 	})

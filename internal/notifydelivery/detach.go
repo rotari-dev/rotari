@@ -18,7 +18,7 @@ import (
 
 // DetachedCommand is the internal command that delivers one event found by
 // a reader, apart from it: `rotari __notify --basedir B --project-name P
-// --run-id R`, with the event as JSON on stdin.
+// --run-id R --masterdir M`, with the event as JSON on stdin.
 const DetachedCommand = "__notify"
 
 // maxDetachedEvent bounds the event a detached delivery reads.
@@ -28,8 +28,9 @@ const maxDetachedEvent = 1 << 20
 // project, in a session of its own, and returns without waiting for it: a
 // reader that finds an interrupted or unresponsive run never waits for the
 // run's notification command. The child's own failures go to the run's
-// notify-command.log (Warn).
-func StartDetached(executable string, paths state.ProjectPaths, event notification.Event) error {
+// notify-command.log (Warn). The child reads the notification bells of
+// masterDir.
+func StartDetached(executable, masterDir string, paths state.ProjectPaths, event notification.Event) error {
 	data, err := json.Marshal(event)
 	if err != nil {
 		return err
@@ -48,7 +49,7 @@ func StartDetached(executable string, paths state.ProjectPaths, event notificati
 	if _, err := input.Seek(0, io.SeekStart); err != nil {
 		return fmt.Errorf("prepare detached notification: %w", err)
 	}
-	command := exec.Command(executable, DetachedCommand, "--basedir", paths.BaseDir, "--project-name", paths.ProjectName, "--run-id", event.RunID)
+	command := exec.Command(executable, DetachedCommand, "--basedir", paths.BaseDir, "--project-name", paths.ProjectName, "--run-id", event.RunID, "--masterdir", masterDir)
 	command.Stdin = input
 	command.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	if err := command.Start(); err != nil {
@@ -69,8 +70,9 @@ func RunDetached(args []string, stdin io.Reader) int {
 	baseDir := flags.String("basedir", "", "")
 	projectName := flags.String("project-name", "", "")
 	runID := flags.String("run-id", "", "")
+	masterDir := flags.String("masterdir", "", "")
 	if err := flags.Parse(args); err != nil || flags.NArg() != 0 || *baseDir == "" || !state.IsValidPathElement(*projectName) || !state.IsValidPathElement(*runID) {
-		fmt.Fprintln(os.Stderr, "usage: rotari __notify --basedir DIR --project-name NAME --run-id ID < event.json")
+		fmt.Fprintln(os.Stderr, "usage: rotari __notify --basedir DIR --project-name NAME --run-id ID [--masterdir DIR] < event.json")
 		return 2
 	}
 	paths, err := state.ResolveProjectPaths(*baseDir, *projectName)
@@ -98,7 +100,7 @@ func RunDetached(args []string, stdin io.Reader) int {
 		Warn(runDir, nil, "detached notification not delivered: cannot read its event: %v", err)
 		return 1
 	}
-	if err := DeliverCommand(context.Background(), paths, event); err != nil {
+	if err := DeliverCommand(context.Background(), *masterDir, paths, event); err != nil {
 		Warn(runDir, nil, "%s notification: %v", event.Kind, err)
 		return 1
 	}
@@ -106,8 +108,9 @@ func RunDetached(args []string, stdin io.Reader) int {
 }
 
 // DeliverCommand delivers one run event to the command channel of the
-// settings the run started with, when the channel selects it.
-func DeliverCommand(ctx context.Context, paths state.ProjectPaths, event notification.Event) error {
+// settings the run started with, when the channel selects it and no bell in
+// masterDir (the resolved one when empty) is off for the project.
+func DeliverCommand(ctx context.Context, masterDir string, paths state.ProjectPaths, event notification.Event) error {
 	settings, err := LoadRunSettings(paths, event.RunID)
 	if err != nil {
 		return err
@@ -117,9 +120,13 @@ func DeliverCommand(ctx context.Context, paths state.ProjectPaths, event notific
 	if len(settings.Command.Argv) == 0 || batch.Empty() {
 		return nil
 	}
+	off, bellErr := muted(masterDir, paths.BaseDir, paths.ProjectName)
+	if off {
+		return nil
+	}
 	run, err := LoadCommandRun(paths, event.RunID, paths.BaseDir, settings.Webhook.WebURL)
 	if err != nil {
-		return err
+		return errors.Join(bellErr, err)
 	}
-	return RunCommand(ctx, settings.Command, run, batch)
+	return errors.Join(bellErr, RunCommand(ctx, settings.Command, run, batch))
 }

@@ -41,6 +41,7 @@ function queueSchedulesRows(data) {
           '" data-index="' +
           index +
           '"',
+        bell: projectBellHTML(listed.basedir.id, schedule.name),
         detail:
           "<details><summary>" +
           schedule.job_count +
@@ -259,7 +260,6 @@ function queueSchedulesBind(page) {
         name: schedule.name,
         action: "change",
         ...when,
-        notify: form.elements.notify.value,
       },
       "Schedule " + schedule.name + " saved.",
     );
@@ -362,7 +362,6 @@ async function openScheduleQueueDialog(button) {
         from: project,
         directory: form.elements.directory.value.trim(),
         ...scheduledWhen(form),
-        notify: form.elements.notify.value,
       });
       if (answer)
         dialog.innerHTML =

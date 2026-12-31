@@ -40,7 +40,7 @@ func noticeCoordinatorStop(runner projectrun.Runner, paths state.ProjectPaths, r
 		if err == nil {
 			_, err = runwatch.StopInterrupted(ctx, runwatch.OpenList(masterDir), notificationlog.Open(masterDir), paths, summary, time.Now(),
 				func(paths state.ProjectPaths, event notification.Event) error {
-					return notifydelivery.DeliverInterrupted(ctx, paths, event, true)
+					return notifydelivery.DeliverInterrupted(ctx, masterDir, paths, event, true)
 				})
 		}
 		done <- err
@@ -53,20 +53,23 @@ func noticeCoordinatorStop(runner projectrun.Runner, paths state.ProjectPaths, r
 	}
 }
 
-// notifyObservedInterruption delivers an interruption a reader found to the
-// run's saved command, apart from the reader, which does not wait for it.
-// Readers never send the Webhook.
-func notifyObservedInterruption(paths state.ProjectPaths, event notification.Event) error {
-	return startNotify(paths, event)
+// notifyObservedInterruption returns what delivers an interruption a reader
+// found to the run's saved command, apart from the reader, which does not
+// wait for it. Readers never send the Webhook. masterDir holds the
+// notification bells.
+func notifyObservedInterruption(masterDir string) func(state.ProjectPaths, notification.Event) error {
+	return func(paths state.ProjectPaths, event notification.Event) error {
+		return startNotify(masterDir, paths, event)
+	}
 }
 
 // reportInterruptedProject is a reader's pass over paths' project for runs
 // that a coordinator started before coordinators listed themselves; listed
 // runs are left to the coordinator list's checkers.
 func reportInterruptedProject(paths state.ProjectPaths) {
-	log, err := notificationlog.Default()
+	masterDir, err := state.ResolveMasterDir("")
 	if err == nil {
-		_, err = runwatch.ReportInterrupted(log, paths, time.Now(), notifyObservedInterruption)
+		_, err = runwatch.ReportInterrupted(notificationlog.Open(masterDir), paths, time.Now(), notifyObservedInterruption(masterDir))
 	}
 	if err != nil {
 		printWarningf("cannot report interrupted runs in project %q: %v", paths.ProjectName, err)

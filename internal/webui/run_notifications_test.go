@@ -9,17 +9,17 @@ import (
 
 // inboxServerJS fakes the notification endpoints for a page under test:
 // entries, newest first, each with the basedir its run belongs to; the shared
-// cursors of each basedir; and, while control is off, a state endpoint that
-// refuses writes.
+// cursors of each basedir; the bells that are off; and, while control is off,
+// a state endpoint that refuses writes.
 const inboxServerJS = `
 const zero = {created_at: '', id: ''};
 const after = (a, b) => a.created_at !== b.created_at ? a.created_at > b.created_at : a.id > b.id;
-const server = {entries: [], state: {}, control: true, fail: '', requested: [], posts: []};
+const server = {entries: [], state: {}, control: true, fail: '', bellFail: '', posts: [], muted: {basedirs: [], projects: {}}, basedirs: [process.argv[2] || 'one', 'two']};
 const cursorsOf = id => server.state[id] || {read: zero, cleared: zero};
 let clock = 0;
-function addEntry(basedir, title, url) {
+function addEntry(basedir, title, url, project = 'p') {
   clock++;
-  const entry = {created_at: '2026-10-31T00:00:' + String(clock).padStart(2, '0') + '.000000000Z', id: 'r-' + clock, basedir, title, body: 'project: <project>', url};
+  const entry = {created_at: '2026-10-31T00:00:' + String(clock).padStart(2, '0') + '.000000000Z', id: 'r-' + clock, basedir, project, title, body: 'project: <project>', url};
   server.entries.unshift(entry);
   return entry;
 }
@@ -38,13 +38,22 @@ function fakeFetch(url, init) {
     }
     return Promise.resolve({ok: true, json: async () => ({basedirs: answered})});
   }
-  if (url.startsWith('/api/notifications?')) {
+  if (url === '/api/notifications/bells') {
+    if (server.bellFail) return Promise.resolve({ok: false, status: 500, text: async () => server.bellFail});
+    for (const {basedir, project, off} of JSON.parse(init.body).bells) {
+      const names = project === undefined ? server.muted.basedirs : (server.muted.projects[basedir] ??= []);
+      const at = names.indexOf(project ?? basedir);
+      if (at >= 0) names.splice(at, 1);
+      if (off) names.push(project ?? basedir);
+    }
+    return Promise.resolve({ok: true, json: async () => ({muted: structuredClone(server.muted)})});
+  }
+  if (url === '/api/notifications') {
     if (server.fail) return Promise.resolve({ok: false, status: 500, text: async () => server.fail});
-    const ids = new URLSearchParams(url.split('?')[1]).get('basedirs').split(',');
-    server.requested.push(ids.join(','));
-    const entries = server.entries.filter(entry => ids.includes(entry.basedir) && after(entry, cursorsOf(entry.basedir).cleared));
-    const basedirs = Object.fromEntries(ids.map(id => [id, cursorsOf(id)]));
-    return Promise.resolve({ok: true, json: async () => ({entries, basedirs})});
+    const muted = structuredClone(server.muted);
+    const entries = server.entries.filter(entry => server.basedirs.includes(entry.basedir) && !muted.basedirs.includes(entry.basedir) && !(muted.projects[entry.basedir] || []).includes(entry.project) && after(entry, cursorsOf(entry.basedir).cleared));
+    const basedirs = Object.fromEntries(server.basedirs.map(id => [id, cursorsOf(id)]));
+    return Promise.resolve({ok: true, json: async () => ({entries, basedirs, muted, can_switch: server.control})});
   }
   return Promise.reject(new Error('offline'));
 }
@@ -112,7 +121,6 @@ const settle = () => new Promise(resolve => setTimeout(resolve, 20));
     addEntry('elsewhere', 'other basedir', '');
     await poll();
     if (button.textContent !== 'Inbox (1)') throw Error('new entry not unread: ' + button.textContent);
-    if (server.requested.some(ids => ids !== basedir)) throw Error('wrong basedirs: ' + server.requested);
     button.click();
     panel.querySelector('button').click();
     await poll();
@@ -175,12 +183,13 @@ const { JSDOM, VirtualConsole } = require('jsdom');
 const errors = [];
 const virtualConsole = new VirtualConsole();
 virtualConsole.on('jsdomError', error => errors.push(error.stack || String(error)));
-const shown = [];
+const shown = [], alerts = [];
 addEntry('one', 'old in one', '');
 addEntry('two', 'old in two', '');
 const dom = new JSDOM(fs.readFileSync(process.argv[1], 'utf8'), {
   runScripts: 'dangerously', url: 'https://example.test/', virtualConsole,
   beforeParse(window) {
+    window.alert = message => alerts.push(message);
     window.Notification = class {
       constructor(title, options) { shown.push(title + ' | ' + options.body); }
     };
@@ -199,11 +208,12 @@ const settle = () => new Promise(resolve => setTimeout(resolve, 20));
     const poll = async () => { await w.refreshNotificationInbox(); await settle(); };
     if (shown.length) throw Error('history popped up: ' + shown);
     const other = d.querySelector('.basedir-notification-toggle[data-basedir-id="two"]');
-    if (!other.checked) throw Error('every basedir should start selected');
-    other.checked = false;
-    w.toggleJobsNotificationBasedir(other);
+    if (!other.checked || other.closest('label').hidden) throw Error('every bell should start on');
+    other.click();
     await settle();
+    if (other.checked || server.muted.basedirs.join() !== 'two') throw Error('bell not saved: ' + JSON.stringify(server.muted));
     addEntry('one', 'new in one', '');
+    addEntry('two', 'muted in two', '');
     await poll();
     if (shown.join('\n') !== 'new in one | project: <project>') throw Error('new entry: ' + shown);
     const button = d.querySelector('.notification-inbox > button');
@@ -211,21 +221,70 @@ const settle = () => new Promise(resolve => setTimeout(resolve, 20));
     await settle();
     button.click();
     if (button.textContent !== 'Inbox (0)' || cursorsOf('one').read.id !== 'r-3') throw Error('basedir one not read');
-    other.checked = true;
-    w.toggleJobsNotificationBasedir(other);
+    other.click();
     await settle();
-    if (shown.length !== 1) throw Error('a newly selected basedir popped up its history: ' + shown);
-    if (!d.getElementById('notification-inbox-panel').textContent.includes('old in two')) throw Error('selected basedir history missing');
-    if (button.textContent !== 'Inbox (1)' || server.state.two) throw Error('reading basedir one read basedir two: ' + button.textContent);
+    if (shown.length !== 1) throw Error('a bell turned on popped up its history: ' + shown);
+    if (!d.getElementById('notification-inbox-panel').textContent.includes('old in two')) throw Error('history missing after turning the bell on');
+    if (button.textContent !== 'Inbox (2)' || server.state.two) throw Error('reading basedir one read basedir two: ' + button.textContent);
     addEntry('two', 'new in two', '');
     await poll();
     if (shown.length !== 2 || !shown[1].startsWith('new in two')) throw Error('new entry in two: ' + shown);
+
+    // A project's bell, also one that another page switched.
+    const project = d.querySelector('.project-notification-toggle[data-basedir-id="one"][data-project-name="p"]');
+    server.muted.projects.one = ['p'];
+    addEntry('one', 'muted elsewhere', '');
+    await poll();
+    if (project.checked || shown.length !== 2) throw Error('a bell switched elsewhere is not followed: ' + shown);
+    server.muted.projects.one = [];
+    await poll();
+    if (!project.checked || shown.length !== 2) throw Error('history popped up after another page turned the bell on: ' + shown);
+    // Its basedir's bell covers it, and leaves its own as it is.
+    project.click();
+    await settle();
+    const one = d.querySelector('.basedir-notification-toggle[data-basedir-id="one"]');
+    one.click();
+    await settle();
+    if (project.checked || !project.disabled || !project.closest('label').title.includes('whole state directory')) throw Error('a covered bell can be switched');
+    one.click();
+    await settle();
+    if (project.checked || project.disabled) throw Error('the project lost its own bell');
+    project.click();
+    await settle();
+    // A switch that is not saved goes back and says so.
+    server.bellFail = 'disk full';
+    project.click();
+    await settle();
+    if (!project.checked || !alerts.join().includes('disk full')) throw Error('a failed switch is not put back: ' + alerts);
+    server.bellFail = '';
+    // An answer read before a switch does not undo it.
+    let release;
+    const real = w.fetch;
+    w.fetch = async (url, init) => {
+      const answer = await real(url, init);
+      const data = await answer.json();
+      if (String(url) === '/api/notifications') await new Promise(resolve => { release = resolve; });
+      return {ok: true, json: async () => data};
+    };
+    const late = w.refreshNotificationInbox();
+    await settle();
+    const releaseLate = release;
+    w.fetch = real;
+    project.click();
+    await settle();
+    releaseLate();
+    await late;
+    if (project.checked) throw Error('an older answer undid the switch');
+    // A read-only server shows the bells and cannot switch them.
+    server.control = false;
+    await poll();
+    if (!one.disabled || !project.disabled || project.closest('label').hidden) throw Error('read-only bells can be switched');
     if (errors.length) throw Error(errors.join('\n'));
     dom.window.close();
   } catch (error) { console.error(error); process.exit(1); }
 })();
 `
-	page := jobsHTML("/", nil, nil, jobsSelection{}, true, true, []webBaseDir{newWebBaseDir("one", "/one", true), newWebBaseDir("two", "/two", false)})
+	page := jobsHTML("/_basedir/one/", []string{"p"}, nil, jobsSelection{}, true, true, []webBaseDir{newWebBaseDir("one", "/one", true), newWebBaseDir("two", "/two", false)})
 	path := filepath.Join(t.TempDir(), "index.html")
 	if err := os.WriteFile(path, []byte(page), 0o600); err != nil {
 		t.Fatal(err)

@@ -248,7 +248,7 @@ the default for a schedule without one, `pbs`, `lsf`, `sge`, `condor`, `ssh`, or
 (one or several, comma-separated) or `hosts`, `exclude_hosts`,
 `executor_options`, its checks, `at` or `interval` (WEB-105; default 6h; at least 10m and
 at least the pending limit plus the probes' 5-minute time limit),
-`notify` (WEB-105), `pending_limit` (default 10m on a scheduler; refused for ssh and local,
+`pending_limit` (default 10m on a scheduler; refused for ssh and local,
 which have none), `concurrency` (default 2), and `enabled` (default true),
 each refused where `probe-hosts` refuses it for that executor. rotari reads the file only when it is a regular file,
 not a link, owned by the server's user and writable by no one else; an
@@ -360,7 +360,7 @@ session, `TestScheduledClustersSection`, `TestPassChecksDueClusters`, and
 schedule. A state directory's `schedules.toml` lists `[[schedule]]`s: a `name`,
 `at` (`HH:MM`, one round a day at that time of the server's host) or
 `interval` (at least 10m), `directory` (the absolute path the jobs run in),
-`notify` (`always` or `never`, NOT-12), `from`, and `enabled` (default true);
+`from`, and `enabled` (default true);
 the jobs of NAME are in `schedules/NAME.yaml`, a manifest as `rotari export`
 writes. Both are read under the rule for `probe-hosts.toml`. A due round
 imports the jobs into the project NAME and runs them there as `rotari run`
@@ -373,16 +373,15 @@ stays due, and one is refused while the project's queue holds other jobs. A
 time of day missed while no server ran is made up for by one round; one that
 had passed when the schedule was made, also again under the name of one
 deleted, turned on, or moved is not. The same
-`at` is taken by the schedules of WEB-96 and WEB-100, and `notify` by those of
-WEB-96.
+`at` is taken by the schedules of WEB-96 and WEB-100. Notifications of the rounds
+follow the bell of the schedule's project (WEB-106).
 `GET /api/schedules` answers every registered state directory's schedules with
 their jobs and records, `can_schedule`, and `tasks_on`, the count of tasks of
 every kind that the server runs, and with `from` and `basedir` the directory
 that project's newest run ran in, which the button suggests. `POST` changes one schedule: `create` copies
 the queue of `from`, which stays as it is, and answers 409 with
 `X-Rotari-Schedules: exists` unless `replace` is set, and refuses a name whose
-project exists for something else; `change` sets `enabled`, the time, or
-`notify`; `delete` keeps the project and its runs; `edit` puts the jobs back in
+project exists for something else; `change` sets `enabled` or the time; `delete` keeps the project and its runs; `edit` puts the jobs back in
 the empty queue of `from`. All need job control, and `create` and `edit` the
 terminal too, since a queue holds any command. Own comments are dropped only
 with `drop_comments`, as in WEB-96. A project's queue has a **Schedule…**
@@ -843,19 +842,32 @@ a static export records and shows nothing. Implemented by
 covered by `TestWebSidebarListsRecentlyViewedPages` in
 [conformance/05-web/recent_views_test.go](../conformance/05-web/recent_views_test.go).
 
-Each basedir row has a notification monitor checkbox, drawn as a bell. The selected basedir IDs
-are stored in browser local storage under a key scoped to the current Web
-server session. Restarting `rotari web` therefore discards the extra selected
-basedirs and returns monitoring to the current basedir. When more than one
-basedir is listed, a bell beside the `Registered basedirs` heading turns every
-basedir's checkbox on, or off when all are already on; it shows a mixed state
-while only some are on, and the selection it makes is stored the same way
-(`TestWebSidebarLazilyListsProjectsInOtherBasedirs`,
-`TestWebJobsPageTogglesAllBasedirNotifications`). The inbox reads the
-recorded notifications of the selected basedirs (WEB-21); a newly selected
-basedir's recorded history enters the inbox without desktop notifications.
-Desktop notifications remain controlled by the global notification permission
-and on/off toggle.
+**WEB-106** Each basedir row and each project row of the sidebar, on the main
+pages and Recent jobs, has a notification bell, a checkbox, and so has each
+queue and probe row of the Scheduled page, for the project its rounds run in
+(all probes of a basedir share one). The server keeps the bells (NOT-13), so
+they survive a restart and are the same in every browser. `GET
+/api/notifications` answers those that are off as `muted` (`basedirs`, a list
+of IDs, and `projects`, names by basedir ID) and whether the server switches
+them as `can_switch`; `POST /api/notifications/bells` with `{"bells":
+[{"basedir": ID, "project": NAME, "off": BOOL}]}`, `project` left out for the
+basedir's own, switches only those named. It answers 403 without control, and
+400 for an unknown basedir, an invalid project name, or a missing `off`. A page
+draws no bell until it has read them, so a static export has none, and draws
+them again on every poll. A project's bell is disabled, its own setting kept,
+while its basedir's is off, and a read-only server's bells are all disabled. A switch
+that cannot be saved goes back with the error. When more than one basedir is
+listed, a bell beside the `Registered basedirs` heading turns every basedir's
+on, or off when all are on, and shows a mixed state while only some are; it
+leaves the projects' own. Implemented in
+[notifications.go](../internal/webui/notifications.go) and
+[web_shell.js](../internal/webui/assets/web_shell.js)
+(`paintNotificationBells`); covered by `TestNotificationBellsStopEveryChannel`,
+`TestNotificationBellsApplyBeforeTheInboxLimit`,
+`TestNotificationsFollowBellsAndProjectSettings`,
+`TestNotificationInboxAnnouncesOnlyNewEntries`,
+`TestWebSidebarLazilyListsProjectsInOtherBasedirs`, and
+`TestWebJobsPageTogglesAllBasedirNotifications`.
 
 **WEB-12** `rotari web` reads the registered basedir list at startup and
 rereads the basedir registry on every page load and on `GET /api/basedirs`,
@@ -875,8 +887,7 @@ one before it reads:
    expanded basedir lists its projects again.
 3. Reloading the page also discards every browser-side cache and the
    sidebar's expansion state.
-4. Restarting `rotari web` also rereads its options and configuration and
-   starts a new notification session.
+4. Restarting `rotari web` also rereads its options and configuration.
 
 The Recent jobs page's Refresh reloads the page. Covered by
 [`TestWebRereadsRegisteredBasedirsWithoutRestart`](../internal/webui/basedir_reload_test.go),
@@ -1019,15 +1030,14 @@ rest of config handling in
 **WEB-21** The live main and Recent jobs pages keep an in-page inbox,
 implemented once in [web_shell.js](../internal/webui/assets/web_shell.js), of
 the notifications runs recorded under the master directory (NOT-2). Every two
-seconds, and at once when a basedir bell changes, the page reads
-`GET /api/notifications?basedirs=ID,...`
-([notifications.go](../internal/webui/notifications.go)). The main page asks
-for its own basedir and the other basedirs whose bell is on; Recent jobs asks
-for the basedirs whose bell is on. An unknown basedir ID answers 400. The
-server answers the latest 50 entries, newest first, each after its basedir's
+seconds, and at once when a bell is switched, the page reads
+`GET /api/notifications`
+([notifications.go](../internal/webui/notifications.go)). The
+server answers the latest 50 entries of the registered basedirs and projects
+whose bells are on (WEB-106), newest first, each after its basedir's
 cleared cursor, naming its basedir ID and rendered with its project's current
 `[browser]` settings by `notificationlog.Entries`, plus the read and cleared
-cursors of each requested basedir and a description of each record it could
+cursors of each basedir and a description of each record it could
 not read, which the inbox shows. With the `link` field, an entry's `url` is its
 run's page under its basedir, with `?job_id=` when the entry shows exactly one
 job and no run event, so the page focuses that job's row (an array task's own
@@ -1038,12 +1048,14 @@ each basedir it shows to that basedir's newest shown entry, and **Clear
 notifications** moves both cursors there, through
 `POST /api/notifications/state` with `{"basedirs": {ID: cursors}}`; other
 basedirs' cursors do not move, so a basedir whose bell is turned on later
-still shows its unread entries. The server only moves cursors forward, so
+still shows its unread entries. A project has no cursors of its own: reading or
+clearing its basedir's entries while its bell is off covers its records up to
+then. The server only moves cursors forward, so
 pages using the same master directory share them across reloads and
 restarts. Without control (`--allow-control=false`) that POST answers 403 and
 the page keeps its own cursors until it is reloaded. Entries are announced to
 screen readers and shown as desktop notifications only when they first appear
-in a later read for an unchanged basedir selection, so history present when
+in a later read with the same bells, so history present when
 the page loads, or when a bell is turned on, never pops up. The inbox works
 without the desktop API, permission, secure context, or desktop on/off
 setting. Static exports have no inbox. Covered by

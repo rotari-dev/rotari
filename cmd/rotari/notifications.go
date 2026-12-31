@@ -70,6 +70,11 @@ func cmdNotifications(args []string) int {
 		printError(err)
 		return 1
 	}
+	muted, err := log.Muted()
+	if err != nil {
+		printError(err)
+		return 1
+	}
 	records, problems, err := log.Records()
 	if err != nil {
 		printErrorf("failed to read notifications: %v", err)
@@ -97,7 +102,11 @@ func cmdNotifications(args []string) int {
 		}
 		selected = append(selected, record)
 	}
-	entries := notificationlog.Entries(selected, 0)
+	unmuted := muted.Unmuted(selected)
+	if left := len(selected) - len(unmuted); left > 0 {
+		printWarningf("left out %d recorded notification(s) of state directories and projects whose bell is off in the Web UI", left)
+	}
+	entries := notificationlog.Entries(unmuted, 0)
 	// Records come newest first; a listing reads oldest first.
 	for i, j := 0, len(entries)-1; i < j; i, j = i+1, j-1 {
 		entries[i], entries[j] = entries[j], entries[i]

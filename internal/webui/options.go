@@ -133,10 +133,9 @@ type About struct {
 
 type site struct {
 	Options
-	masters             map[string]site
-	masterPrefix        string
-	masterMenu          string
-	notificationSession string
+	masters      map[string]site
+	masterPrefix string
+	masterMenu   string
 	// registered is shared by every basedir mount of one registry.
 	registered *registeredBaseDirs
 	// shellTableViews holds the Table viewer sources issued for terminal
@@ -158,7 +157,7 @@ func newSite(options Options) site {
 		options.WorkspaceDir, _ = os.Getwd()
 	}
 	registered := &registeredBaseDirs{dirs: options.BaseDirs, reload: options.ReloadBaseDirs}
-	return site{Options: options, notificationSession: newNotificationSession(), registered: registered, shellTableViews: newShellTableViews(), usageCache: newUsageCache(), startedAt: time.Now()}
+	return site{Options: options, registered: registered, shellTableViews: newShellTableViews(), usageCache: newUsageCache(), startedAt: time.Now()}
 }
 
 // GenerateStatic writes a read-only static export of the Web UI to
@@ -168,5 +167,5 @@ func GenerateStatic(outputDir string, options Options) error {
 		options.WorkspaceDir, _ = os.Getwd()
 	}
 	options.AuthEnabled = false
-	return site{Options: options, notificationSession: newNotificationSession()}.generateStaticWeb(outputDir)
+	return site{Options: options}.generateStaticWeb(outputDir)
 }

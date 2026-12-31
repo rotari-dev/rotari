@@ -250,9 +250,18 @@ func deleteProjectFixture(t *testing.T) (string, state.ProjectPaths, state.Proje
 
 func TestDeleteProjectRemovesOnlyThatProject(t *testing.T) {
 	baseDir, paths, other, editor, unregistered := deleteProjectFixture(t)
+	var forgotten, warnings []string
+	editor.ForgetBell = func(_, project string) error {
+		forgotten = append(forgotten, project)
+		return errors.New("disk full")
+	}
+	editor.Warn = func(warning string) { warnings = append(warnings, warning) }
 	message, err := editor.DeleteProject(baseDir, "default")
 	if err != nil {
 		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(forgotten, []string{"default"}) || len(warnings) != 1 || !strings.Contains(warnings[0], "disk full") {
+		t.Fatalf("forgotten bells = %v, warnings = %v", forgotten, warnings)
 	}
 	if want := "deleted project=default runs=2 directory=" + paths.ProjectDir; message != want {
 		t.Fatalf("message = %q, want %q", message, want)

@@ -82,11 +82,12 @@ function scheduledDrawRows(kind, rows) {
   // Rows that did not change keep the jobs opened in them.
   if (scheduledDrawn.get(body) !== html) body.innerHTML = html;
   scheduledDrawn.set(body, html);
+  window.paintNotificationBells();
   const none = !list.querySelector("tbody tr");
   list.querySelector(".table-wrap").hidden = none;
   list.querySelector(".scheduled-none").hidden = !none;
 }
-// scheduledRowHTML is one task's row. Of row, attributes, detail, where,
+// scheduledRowHTML is one task's row. Of row, attributes, bell, detail, where,
 // last, state, and actions are HTML, and actions is "" where the page may
 // not edit the task.
 function scheduledRowHTML(row) {
@@ -112,17 +113,13 @@ function scheduledRowHTML(row) {
     row.kind +
     ": " +
     esc(task.name) +
+    (row.bell || "") +
     '</div><div class="meta">' +
     row.detail +
     "</div></td><td>" +
     row.where +
     "</td><td>" +
     esc(task.at ? "daily at " + task.at : "every " + task.interval) +
-    (task.notify
-      ? '<div class="meta">' +
-        (task.notify === "never" ? "no notifications" : "always notifies") +
-        "</div>"
-      : "") +
     "</td><td>" +
     row.last +
     "</td><td>" +
@@ -173,10 +170,9 @@ function scheduledRoundState(task) {
   if (!parts.length && task.run_id) parts.push("submitted");
   return parts.length ? esc(parts.join("; ")) : "-";
 }
-// scheduledControlsHTML are the When and Notifications rows of a form, whose
-// element IDs start with prefix. hint says what an interval may be, and
-// notify is false for a task that starts no run of its own.
-function scheduledControlsHTML(prefix, task, hint, notify = true) {
+// scheduledControlsHTML is the When row of a form, whose element IDs start
+// with prefix. hint says what an interval may be.
+function scheduledControlsHTML(prefix, task, hint) {
   const id = (key) => ' id="' + prefix + "-" + key + '" name="' + key + '"';
   const row = (key, label, control, meaning) =>
     '<div class="probe-hosts-row"><label class="probe-hosts-label" for="' +
@@ -190,52 +186,31 @@ function scheduledControlsHTML(prefix, task, hint, notify = true) {
     '<div class="meta probe-hosts-hint">' +
     esc(meaning) +
     "</div></div></div>";
-  return (
-    row(
-      "when",
-      "When",
-      '<span class="scheduled-when"><select' +
-        id("when") +
-        ">" +
-        probeHostsOptionsHTML(
-          [
-            ["every", "every"],
-            ["at", "daily at"],
-          ],
-          task?.at ? "at" : "every",
-        ) +
-        "</select> <input" +
-        id("interval") +
-        ' aria-label="Interval" placeholder="6h" value="' +
-        esc(task?.interval || "") +
-        '"><input type="time"' +
-        id("at") +
-        ' aria-label="Time of day" value="' +
-        esc(task?.at || "") +
-        '"></span>',
-      "every: from one round's start to the next, " +
-        hint +
-        ". daily at: one round a day at that time of the machine rotari web runs on; a time missed while it was stopped is made up for once when it starts",
-    ) +
-    (notify
-      ? row(
-          "notify",
-          "Notifications",
-          "<select" +
-            id("notify") +
-            ">" +
-            probeHostsOptionsHTML(
-              [
-                ["", "as configured"],
-                ["always", "always"],
-                ["never", "never"],
-              ],
-              task?.notify || "",
-            ) +
-            "</select>",
-          "of its rounds. always: how each round ended, whatever your notification settings select; never: nothing of them",
-        )
-      : "")
+  return row(
+    "when",
+    "When",
+    '<span class="scheduled-when"><select' +
+      id("when") +
+      ">" +
+      probeHostsOptionsHTML(
+        [
+          ["every", "every"],
+          ["at", "daily at"],
+        ],
+        task?.at ? "at" : "every",
+      ) +
+      "</select> <input" +
+      id("interval") +
+      ' aria-label="Interval" placeholder="6h" value="' +
+      esc(task?.interval || "") +
+      '"><input type="time"' +
+      id("at") +
+      ' aria-label="Time of day" value="' +
+      esc(task?.at || "") +
+      '"></span>',
+    "every: from one round's start to the next, " +
+      hint +
+      ". daily at: one round a day at that time of the machine rotari web runs on; a time missed while it was stopped is made up for once when it starts",
   );
 }
 // scheduledShowWhen shows the field of the kind of time chosen.

@@ -8,7 +8,7 @@
 // claim one run.interrupted record per coordinator generation through
 // AppendOnce. Records are kept
 // for Retention; inbox-state.json holds the shared read and cleared cursors
-// of each basedir.
+// of each basedir, and muted.json the notification bells that are off.
 package notificationlog
 
 import (

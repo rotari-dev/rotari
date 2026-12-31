@@ -176,27 +176,32 @@ func basedirLabelHTML(entry webBaseDir) string {
 const basedirMissingHTML = ` <span class="basedir-missing" title="This basedir does not exist; rotari gc removes it from the registry">missing</span>`
 
 // basedirBellHTML is the switch that notifies about runs in one basedir. It
-// is a checkbox drawn as a bell; action names the page's handler.
-func basedirBellHTML(entry webBaseDir, extra, action string) string {
-	return `<label class="basedir-bell" title="Enable notifications"><input class="basedir-notification-toggle" type="checkbox" data-basedir-id="` +
-		html.EscapeString(entry.ID) + `"` + extra + ` aria-label="Notify about runs in this basedir" data-change-action="` + action + `" />` + bellIconSVG + `</label>`
+// is a checkbox drawn as a bell. Every bell stays hidden until the page has
+// read which are off (paintNotificationBells in web_shell.js), so a static
+// export shows none.
+func basedirBellHTML(entry webBaseDir) string {
+	return `<label class="basedir-bell" hidden><input class="basedir-notification-toggle" type="checkbox" data-basedir-id="` +
+		html.EscapeString(entry.ID) + `" aria-label="Notify about runs in this basedir" data-change-action="toggleNotificationBell" />` + bellIconSVG + `</label>`
+}
+
+// projectBellHTML is the switch that notifies about runs in one project, as
+// projectBellHTML in web_app_core.js draws it.
+func projectBellHTML(basedirID, project string) string {
+	return `<label class="basedir-bell project-bell" hidden><input class="project-notification-toggle" type="checkbox" data-basedir-id="` +
+		html.EscapeString(basedirID) + `" data-project-name="` + html.EscapeString(project) + `" aria-label="Notify about runs in project ` + html.EscapeString(project) + `" data-change-action="toggleNotificationBell" />` + bellIconSVG + `</label>`
 }
 
 // allBasedirsBellHTML is the switch beside the Registered basedirs heading
 // that turns every basedir bell on or off at once. It stays hidden until the
 // page's script finds more than one basedir bell.
-func allBasedirsBellHTML(action string) string {
-	return `<label class="basedir-bell basedir-bell-all" title="Enable notifications for all basedirs" hidden><input class="basedir-notification-all" type="checkbox" aria-label="Notify about runs in all basedirs" data-change-action="` + action + `" />` + bellIconSVG + `</label>`
+func allBasedirsBellHTML() string {
+	return `<label class="basedir-bell basedir-bell-all" hidden><input class="basedir-notification-all" type="checkbox" aria-label="Notify about runs in all basedirs" data-change-action="toggleAllNotificationBells" />` + bellIconSVG + `</label>`
 }
 
-const bellIconSVG = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16V11a6 6 0 1 1 12 0v5l1.5 2h-15z"></path><path d="M10 20a2 2 0 0 0 4 0"></path></svg>`
+const bellIconSVG = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16V11a6 6 0 1 1 12 0v5l1.5 2h-15z"></path><path d="M10 20a2 2 0 0 0 4 0"></path><path class="bell-off" d="M4 3l16 18"></path></svg>`
 
 func composeWebHTML(executors []string, notifications bool, bootstrap string, basedirLists ...[]webBaseDir) string {
-	return composeWebHTMLWithSession(executors, notifications, bootstrap, "", basedirLists...)
-}
-
-func composeWebHTMLWithSession(executors []string, notifications bool, bootstrap, notificationSession string, basedirLists ...[]webBaseDir) string {
-	return composeWebPage(livePage{}, executors, notifications, bootstrap, notificationSession, basedirLists...)
+	return composeWebPage(livePage{}, executors, notifications, bootstrap, basedirLists...)
 }
 
 // livePage is what only a page from the live server has. Its zero value is a
@@ -335,7 +340,7 @@ func (page livePage) terminalControl() string {
 const recentViewsHTML = `<div id="sidebar-recent" role="group" aria-label="Recently viewed" hidden><div class="sidebar-section-heading">Recently viewed</div><div class="sidebar-recent-list"></div><button class="sidebar-recent-more" type="button"></button></div>`
 
 // composeWebPage is the application page.
-func composeWebPage(page livePage, executors []string, notifications bool, bootstrap, notificationSession string, basedirLists ...[]webBaseDir) string {
+func composeWebPage(page livePage, executors []string, notifications bool, bootstrap string, basedirLists ...[]webBaseDir) string {
 	executorJSON, _ := json.Marshal(executors)
 	diagnosisGuidanceJSON, _ := json.Marshal(struct {
 		NoMatchNext     string `json:"noMatchNext"`
@@ -364,13 +369,12 @@ func composeWebPage(page livePage, executors []string, notifications bool, boots
 		"__ROTARI_STOP_SERVER__", page.stopServerControl(),
 		"__ROTARI_BASEDIRS__", string(basedirJSON),
 		"__ROTARI_CREATE_BASEDIR__", page.createBaseDirControl(),
-		"__ROTARI_ALL_BASEDIRS_BELL__", allBasedirsBellHTML("toggleAllNotificationBasedirs"),
+		"__ROTARI_ALL_BASEDIRS_BELL__", allBasedirsBellHTML(),
 		"__ROTARI_EXECUTORS__", string(executorJSON),
 		"__ROTARI_STATUS_TONES__", statusTonesJSON(),
 		"__ROTARI_BRAND_ICON__", brandIcon(),
 		"__ROTARI_NOTIFICATION_ICON__", faviconDataURL(webFaviconDarkSVG),
 		"__ROTARI_NOTIFICATION_DEFAULT__", strconv.FormatBool(notifications),
-		"__ROTARI_NOTIFICATION_SESSION__", notificationSession,
 		"__ROTARI_STATIC_BOOTSTRAP__", bootstrap,
 		"__ROTARI_STICKIES_MENU__", stickiesMenuHTML,
 		"__ROTARI_RECENT_VIEWS__", recentViewsHTML,
@@ -417,20 +421,16 @@ func composeInfoHTML(template, homePath, content string, values ...string) strin
 	}, values...)...).Replace(template)
 }
 
+// jobsHTML renders the Recent jobs page of rows for selection (newJobsView);
+// the zero selection is the default window.
 func jobsHTML(homePath string, projects []string, rows []joblist.Row, selection jobsSelection, canFilter, notifications bool, basedirLists ...[]webBaseDir) string {
-	return jobsHTMLWithSession(homePath, projects, rows, selection, canFilter, notifications, "", basedirLists...)
-}
-
-// jobsHTMLWithSession renders the Recent jobs page of rows for selection
-// (newJobsView); the zero selection is the default window.
-func jobsHTMLWithSession(homePath string, projects []string, rows []joblist.Row, selection jobsSelection, canFilter, notifications bool, notificationSession string, basedirLists ...[]webBaseDir) string {
-	return jobsPage(livePage{}, newJobsView(homePath, projects, rows, selection, canFilter, notifications, notificationSession, basedirLists...))
+	return jobsPage(livePage{}, newJobsView(homePath, projects, rows, selection, canFilter, notifications, basedirLists...))
 }
 
 // newJobsView is the Recent jobs page of rows with every state group shown.
 // A homePath below a state directory's mount chooses that one.
-func newJobsView(homePath string, projects []string, rows []joblist.Row, selection jobsSelection, canFilter, notifications bool, notificationSession string, basedirLists ...[]webBaseDir) jobsView {
-	view := jobsView{homePath: homePath, projects: projects, rows: rows, selection: selection, live: canFilter, notifications: notifications, notificationSession: notificationSession}
+func newJobsView(homePath string, projects []string, rows []joblist.Row, selection jobsSelection, canFilter, notifications bool, basedirLists ...[]webBaseDir) jobsView {
+	view := jobsView{homePath: homePath, projects: projects, rows: rows, selection: selection, live: canFilter, notifications: notifications}
 	if len(basedirLists) > 0 {
 		view.basedirs = basedirLists[0]
 	}
@@ -534,7 +534,7 @@ func jobsPage(page livePage, view jobsView) string {
 		"__ROTARI_BRAND_PATH__", html.EscapeString(brandPath),
 		"__ROTARI_HOME_LINK__", homeLink,
 		"__ROTARI_JOBS_PATH__", html.EscapeString(strings.TrimRight(homePath, "/") + "/jobs/"),
-		"__ROTARI_ALL_BASEDIRS_BELL__", allBasedirsBellHTML("toggleAllJobsNotificationBasedirs"),
+		"__ROTARI_ALL_BASEDIRS_BELL__", allBasedirsBellHTML(),
 		"__ROTARI_BASEDIR_SCROLL_KEY__", scrollKey,
 		"__ROTARI_JOBS_CRUMBS__", crumbs.String(),
 		"__ROTARI_JOBS_SCOPE__", html.EscapeString(jobsScopeText(view.selection)),
@@ -549,7 +549,6 @@ func jobsPage(page livePage, view jobsView) string {
 		"__ROTARI_JOBS_SEARCH__", strconv.FormatBool(view.live || view.demoSearch),
 		"__ROTARI_DEMO_BANNER__", staticDemoBanner(view.demo),
 		"__ROTARI_NOTIFICATION_DEFAULT__", strconv.FormatBool(view.notifications),
-		"__ROTARI_NOTIFICATION_SESSION__", view.notificationSession,
 		"__ROTARI_NOTIFICATION_ICON__", faviconDataURL(webFaviconDarkSVG),
 	}
 	return composeInfoHTML(jobsTemplateHTML, homePath, builder.String(), values...)
@@ -613,14 +612,14 @@ func writeJobsBasedirEntry(builder *strings.Builder, basePath, overview string, 
 	builder.WriteString(`">`)
 	builder.WriteString(basedirLabelHTML(entry))
 	builder.WriteString(`</a>`)
-	builder.WriteString(basedirBellHTML(entry, "", "toggleJobsNotificationBasedir"))
+	builder.WriteString(basedirBellHTML(entry))
 	builder.WriteString(`</div><div class="sidebar-projects basedir-contents project-list"`)
 	if !expanded {
 		builder.WriteString(` hidden`)
 	}
 	builder.WriteString(`>`)
 	for _, project := range projectNames {
-		writeJobsBasedirProject(builder, basePath, basedirIconKey(entry), project)
+		writeJobsBasedirProject(builder, basePath, entry, project)
 	}
 	builder.WriteString(`</div></div>`)
 }
@@ -655,15 +654,17 @@ func jobsBasedirProjects(entry webBaseDir) []string {
 	return projects
 }
 
-func writeJobsBasedirProject(builder *strings.Builder, basePath, iconBasedir, project string) {
+func writeJobsBasedirProject(builder *strings.Builder, basePath string, entry webBaseDir, project string) {
 	builder.WriteString(`<div class="sidebar-project-row"><span class="sidebar-toggle-placeholder" aria-hidden="true"></span><a class="sidebar-project-link" href="`)
 	builder.WriteString(html.EscapeString(basePath))
 	builder.WriteString(`project/`)
 	builder.WriteString(url.PathEscape(project))
 	builder.WriteString(`">`)
-	builder.WriteString(idIconHTML("project", iconBasedir, project))
+	builder.WriteString(idIconHTML("project", basedirIconKey(entry), project))
 	builder.WriteString(html.EscapeString(project))
-	builder.WriteString(`</a></div>`)
+	builder.WriteString(`</a>`)
+	builder.WriteString(projectBellHTML(entry.ID, project))
+	builder.WriteString(`</div>`)
 }
 
 func writeJobsSidebarProjects(builder *strings.Builder, homePath, overview, iconBasedir string, projects []string) {

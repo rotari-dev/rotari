@@ -26,7 +26,6 @@ type schedulesListing struct {
 			Enabled     bool      `json:"enabled"`
 			At          string    `json:"at"`
 			Interval    string    `json:"interval"`
-			Notify      string    `json:"notify"`
 			JobCount    int       `json:"job_count"`
 			RunID       string    `json:"run_id"`
 			LastRoundAt time.Time `json:"last_round_at"`
@@ -79,7 +78,7 @@ func TestWebRunsAScheduledQueue(t *testing.T) {
 	first := e.StartWeb("--allow-terminal")
 	second := e.StartWeb()
 
-	created := schedulesOf(t, e.HTTPPostJSON(first+"/api/schedules", change(e, "often", "create", map[string]any{"from": "exp", "directory": e.Root, "interval": "10m", "notify": "never"})))
+	created := schedulesOf(t, e.HTTPPostJSON(first+"/api/schedules", change(e, "often", "create", map[string]any{"from": "exp", "directory": e.Root, "interval": "10m"})))
 	if !created.CanSchedule || created.TasksOn != 1 || created.BaseDirs[0].Schedules[0].JobCount != 1 {
 		t.Fatalf("created = %+v", created)
 	}
@@ -186,8 +185,8 @@ func TestWebSchedulesAQueueOnlyWithTheTerminal(t *testing.T) {
 			t.Errorf("%s without the terminal = %d %s", action, refused.Status, refused.Body)
 		}
 	}
-	changed := schedulesOf(t, e.HTTPPostJSON(plain+"/api/schedules", change(e, "nightly", "change", map[string]any{"enabled": false, "at": "03:30", "notify": "always"})))
-	if got := changed.BaseDirs[0].Schedules[0]; got.Enabled || got.At != "03:30" || got.Notify != "always" || got.RunID != "" {
+	changed := schedulesOf(t, e.HTTPPostJSON(plain+"/api/schedules", change(e, "nightly", "change", map[string]any{"enabled": false, "at": "03:30"})))
+	if got := changed.BaseDirs[0].Schedules[0]; got.Enabled || got.At != "03:30" || got.RunID != "" {
 		t.Errorf("changed = %+v", got)
 	}
 

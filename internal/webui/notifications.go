@@ -2,13 +2,14 @@ package webui
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
-	"strings"
 
 	"github.com/rotari-dev/rotari/internal/notification"
 	"github.com/rotari-dev/rotari/internal/notificationlog"
+	"github.com/rotari-dev/rotari/internal/state"
 )
 
 // inboxLimit is how many entries the inbox shows.
@@ -36,6 +37,40 @@ type inboxResponse struct {
 	inboxCursors
 	// Problems describes records that could not be read.
 	Problems []string `json:"problems,omitempty"`
+	// Muted are the bells that are off, and CanSwitch whether this server
+	// switches them.
+	Muted     mutedBells `json:"muted"`
+	CanSwitch bool       `json:"can_switch"`
+}
+
+// mutedBells are the bells of the listed basedirs that are off, by basedir
+// ID, in a fixed order.
+type mutedBells struct {
+	BaseDirs []string            `json:"basedirs"`
+	Projects map[string][]string `json:"projects"`
+}
+
+// webSwitchBells switches the bells it names; others stay as they are.
+type webSwitchBells struct {
+	Bells []struct {
+		BaseDir string `json:"basedir"`
+		// Project is empty for the basedir's own bell.
+		Project string `json:"project"`
+		Off     *bool  `json:"off"`
+	} `json:"bells"`
+}
+
+func (s site) mutedBells(muted notificationlog.Muted) mutedBells {
+	bells := mutedBells{BaseDirs: []string{}, Projects: map[string][]string{}}
+	for _, entry := range s.basedirEntries() {
+		if muted.Mutes(entry.Path, "") {
+			bells.BaseDirs = append(bells.BaseDirs, entry.ID)
+		}
+		if projects := muted.Projects[entry.Path]; len(projects) > 0 {
+			bells.Projects[entry.ID] = projects
+		}
+	}
+	return bells
 }
 
 // inboxBasedirs maps the basedir IDs a page names to their paths; an unknown
@@ -56,10 +91,10 @@ func (s site) inboxBasedirs(ids []string) (map[string]string, error) {
 	return paths, nil
 }
 
-// handleNotifications serves the recorded notifications of the basedirs
-// named by the comma-separated basedirs parameter, newest first, each after
-// its basedir's cleared cursor and rendered with its project's current
-// browser settings, with those basedirs' cursors.
+// handleNotifications serves the recorded notifications of the listed
+// basedirs whose bells are on, newest first, each after its basedir's cleared
+// cursor and rendered with its project's current browser settings, with the
+// basedirs' cursors and the bells that are off.
 func (s site) handleNotifications(writer http.ResponseWriter, request *http.Request) {
 	if request.Method != http.MethodGet {
 		methodNotAllowed(writer)
@@ -69,13 +104,9 @@ func (s site) handleNotifications(writer http.ResponseWriter, request *http.Requ
 		http.Error(writer, "this server keeps no notification history", http.StatusNotFound)
 		return
 	}
-	var ids []string
-	if value := request.URL.Query().Get("basedirs"); value != "" {
-		ids = strings.Split(value, ",")
-	}
-	selected, err := s.inboxBasedirs(ids)
+	muted, err := s.NotificationLog.Muted()
 	if err != nil {
-		writeWebError(writer, err)
+		http.Error(writer, err.Error(), http.StatusInternalServerError)
 		return
 	}
 	inbox, err := s.NotificationLog.State()
@@ -88,14 +119,13 @@ func (s site) handleNotifications(writer http.ResponseWriter, request *http.Requ
 		http.Error(writer, "read notification history: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
-	response := inboxResponse{Entries: []inboxEntry{}, inboxCursors: inboxCursors{BaseDirs: map[string]notificationlog.Cursors{}}, Problems: problems}
-	for id, path := range selected {
-		response.BaseDirs[id] = inbox.For(path)
+	response := inboxResponse{Entries: []inboxEntry{}, inboxCursors: inboxCursors{BaseDirs: map[string]notificationlog.Cursors{}}, Problems: problems, Muted: s.mutedBells(muted), CanSwitch: s.AllowControl}
+	for _, entry := range s.basedirEntries() {
+		response.BaseDirs[entry.ID] = inbox.For(entry.Path)
 	}
 	shown := make([]notificationlog.Record, 0, len(records))
-	for _, record := range records {
-		id := s.mountedID(record.BaseDir)
-		if _, ok := selected[id]; ok && record.Cursor().After(inbox.For(record.BaseDir).Cleared) {
+	for _, record := range muted.Unmuted(records) {
+		if _, ok := response.BaseDirs[s.mountedID(record.BaseDir)]; ok && record.Cursor().After(inbox.For(record.BaseDir).Cleared) {
 			shown = append(shown, record)
 		}
 	}
@@ -160,4 +190,55 @@ func (s site) handleNotificationState(writer http.ResponseWriter, request *http.
 		response.BaseDirs[id] = inbox.For(path)
 	}
 	writeWebJSON(writer, response)
+}
+
+// handleNotificationBells switches the bells the request names and answers
+// those that are then off.
+func (s site) handleNotificationBells(writer http.ResponseWriter, request *http.Request) {
+	if request.Method != http.MethodPost {
+		methodNotAllowed(writer)
+		return
+	}
+	if !s.AllowControl {
+		forbiddenReadOnly(writer)
+		return
+	}
+	if s.NotificationLog == nil {
+		http.Error(writer, "this server keeps no notification history", http.StatusNotFound)
+		return
+	}
+	decoder := json.NewDecoder(request.Body)
+	decoder.DisallowUnknownFields()
+	var body webSwitchBells
+	if err := decoder.Decode(&body); err != nil {
+		writeWebError(writer, err)
+		return
+	}
+	ids := make([]string, 0, len(body.Bells))
+	for _, bell := range body.Bells {
+		if bell.Off == nil {
+			writeWebError(writer, errors.New("off is required for every bell"))
+			return
+		}
+		if bell.Project != "" && !state.IsValidPathElement(bell.Project) {
+			writeWebError(writer, fmt.Errorf("invalid project name %q", bell.Project))
+			return
+		}
+		ids = append(ids, bell.BaseDir)
+	}
+	paths, err := s.inboxBasedirs(ids)
+	if err != nil {
+		writeWebError(writer, err)
+		return
+	}
+	bells := make([]notificationlog.Bell, 0, len(body.Bells))
+	for _, bell := range body.Bells {
+		bells = append(bells, notificationlog.Bell{BaseDir: paths[bell.BaseDir], Project: bell.Project, Off: *bell.Off})
+	}
+	muted, err := s.NotificationLog.SetBells(bells)
+	if err != nil {
+		http.Error(writer, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	writeWebJSON(writer, map[string]mutedBells{"muted": s.mutedBells(muted)})
 }

@@ -137,7 +137,7 @@ func (s site) changeSchedule(writer http.ResponseWriter, request *http.Request) 
 		for _, value := range []struct {
 			given *string
 			key   *string
-		}{{body.Interval, &spec.Interval}, {body.At, &spec.At}, {body.Notify, &spec.Notify}} {
+		}{{body.Interval, &spec.Interval}, {body.At, &spec.At}} {
 			if value.given != nil {
 				*value.key = *value.given
 			}

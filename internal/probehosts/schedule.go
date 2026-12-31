@@ -52,9 +52,7 @@ type Schedule struct {
 	Checks          Checks        `json:"checks"`
 	Interval        time.Duration `json:"-"`
 	// At is the time of day of a daily round, in place of Interval.
-	At string `json:"at,omitempty"`
-	// Notify is the Notify of its rounds' runs.
-	Notify       string        `json:"notify,omitempty"`
+	At           string        `json:"at,omitempty"`
 	PendingLimit time.Duration `json:"-"`
 	Concurrency  int           `json:"concurrency"`
 }
@@ -82,7 +80,6 @@ type Spec struct {
 	Paths           []string `toml:"paths" json:"paths,omitempty"`
 	Interval        string   `toml:"interval" json:"interval,omitempty"`
 	At              string   `toml:"at" json:"at,omitempty"`
-	Notify          string   `toml:"notify" json:"notify,omitempty"`
 	PendingLimit    string   `toml:"pending_limit" json:"pending_limit,omitempty"`
 	Concurrency     *int     `toml:"concurrency" json:"concurrency,omitempty"`
 }
@@ -95,7 +92,7 @@ func (schedule Schedule) Spec() Spec {
 		Name: schedule.Name, Enabled: &enabled, Executor: schedule.Executor, Hosts: schedule.Hosts, Partition: schedule.Partition, Queue: schedule.Queue,
 		ExcludeHosts: schedule.ExcludeHosts, ExecutorOptions: schedule.ExecutorOptions, RequireCUDA: schedule.Checks.RequireCUDA, RequireCUDAInit: schedule.Checks.RequireCUDAInit, RequireFree: schedule.Checks.RequireFree,
 		RequireWritable: schedule.Checks.RequireWritable, RequireReadable: schedule.Checks.RequireReadable, Paths: schedule.Checks.Paths,
-		Interval: schedulefile.Interval(schedule.When()), At: schedule.At, Notify: schedule.Notify, Concurrency: &concurrency,
+		Interval: schedulefile.Interval(schedule.When()), At: schedule.At, Concurrency: &concurrency,
 	}
 	if schedule.PendingLimit > 0 {
 		spec.PendingLimit = schedulefile.FormatDuration(schedule.PendingLimit)
@@ -146,9 +143,6 @@ func (schedule Schedule) Validate() error {
 		return err
 	}
 	if err := schedule.Request("-").Validate(); err != nil {
-		return err
-	}
-	if err := schedulefile.ValidateNotify(schedule.Notify); err != nil {
 		return err
 	}
 	if schedule.At != "" {
@@ -215,7 +209,7 @@ func (entry Spec) schedule(index int) (Schedule, error) {
 			RequireCUDA: entry.RequireCUDA, RequireCUDAInit: entry.RequireCUDAInit, RequireFree: entry.RequireFree,
 			RequireWritable: entry.RequireWritable, RequireReadable: entry.RequireReadable, Paths: entry.Paths,
 		},
-		At: entry.At, Notify: entry.Notify, Interval: DefaultInterval, PendingLimit: DefaultPendingLimit, Concurrency: DefaultConcurrency,
+		At: entry.At, Interval: DefaultInterval, PendingLimit: DefaultPendingLimit, Concurrency: DefaultConcurrency,
 	}
 	label := fmt.Sprintf("schedule %d", index+1)
 	if entry.Name != "" {
@@ -288,8 +282,6 @@ const header = `# Scheduled host probes of this state directory, which rotari we
 #   paths             report these directories' file systems
 #   interval          from one round's start to the next (default "6h"); or
 #   at                one round a day at this time of this host, "02:00"
-#   notify            "always" or "never" instead of what notifications.toml
-#                     selects of a round's end
 #   pending_limit     a probe not started by then is removed ("10m");
 #                     not for ssh or local
 #   concurrency       probe jobs of the project at once (default 2)
@@ -368,9 +360,6 @@ func Marshal(schedules Schedules) []byte {
 			fmt.Fprintf(&out, "at = %s\n", quote(schedule.At))
 		} else if schedule.Interval != DefaultInterval {
 			fmt.Fprintf(&out, "interval = %s\n", quote(schedulefile.FormatDuration(schedule.Interval)))
-		}
-		if schedule.Notify != "" {
-			fmt.Fprintf(&out, "notify = %s\n", quote(schedule.Notify))
 		}
 		// ssh and local take none, and refuse one when read.
 		if schedule.PendingLimit != DefaultPendingLimit && TakesPendingLimit(schedule.Executor) {

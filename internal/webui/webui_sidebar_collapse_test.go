@@ -22,6 +22,7 @@ function esc(value) { return String(value); }
 function basedirURL(id, path) { return "/_basedir/" + id + path; }
 function idIconHTML() { return ""; }
 function basedirIconKey() { return ""; }
+function projectBellHTML() { return ""; }
 function sidebarRunLinksHTML() { return '<a class="sidebar-run">run-1</a>'; }
 ` + webAppCoreJS[start:end] + `
 const entry = {id: "basedir-1"};
@@ -57,7 +58,7 @@ func TestWebBrandLinksHomeAndBasedirCrumbLinksAllProjects(t *testing.T) {
 }
 
 func TestJobsSidebarShowsGlobalNotificationToggleOnly(t *testing.T) {
-	html := jobsHTMLWithSession("/_basedir/base-1/", nil, nil, jobsSelection{}, true, true, "session")
+	html := jobsHTML("/_basedir/base-1/", nil, nil, jobsSelection{}, true, true)
 	if !strings.Contains(html, `id="notify-toggle"`) {
 		t.Fatal("Recent jobs sidebar is missing the global notification toggle")
 	}

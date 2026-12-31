@@ -64,7 +64,7 @@ func TestInterruptedDeliveryUsesSavedSettingsAndSelectedChannels(t *testing.T) {
 			event.Interruption = &model.RunInterruption{Message: "signal SIGTERM", Recovery: "check jobs before rotari unlock"}
 			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 			defer cancel()
-			if err := DeliverInterrupted(ctx, paths, event, test.webhook); err != nil {
+			if err := DeliverInterrupted(ctx, t.TempDir(), paths, event, test.webhook); err != nil {
 				t.Fatal(err)
 			}
 			deliver := test.enabled && test.snapshotted

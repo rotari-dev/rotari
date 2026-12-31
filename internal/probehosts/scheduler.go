@@ -112,7 +112,7 @@ func (kind *Kind) start(baseDir string, schedule Schedule, paths state.ProjectPa
 	}
 	var round Round
 	if err == nil {
-		plan.Schedule, plan.Notify = schedule.Name, schedule.Notify
+		plan.Schedule = schedule.Name
 		round, err = submit(plan, kind.rotariPath, paths)
 	}
 	if err != nil {

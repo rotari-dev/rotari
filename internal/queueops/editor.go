@@ -19,6 +19,9 @@ type Editor struct {
 	NewJobID func() string
 	// UnregisterRun removes a deleted run from the run registry.
 	UnregisterRun func(runID string) error
+	// ForgetBell turns a deleted project's notification bell back on; nil
+	// leaves the bells alone.
+	ForgetBell func(baseDir, project string) error
 	// RegisterBaseDir records a basedir in which an applied add or copy
 	// wrote a queue, so that discovery across basedirs finds the project.
 	RegisterBaseDir func(baseDir string) error

@@ -175,7 +175,7 @@ func TestSchedulesTakeEveryExecutor(t *testing.T) {
 func TestSavedSchedulesAreReadBack(t *testing.T) {
 	for _, spec := range []Spec{
 		{Name: "a", Executor: "local"},
-		{Name: "a", Executor: "ssh", Hosts: []string{"n1"}, At: "02:00", Notify: "never"},
+		{Name: "a", Executor: "ssh", Hosts: []string{"n1"}, At: "02:00"},
 		{Name: "a", Executor: "slurm", Partition: "gpu", PendingLimit: "20m", Interval: "1d"},
 	} {
 		dir := t.TempDir()
@@ -187,7 +187,7 @@ func TestSavedSchedulesAreReadBack(t *testing.T) {
 			t.Errorf("%s: read back as %+v", spec.Executor, overview)
 			continue
 		}
-		if got := overview.Schedules[0]; got.At != spec.At || got.Notify != spec.Notify || got.PendingLimit != spec.PendingLimit && spec.PendingLimit != "" {
+		if got := overview.Schedules[0]; got.At != spec.At || got.PendingLimit != spec.PendingLimit && spec.PendingLimit != "" {
 			t.Errorf("%s: read back as %+v", spec.Executor, got.Spec)
 		}
 	}

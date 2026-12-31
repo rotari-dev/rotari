@@ -82,7 +82,7 @@ func writeSchedulerStatus(jobDir, state string) {
 }
 
 func siteFor(baseDir string) site {
-	return site{Options: testOptions(baseDir, true), notificationSession: newNotificationSession()}
+	return site{Options: testOptions(baseDir, true)}
 }
 
 func testSite() site {
@@ -2324,7 +2324,7 @@ func TestWebSidebarLazilyListsProjectsInOtherBasedirs(t *testing.T) {
 	options.BaseDirs = []string{otherBaseDir}
 	pagePath := filepath.Join(t.TempDir(), "index.html")
 	statePath := filepath.Join(t.TempDir(), "state.json")
-	if err := os.WriteFile(pagePath, []byte((site{Options: options, notificationSession: newNotificationSession()}).webHTML()), 0o600); err != nil {
+	if err := os.WriteFile(pagePath, []byte((site{Options: options}).webHTML()), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	data, err := json.Marshal(webprojection.State{BaseDir: rootBaseDir, Queues: []webprojection.QueueState{{QueueName: "root-project", Runs: []webprojection.Run{}}}})
@@ -2342,6 +2342,8 @@ const { JSDOM, VirtualConsole } = require('jsdom');
 const html = fs.readFileSync(process.argv[1], 'utf8');
 const state = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
 const rootID = process.argv[4];
+const muted = {basedirs: [], projects: {}};
+const settle = () => new Promise(resolve => setTimeout(resolve, 10));
 const requests = [];
 const errors = [];
 const virtualConsole = new VirtualConsole();
@@ -2353,10 +2355,19 @@ const dom = new JSDOM(html, {
 	beforeParse(window) {
 		window.CanvasRenderingContext2D = function () {};
 		window.HTMLCanvasElement.prototype.getContext = () => ({font: "", measureText: text => ({width: text.length * 8})});
-		window.fetch = async url => {
+		window.fetch = async (url, init) => {
 			requests.push(String(url));
 			if (url === '/api/state') return {ok: true, json: async () => state};
 			if (url === '/api/projects?basedir_id=' + process.argv[3]) return {ok: true, json: async () => ({projects: ['other-project']})};
+			if (url === '/api/notifications') return {ok: true, json: async () => ({entries: [], basedirs: {}, muted: structuredClone(muted), can_switch: true})};
+			if (url === '/api/notifications/bells') {
+				for (const {basedir, project, off} of JSON.parse(init.body).bells) {
+					const names = project === undefined ? muted.basedirs : (muted.projects[basedir] ??= []);
+					if (names.includes(project ?? basedir)) names.splice(names.indexOf(project ?? basedir), 1);
+					if (off) names.push(project ?? basedir);
+				}
+				return {ok: true, json: async () => ({muted: structuredClone(muted)})};
+			}
 			throw new Error('unexpected fetch: ' + url);
 		};
 		window.setInterval = () => 1;
@@ -2373,7 +2384,7 @@ setTimeout(async () => {
 		let root = dom.window.document.querySelector(rootSelector);
 		assert(root && !root.querySelector(':scope > .basedir-contents').hidden, 'startup basedir should start expanded');
 		assert(dom.window.document.querySelectorAll('.basedir-notification-toggle:not(:checked)').length === 0, 'every basedir should be monitored by default');
-		assert(root.querySelector('.basedir-bell')?.title === 'Disable notifications', 'enabled basedir bell should explain how to disable notifications');
+		assert(root.querySelector('.basedir-bell')?.title.includes('turn them off'), 'enabled basedir bell should explain how to disable notifications');
 		const activeNotificationToggle = root.querySelector('.basedir-notification-toggle');
 		activeNotificationToggle.click();
 		assert(!activeNotificationToggle.checked, 'active basedir notification monitor should be switchable off');
@@ -2382,6 +2393,15 @@ setTimeout(async () => {
 		assert(!root.querySelector('.basedir-notification-toggle').checked, 'active basedir notification monitor unexpectedly turned back on after rerender');
 		root.querySelector('.basedir-notification-toggle').click();
 		assert(root.querySelector('.basedir-notification-toggle').checked, 'active basedir notification monitor cannot be switched back on');
+		// Each project has a bell of its own.
+		const projectBell = () => dom.window.document.querySelector(rootSelector + ' .project-notification-toggle[data-project-name="root-project"]');
+		assert(projectBell()?.checked && !projectBell().closest('.basedir-bell').hidden, 'project bell is missing or off');
+		projectBell().click();
+		await settle();
+		dom.window.renderSidebar(state.projects);
+		assert(!projectBell().checked && muted.projects[rootID].join() === 'root-project', 'project bell was not saved');
+		projectBell().click();
+		await settle();
 		// The heading bell turns every basedir bell on or off at once.
 		const allToggle = () => dom.window.document.querySelector('.basedir-notification-all');
 		const basedirToggles = () => [...dom.window.document.querySelectorAll('.basedir-notification-toggle')];
@@ -2391,13 +2411,15 @@ setTimeout(async () => {
 		allToggle().click();
 		assert(basedirToggles().every(toggle => toggle.checked), 'all-basedirs bell did not turn on every basedir bell');
 		assert(allToggle().checked && !allToggle().indeterminate, 'all-basedirs bell is not on after turning every basedir on');
-		assert(allToggle().closest('.basedir-bell').title === 'Disable notifications for all basedirs', 'all-basedirs bell does not explain how to disable');
-		assert([...dom.window.selectedNotificationBasedirIDs()].sort().join() === [rootID, process.argv[3]].sort().join(), 'all-basedirs selection was not saved');
+		assert(allToggle().closest('.basedir-bell').title.includes('all state directories are on'), 'all-basedirs bell does not explain how to disable');
+		await settle();
+		assert(muted.basedirs.length === 0, 'all-basedirs selection was not saved');
 		dom.window.renderSidebar(state.projects);
 		assert(basedirToggles().every(toggle => toggle.checked) && allToggle().checked, 'all-basedirs selection was lost after rerender');
 		allToggle().click();
 		assert(basedirToggles().every(toggle => !toggle.checked) && !allToggle().checked && !allToggle().indeterminate, 'all-basedirs bell did not turn off every basedir bell');
-		assert(dom.window.selectedNotificationBasedirIDs().size === 0, 'all-basedirs deselection was not saved');
+		await settle();
+		assert([...muted.basedirs].sort().join() === [rootID, process.argv[3]].sort().join(), 'all-basedirs deselection was not saved');
 		dom.window.document.querySelector(rootSelector + ' .basedir-notification-toggle').click();
 		assert(allToggle().indeterminate, 'all-basedirs bell does not follow a single basedir bell');
 		root = dom.window.document.querySelector(rootSelector);
@@ -2471,7 +2493,7 @@ func TestWebJobsPageTogglesAllBasedirNotifications(t *testing.T) {
 const fs = require('fs');
 const { JSDOM, VirtualConsole } = require('jsdom');
 const html = fs.readFileSync(process.argv[1], 'utf8');
-const requests = [];
+const muted = {basedirs: [], projects: {}};
 const errors = [];
 const virtualConsole = new VirtualConsole();
 virtualConsole.on('jsdomError', error => errors.push(error.stack || String(error)));
@@ -2480,8 +2502,14 @@ const dom = new JSDOM(html, {
 	url: 'http://127.0.0.1/jobs/',
 	virtualConsole,
 	beforeParse(window) {
-		window.fetch = async url => {
-			requests.push(String(url));
+		window.fetch = async (url, init) => {
+			if (String(url).startsWith('/api/notifications')) {
+				for (const {basedir, off} of init?.body ? JSON.parse(init.body).bells : []) {
+					muted.basedirs = muted.basedirs.filter(id => id !== basedir);
+					if (off) muted.basedirs.push(basedir);
+				}
+				return {ok: true, json: async () => ({entries: [], basedirs: {}, muted: structuredClone(muted), can_switch: true})};
+			}
 			return {ok: true, text: async () => '<table></table>'};
 		};
 		window.setInterval = () => 1;
@@ -2502,13 +2530,11 @@ setTimeout(async () => {
 		all.click();
 		await new Promise(resolve => setTimeout(resolve, 0));
 		assert(toggles.every(toggle => toggle.checked) && all.checked && !all.indeterminate, 'all-basedirs bell did not turn on every basedir bell');
-		const inboxReads = requests.filter(url => url.startsWith('/api/notifications?')).map(url => new URLSearchParams(url.split('?')[1]).get('basedirs').split(','));
-		assert(inboxReads.some(ids => ids.includes(other.dataset.basedirId)), 'newly monitored basedir was not read into the inbox');
-		const key = Object.keys(dom.window.localStorage).find(name => name.startsWith('rotari-notification-basedirs:'));
-		assert(JSON.parse(dom.window.localStorage.getItem(key)).length === 2, 'all-basedirs selection was not saved');
+		assert(muted.basedirs.length === 0, 'all-basedirs selection was not saved');
 		all.click();
 		assert(toggles.every(toggle => !toggle.checked) && !all.checked, 'all-basedirs bell did not turn off every basedir bell');
-		assert(JSON.parse(dom.window.localStorage.getItem(key)).length === 0, 'all-basedirs deselection was not saved');
+		await new Promise(resolve => setTimeout(resolve, 0));
+		assert(muted.basedirs.length === 2, 'all-basedirs deselection was not saved');
 		other.click();
 		assert(all.indeterminate, 'all-basedirs bell does not follow a single basedir bell');
 		if (errors.length) throw new Error(errors.join('\n'));
@@ -3636,8 +3662,7 @@ func TestWebJobsPageShowsRecentJobs(t *testing.T) {
 		`aria-label="Toggle projects"`,
 		`data-action="toggleJobsSidebar"`,
 		`class="basedir-notification-toggle"`,
-		`data-change-action="toggleJobsNotificationBasedir"`,
-		`rotari-notification-basedirs`,
+		`data-change-action="toggleNotificationBell"`,
 		`class="sidebar-project-link basedir-path"`,
 		`href="/project/demo"`,
 		`class="brand-icon"`,
@@ -4851,10 +4876,10 @@ func TestSettingsSayWhichRotariServes(t *testing.T) {
 	about := About{Version: "rotari v9 <b>", Executable: "/opt/r <x>/rotari"}
 	pages := map[string]func(About) string{
 		"application": func(about About) string {
-			return composeWebPage(livePage{nonce: "n", about: about}, nil, false, "", "")
+			return composeWebPage(livePage{nonce: "n", about: about}, nil, false, "")
 		},
 		"recent jobs": func(about About) string {
-			return jobsPage(livePage{nonce: "n", about: about}, newJobsView("/", nil, nil, jobsSelection{}, true, false, ""))
+			return jobsPage(livePage{nonce: "n", about: about}, newJobsView("/", nil, nil, jobsSelection{}, true, false))
 		},
 	}
 	for name, page := range pages {

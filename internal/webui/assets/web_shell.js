@@ -102,15 +102,12 @@
     showRunReport: (el) => showRunReport(el),
     startArtifactLaunch: (_, args) => startArtifactLaunch(...args),
     stopLaunch: (_, args) => stopLaunch(...args),
-    toggleAllJobsNotificationBasedirs: (el) =>
-      toggleAllJobsNotificationBasedirs(el),
-    toggleAllNotificationBasedirs: (el) => toggleAllNotificationBasedirs(el),
+    toggleAllNotificationBells: (el) => toggleAllNotificationBells(el),
     toggleArtifactMarkdown: () => toggleArtifactMarkdown(),
     toggleDrawer: () => toggleDrawer(),
-    toggleJobsNotificationBasedir: (el) => toggleJobsNotificationBasedir(el),
     toggleJobsNotifications: () => toggleJobsNotifications(),
     toggleJobsSidebar: (el) => toggleJobsSidebar(el),
-    toggleNotificationBasedir: (el) => toggleNotificationBasedir(el),
+    toggleNotificationBell: (el) => toggleNotificationBell(el),
     toggleReportRedaction: () => toggleReportRedaction(),
     toggleReportSource: () => toggleReportSource(),
     toggleRunNotifications: () => toggleRunNotifications(),
@@ -10399,13 +10396,142 @@ function shellWord(value) {
     setMenuOpen(document.getElementById("settings-panel")?.hidden ?? false);
   window.closeSettingsMenu = () => setMenuOpen(false);
 
-  // The inbox shows the notifications runs recorded for the selected
-  // basedirs, read from /api/notifications on every 2-second poll. Each
+  // The bells of basedirs and projects, kept by the server for every page: off
+  // stops the inbox, desktop notifications, the Webhook, and the notification
+  // command. bells is null until the first answer of /api/notifications, and
+  // stays so on a page without an inbox, whose bells stay hidden.
+  let bells = null;
+  let bellsCanSwitch = false;
+  // bellSwitches counts the switches begun, and bellSaves those not answered
+  // yet: an answer from before one, or during it, must not switch it back.
+  let bellSwitches = 0;
+  let bellSaves = 0;
+  const bellIsOff = (id, project) =>
+    project === undefined
+      ? bells.basedirs.includes(id)
+      : (bells.projects[id] || []).includes(project);
+  const setBell = (id, project, off) => {
+    const names = (
+      project === undefined ? bells.basedirs : bells.projects[id] || []
+    ).filter((name) => name !== (project ?? id));
+    if (off) names.push(project ?? id);
+    if (project === undefined) bells.basedirs = names;
+    else bells.projects[id] = names;
+  };
+  const basedirBells = () => [
+    ...document.querySelectorAll(".basedir-notification-toggle"),
+  ];
+  const paintBell = (input, on, title, disabled) => {
+    input.checked = on;
+    input.disabled = disabled;
+    const label = input.closest(".basedir-bell");
+    label.hidden = false;
+    // The tooltip empties the title of what it shows, so an unchanged one is
+    // left alone.
+    if (label.dataset.bellTitle === title) return;
+    label.dataset.bellTitle = title;
+    label.title = title;
+  };
+  const bellTitle = (on, what) =>
+    "Notifications of " +
+    what +
+    " are " +
+    (on ? "on" : "off") +
+    (bellsCanSwitch
+      ? ". Click to turn them " +
+        (on ? "off: Inbox, desktop, Webhook, and command." : "on.")
+      : ". This server is read-only and cannot switch them.");
+  // paintNotificationBells shows every bell on the page as it is.
+  window.paintNotificationBells = () => {
+    if (!bells) return;
+    for (const input of basedirBells()) {
+      const on = !bellIsOff(input.dataset.basedirId);
+      paintBell(
+        input,
+        on,
+        bellTitle(on, "this state directory"),
+        !bellsCanSwitch,
+      );
+    }
+    for (const input of document.querySelectorAll(
+      ".project-notification-toggle",
+    )) {
+      const { basedirId, projectName, bellNote } = input.dataset;
+      const covered = bellIsOff(basedirId);
+      const on = !covered && !bellIsOff(basedirId, projectName);
+      paintBell(
+        input,
+        on,
+        (covered
+          ? "Notifications of the whole state directory are off. Turn on its bell first."
+          : bellTitle(on, "project " + projectName)) +
+          (bellNote ? " " + bellNote : ""),
+        covered || !bellsCanSwitch,
+      );
+    }
+    const all = document.querySelector(".basedir-notification-all");
+    if (!all) return;
+    const each = basedirBells();
+    const on = each.filter((input) => input.checked).length;
+    paintBell(
+      all,
+      each.length > 0 && on === each.length,
+      bellTitle(on === each.length, "all state directories"),
+      !bellsCanSwitch,
+    );
+    all.indeterminate = on > 0 && on < each.length;
+    all.closest(".basedir-bell").hidden = each.length < 2;
+  };
+  // switchBells shows the switch at once, saves it, and puts back what could
+  // not be saved.
+  const switchBells = async (inputs, off) => {
+    if (!bells) return;
+    const changes = inputs
+      .map((input) => ({
+        basedir: input.dataset.basedirId,
+        project: input.dataset.projectName,
+        off,
+      }))
+      .filter((bell) => bellIsOff(bell.basedir, bell.project) !== off);
+    if (!changes.length) return window.paintNotificationBells();
+    changes.forEach((bell) => setBell(bell.basedir, bell.project, off));
+    window.paintNotificationBells();
+    bellSwitches++;
+    bellSaves++;
+    let problem = "";
+    let saved;
+    try {
+      const response = await fetch("/api/notifications/bells", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ bells: changes }),
+      });
+      if (response.ok) saved = (await response.json()).muted;
+      else problem = (await response.text()).trim();
+    } catch (error) {
+      problem = String(error);
+    }
+    bellSaves--;
+    if (problem)
+      changes.forEach((bell) => setBell(bell.basedir, bell.project, !off));
+    else if (!bellSaves) bells = saved;
+    window.paintNotificationBells();
+    window.refreshNotificationInbox?.();
+    if (problem) alert("Cannot switch notifications: " + problem);
+  };
+  window.toggleNotificationBell = (input) =>
+    switchBells([input], !input.checked);
+  window.toggleAllNotificationBells = (all) =>
+    switchBells(basedirBells(), !all.checked);
+
+  // The inbox shows the notifications runs recorded for the basedirs and
+  // projects whose bells are on, read from /api/notifications on every 2-second poll. Each
   // basedir has its own read and cleared cursors, shared through the server,
   // so reading or clearing moves only those of the basedirs shown; on a
   // read-only server they stay in page memory. Entries seen for the first time after the
-  // first poll of a selection are announced and passed to options.desktop;
-  // history, including that of a newly selected basedir, is not.
+  // first poll with the same bells are announced and passed to options.desktop;
+  // history, including what a bell turned on brings back, is not, whichever
+  // page switched it.
   const zeroCursor = { created_at: "", id: "" };
   const after = (a, b) =>
     a.created_at !== b.created_at ? a.created_at > b.created_at : a.id > b.id;
@@ -10418,7 +10544,7 @@ function shellWord(value) {
   let serverState = {};
   const localState = {};
   const seen = new Set();
-  let selectionKey = null;
+  let bellsKey = null;
   let inboxPanel;
   let inboxButton;
   let inboxOptions;
@@ -10521,32 +10647,31 @@ function shellWord(value) {
       }
     };
     const load = async () => {
-      const ids = [...new Set(inboxOptions.basedirIDs())].sort();
-      const key = ids.join(",");
-      const baseline = key !== selectionKey;
-      let data = { entries: [], basedirs: {} };
-      if (ids.length) {
-        let response;
-        try {
-          response = await fetch(
-            "/api/notifications?" + new URLSearchParams({ basedirs: key }),
-            { cache: "no-store" },
-          );
-        } catch (error) {
-          return; // Keep polling after temporary network failures.
-        }
-        if (!response.ok) {
-          inboxError =
-            "Cannot load notifications: " + (await response.text()).trim();
-          render();
-          return;
-        }
-        data = await response.json();
-        if (!Array.isArray(data.entries) || !data.basedirs)
-          throw new Error("unexpected response from /api/notifications");
+      const switches = bellSwitches;
+      let response;
+      try {
+        response = await fetch("/api/notifications", { cache: "no-store" });
+      } catch (error) {
+        return; // Keep polling after temporary network failures.
       }
+      if (!response.ok) {
+        inboxError =
+          "Cannot load notifications: " + (await response.text()).trim();
+        render();
+        return;
+      }
+      const data = await response.json();
+      if (!Array.isArray(data.entries) || !data.basedirs || !data.muted)
+        throw new Error("unexpected response from /api/notifications");
+      // A bell was switched meanwhile; its own answer reads the inbox again.
+      if (bellSaves || switches !== bellSwitches) return;
       inboxError = "";
-      selectionKey = key;
+      bells = data.muted;
+      bellsCanSwitch = data.can_switch === true;
+      window.paintNotificationBells();
+      const key = JSON.stringify([Object.keys(data.basedirs).sort(), bells]);
+      const baseline = key !== bellsKey;
+      bellsKey = key;
       serverState = data.basedirs;
       inboxProblems = (data.problems || []).map(
         (problem) => "Unreadable notification record: " + problem,
@@ -10600,8 +10725,7 @@ function shellWord(value) {
         inboxError = "Cannot load notifications: " + error;
         render();
       });
-    // A changed basedir selection is read at once; its history does not
-    // announce.
+    // A switched bell is followed at once.
     window.refreshNotificationInbox = poll;
     render();
     poll();

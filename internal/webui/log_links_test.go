@@ -171,7 +171,7 @@ func TestLogLinksInPage(t *testing.T) {
 	}
 	dir := t.TempDir()
 	live, static := filepath.Join(dir, "live.html"), filepath.Join(dir, "static.html")
-	if err := os.WriteFile(live, []byte(composeWebPage(livePage{nonce: "n", editor: &editorConnection{Host: "srv"}}, nil, false, "", "")), 0o600); err != nil {
+	if err := os.WriteFile(live, []byte(composeWebPage(livePage{nonce: "n", editor: &editorConnection{Host: "srv"}}, nil, false, "")), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(static, []byte(composeWebHTML(nil, false, "")), 0o600); err != nil {

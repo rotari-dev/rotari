@@ -47,7 +47,6 @@ type Spec struct {
 	Enabled  *bool  `toml:"enabled" json:"enabled"`
 	Interval string `toml:"interval" json:"interval,omitempty"`
 	At       string `toml:"at" json:"at,omitempty"`
-	Notify   string `toml:"notify" json:"notify,omitempty"`
 	// Directory is where the rounds run, as rotari run would be typed there:
 	// a queue does not say where its jobs run.
 	Directory string `toml:"directory" json:"directory"`
@@ -80,9 +79,6 @@ func (spec Spec) validate() error {
 	if !filepath.IsAbs(spec.Directory) {
 		return fmt.Errorf("invalid directory %q: want the absolute path of the directory the jobs run in", spec.Directory)
 	}
-	if err := schedulefile.ValidateNotify(spec.Notify); err != nil {
-		return err
-	}
 	_, err := spec.when()
 	return err
 }
@@ -99,8 +95,6 @@ const header = `# Queues of this state directory that rotari web runs on a sched
 #   at        one round a day at this time of this host, "02:00"; or
 #   interval  from one round's start to the next, "6h", at least "10m"
 #   directory where the jobs run, an absolute path
-#   notify    "always" or "never" instead of what notifications.toml selects
-#             of a round's end
 #   from      the project whose queue was scheduled
 `
 
@@ -136,7 +130,7 @@ func marshal(specs []Spec) []byte {
 		if !spec.on() {
 			out.WriteString("enabled = false\n")
 		}
-		for _, key := range []struct{ name, value string }{{"at", spec.At}, {"interval", spec.Interval}, {"directory", spec.Directory}, {"notify", spec.Notify}, {"from", spec.From}} {
+		for _, key := range []struct{ name, value string }{{"at", spec.At}, {"interval", spec.Interval}, {"directory", spec.Directory}, {"from", spec.From}} {
 			if key.value != "" {
 				fmt.Fprintf(&out, "%s = %s\n", key.name, strconv.Quote(key.value))
 			}

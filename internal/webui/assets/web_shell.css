@@ -371,7 +371,7 @@ main {
   font-size: 11px;
 }
 
-/* The bell is a checkbox: notify about runs in this basedir. */
+/* The bell is a checkbox: notify about runs in this basedir, or project. */
 .basedir-bell {
   position: relative;
   display: grid;
@@ -405,6 +405,34 @@ main {
 .basedir-bell:has(input:checked) {
   background: var(--accent-soft);
   color: var(--accent-text);
+}
+.basedir-bell:has(input:checked) .bell-off,
+.basedir-bell:has(input:indeterminate) .bell-off {
+  display: none;
+}
+.basedir-bell:has(input:disabled) {
+  cursor: default;
+  opacity: 0.55;
+}
+/* A project's bell is on for almost all of them, so only an off one always
+   shows; the others appear with the pointer or the focus on their row. */
+.project-bell:has(input:checked) {
+  background: none;
+}
+/* On the Scheduled page it follows the task's name. */
+.scheduled-task .project-bell {
+  display: inline-grid;
+  margin-left: 4px;
+  vertical-align: middle;
+}
+.scheduled-task .project-bell[hidden] {
+  display: none;
+}
+@media (hover: hover) {
+  .sidebar-project-row:not(:hover, :focus-within)
+    > .project-bell:has(input:checked) {
+    opacity: 0;
+  }
 }
 /* The heading bell is mixed while only some basedir bells are on. */
 .basedir-bell:has(input:indeterminate) {

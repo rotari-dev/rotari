@@ -50,10 +50,6 @@ const (
 	overviewRoute = "/projects/"
 )
 
-func newNotificationSession() string {
-	return strconv.FormatInt(time.Now().UnixNano(), 36)
-}
-
 type webGenerateConfigRequest struct {
 	QueueName string `json:"project_name"`
 	Location  string `json:"location"`
@@ -648,6 +644,7 @@ func (s site) baseHandler() http.Handler {
 	})
 	mux.HandleFunc("/api/notifications", s.handleNotifications)
 	mux.HandleFunc("/api/notifications/state", s.handleNotificationState)
+	mux.HandleFunc("/api/notifications/bells", s.handleNotificationBells)
 	mux.HandleFunc("/api/notification-config", func(writer http.ResponseWriter, request *http.Request) {
 		if request.Method != http.MethodGet {
 			methodNotAllowed(writer)
@@ -2327,7 +2324,7 @@ func (s site) generateStaticWeb(outputDir string) error {
 		return err
 	}
 	joblist.Sort(jobs)
-	jobsView := newJobsView("../", projects, jobs, selection, false, s.Notifications, s.notificationSession, staticBaseDirs)
+	jobsView := newJobsView("../", projects, jobs, selection, false, s.Notifications, staticBaseDirs)
 	jobsView.problems = jobsProblemTexts(unreadable)
 	jobsView.demo = recordings != nil
 	jobsView.demoSearch = recordings != nil && len(recordings.searches) > 0
@@ -2537,7 +2534,7 @@ func (s site) webPage(page livePage, bootstrap string) string {
 			}
 		}
 	}
-	html := composeWebPage(page, s.Executors, s.Notifications, bootstrap, s.notificationSession, basedirs)
+	html := composeWebPage(page, s.Executors, s.Notifications, bootstrap, basedirs)
 	logout := ""
 	if s.AuthEnabled {
 		logout = `<form method="post" action="/_auth/logout"><button type="submit">Sign out</button></form>`

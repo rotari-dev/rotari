@@ -47,7 +47,6 @@ func TestSchedulesAreMadeFromAQueueAndEdited(t *testing.T) {
 		"scheduled host probes":       {Name: "probe-hosts", Directory: baseDir, From: "exp", At: "02:00"},
 		"choose another name":         {Name: "exp", Directory: baseDir, From: "exp", At: "02:00"},
 		"queue of project other is e": {Name: "x", Directory: baseDir, From: "other", At: "02:00"},
-		"notify":                      {Name: "x", Directory: baseDir, From: "exp", At: "02:00", Notify: "sometimes"},
 		"want the absolute path":      {Name: "x", Directory: "work", From: "exp", At: "02:00"},
 		"invalid directory: stat":     {Name: "x", Directory: baseDir + "/gone", From: "exp", At: "02:00"},
 	} {
@@ -76,11 +75,11 @@ func TestSchedulesAreMadeFromAQueueAndEdited(t *testing.T) {
 	}
 
 	off := false
-	if err := Update(baseDir, "nightly", Change{Enabled: &off, Interval: value("6h"), Notify: value("never")}, false); err != nil {
+	if err := Update(baseDir, "nightly", Change{Enabled: &off, Interval: value("6h")}, false); err != nil {
 		t.Fatal(err)
 	}
 	changed := Inspect(baseDir, now).Schedules[0]
-	if changed.Enabled || changed.Interval != "6h" || changed.At != "" || changed.Notify != "never" || !changed.NextRoundAt.IsZero() {
+	if changed.Enabled || changed.Interval != "6h" || changed.At != "" || !changed.NextRoundAt.IsZero() {
 		t.Errorf("changed = %+v", changed)
 	}
 	if err := Update(baseDir, "nightly", Change{Interval: value("1m")}, false); err == nil {

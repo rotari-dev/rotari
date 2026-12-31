@@ -212,7 +212,7 @@ async function open(search) {
       window.fetch = async url => {
         // The inbox's own polls are not the range bar's.
         if (String(url).startsWith('/api/notifications'))
-          return { ok: true, json: async () => ({ entries: [], read: {}, cleared: {} }) };
+          return { ok: true, json: async () => ({ entries: [], basedirs: {}, muted: { basedirs: [], projects: {} } }) };
         // Nor are the top bar's: launching and sticky notes.
         if (/^\/api\/(launchers|launches|stickies)/.test(String(url)))
           return { ok: false, json: async () => ({}), text: async () => '' };
@@ -442,7 +442,7 @@ func TestJobsFiltersInBrowser(t *testing.T) {
 	}
 	htmlPath := filepath.Join(t.TempDir(), "jobs.html")
 	basedirs := []webBaseDir{{ID: "b1", Path: "/data/one", Current: true}, {ID: "b2", Path: "/data/two"}}
-	view := newJobsView("/", nil, nil, jobsSelection{From: time.Now().Add(-2 * time.Hour), To: time.Now().Add(-time.Hour)}, true, false, "", basedirs)
+	view := newJobsView("/", nil, nil, jobsSelection{From: time.Now().Add(-2 * time.Hour), To: time.Now().Add(-time.Hour)}, true, false, basedirs)
 	view.filter = jobsFilter{Groups: []string{"failed"}, ByCause: true}
 	if err := os.WriteFile(htmlPath, []byte(jobsPage(livePage{}, view)), 0o600); err != nil {
 		t.Fatal(err)
@@ -506,7 +506,7 @@ func TestJobsPageLoadsItsRowsInBrowser(t *testing.T) {
 		t.Skip("node is not installed")
 	}
 	dir := t.TempDir()
-	view := newJobsView("/", nil, nil, jobsSelection{}, true, false, "", []webBaseDir{{ID: "b1", Path: "/data/one", Current: true}})
+	view := newJobsView("/", nil, nil, jobsSelection{}, true, false, []webBaseDir{{ID: "b1", Path: "/data/one", Current: true}})
 	view.rowsURL = "rows?show=failed"
 	page := filepath.Join(dir, "jobs.html")
 	if err := os.WriteFile(page, []byte(jobsPage(livePage{terminal: true}, view)), 0o600); err != nil {

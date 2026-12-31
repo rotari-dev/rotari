@@ -87,9 +87,8 @@ type jobsView struct {
 	demo bool
 	// demoSearch is a static demo's page whose History search has recorded
 	// example searches.
-	demoSearch          bool
-	notifications       bool
-	notificationSession string
+	demoSearch    bool
+	notifications bool
 	// basedirs are the registered state directories; a static export
 	// passes its own, or none and projects instead.
 	basedirs []webBaseDir
@@ -553,8 +552,8 @@ func (s site) serveRecentJobs(writer http.ResponseWriter, request *http.Request)
 	}
 	view := jobsView{
 		homePath: homePath, selection: selection, filter: filter, live: true,
-		notifications: s.Notifications, notificationSession: s.notificationSession,
-		basedirs: entries,
+		notifications: s.Notifications,
+		basedirs:      entries,
 	}
 	// The page comes at once with a loading mark where its rows go, and asks
 	// for them at rows, beside it, with the same query: listing every state

@@ -68,8 +68,8 @@ func isolateUserSettings(masterDir, configDir string) error {
 	runNotifications.After = func(time.Duration, func()) *time.Timer { return time.NewTimer(time.Hour) }
 	// The test binary is not rotari: deliver in this process instead of
 	// starting rotari __notify.
-	startNotify = func(paths state.ProjectPaths, event notification.Event) error {
-		return notifydelivery.DeliverCommand(context.Background(), paths, event)
+	startNotify = func(masterDir string, paths state.ProjectPaths, event notification.Event) error {
+		return notifydelivery.DeliverCommand(context.Background(), masterDir, paths, event)
 	}
 	return nil
 }

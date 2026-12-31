@@ -9,7 +9,6 @@ import (
 	"github.com/rotari-dev/rotari/internal/diagnose"
 	"github.com/rotari-dev/rotari/internal/model"
 	"github.com/rotari-dev/rotari/internal/notification"
-	"github.com/rotari-dev/rotari/internal/notificationlog"
 	"github.com/rotari-dev/rotari/internal/state"
 )
 
@@ -23,6 +22,7 @@ const BatchWindow = 10 * time.Second
 type pendingBatch struct {
 	runDir      string
 	baseDir     string
+	project     string
 	notify      string
 	settings    notification.WebhookSettings
 	command     notification.CommandSettings
@@ -73,12 +73,9 @@ func NewManager(masterDir string, warnf func(string, ...any)) *Manager {
 		}
 	}
 	manager.record = func(baseDir string, events []notification.Event) error {
-		log := notificationlog.Open(masterDir)
-		if masterDir == "" {
-			var err error
-			if log, err = notificationlog.Default(); err != nil {
-				return err
-			}
+		log, err := openLog(masterDir)
+		if err != nil {
+			return err
 		}
 		return log.Append(baseDir, events)
 	}
@@ -98,13 +95,10 @@ func (manager *Manager) RunContinued(paths state.ProjectPaths, runID string, gen
 		Warn(runDir, manager.Warnf, "cannot resolve basedir for continuation notification: %v", err)
 		return
 	}
-	log := notificationlog.Open(manager.masterDir)
-	if manager.masterDir == "" {
-		log, err = notificationlog.Default()
-		if err != nil {
-			Warn(runDir, manager.Warnf, "cannot open notification log for continuation: %v", err)
-			return
-		}
+	log, err := openLog(manager.masterDir)
+	if err != nil {
+		Warn(runDir, manager.Warnf, "cannot open notification log for continuation: %v", err)
+		return
 	}
 	event := notification.NewContinuedRunEvent(paths.ProjectName, runID, generation, assumedStopped, manager.now())
 	if _, err := log.AppendOnce(baseDir, event); err != nil {
@@ -149,7 +143,7 @@ func (manager *Manager) add(paths state.ProjectPaths, runID string, event notifi
 			Warn(runDir, manager.Warnf, "cannot resolve basedir for notifications: %v", err)
 			return
 		}
-		pending = &pendingBatch{runDir: runDir, baseDir: baseDir, notify: state.RunNotify(store(), baseDir, paths.ProjectName, runID)}
+		pending = &pendingBatch{runDir: runDir, baseDir: baseDir, project: paths.ProjectName, notify: state.RunNotify(store(), baseDir, paths.ProjectName, runID)}
 		var settings notification.Settings
 		settings, pending.settingsErr = LoadRunSettings(paths, runID)
 		if pending.settingsErr != nil {
@@ -196,6 +190,13 @@ func (manager *Manager) deliver(pending *pendingBatch) {
 		Warn(pending.runDir, manager.Warnf, "cannot record notification for the Web inbox: %v", err)
 	}
 	if pending.settingsErr != nil {
+		return
+	}
+	off, err := muted(manager.masterDir, pending.baseDir, pending.project)
+	if err != nil {
+		Warn(pending.runDir, manager.Warnf, "%v", err)
+	}
+	if off {
 		return
 	}
 	batch := notification.NewBatch(pending.events, pending.settings.ChannelSettings, manager.now())

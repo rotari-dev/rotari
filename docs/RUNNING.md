@@ -1189,8 +1189,7 @@ PBS, LSF, and Grid Engine, or `hosts`; `exclude_hosts`,
 `require_writable`, `require_readable`, `paths`), and
 `interval` (default `6h`, such as `30m` or `1d`; at least 10 minutes, and
 no less than `pending_limit` plus the probes' 5-minute time limit) or `at`
-(once a day, such as `"02:00"`), `notify` (`"always"` or `"never"`, instead of
-what your notification settings say of its rounds),
+(once a day, such as `"02:00"`),
 `pending_limit` (default `10m`; not for ssh or local), `concurrency`
 (default 2), and `enabled`
 (default true). A running `rotari web` picks the file up within a minute;
@@ -1257,7 +1256,8 @@ replaces them.
   of its own, else with that of `rotari web`. The `config.toml` and
   `notifications.toml` of the project you scheduled do not apply to the
   schedule's own project; the page warns when there are some, so that you can
-  copy them.
+  copy them. To stop a schedule's notifications, turn off the bell on its row;
+  it is [the bell of its project](NOTIFICATIONS.md#turn-notifications-off-for-a-project-or-state-directory).
 - **A round that could not start,** such as when the scheduler refuses it, is
   tried again 10 minutes later. A job that fails is an ordinary failed run.
 - **What it needs:** scheduling a queue from the page needs
@@ -1273,7 +1273,6 @@ can edit both by hand; they must be yours and writable by no one else:
 name = "nightly-eval"
 at = "02:00"                  # or: interval = "6h"
 directory = "/home/me/exp"
-notify = "always"             # or "never"; leave it out for your settings
 from = "exp"                  # the project whose queue it was
 ```
 

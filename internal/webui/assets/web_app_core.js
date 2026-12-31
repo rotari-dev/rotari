@@ -585,85 +585,6 @@ function render() {
 const expandedSidebarProjects = {};
 const expandedSidebarBasedirs = {};
 const remoteProjectsByBasedir = {};
-const notificationBasedirsKey =
-  "rotari-notification-basedirs:" + "__ROTARI_NOTIFICATION_SESSION__";
-let selectedNotificationBasedirIDsState;
-// selectedNotificationBasedirIDs is the set of basedirs whose bell is on.
-// Until a bell is switched in this rotari web session, every registered
-// basedir is selected, including one registered after the page opened.
-function selectedNotificationBasedirIDs() {
-  if (selectedNotificationBasedirIDsState)
-    return selectedNotificationBasedirIDsState;
-  const stored = localStorage.getItem(notificationBasedirsKey);
-  if (stored !== null) {
-    try {
-      selectedNotificationBasedirIDsState = new Set(JSON.parse(stored));
-      return selectedNotificationBasedirIDsState;
-    } catch (error) {
-      console.warn("ignoring unreadable notification basedirs", error);
-    }
-  }
-  return new Set(registeredBasedirs.map((entry) => entry.id));
-}
-function restoreNotificationBasedirs() {
-  const selected = selectedNotificationBasedirIDs();
-  document
-    .querySelectorAll(".basedir-notification-toggle")
-    .forEach((checkbox) => {
-      checkbox.checked = selected.has(checkbox.dataset.basedirId);
-      updateNotificationTooltip(checkbox);
-    });
-  updateAllNotificationToggle();
-}
-// updateAllNotificationToggle shows the heading bell as on when every
-// basedir bell is on and as mixed when only some are.
-function updateAllNotificationToggle() {
-  const all = document.querySelector(".basedir-notification-all");
-  if (!all) return;
-  const checkboxes = [
-    ...document.querySelectorAll(".basedir-notification-toggle"),
-  ];
-  const checked = checkboxes.filter((checkbox) => checkbox.checked).length;
-  all.checked = checkboxes.length > 0 && checked === checkboxes.length;
-  all.indeterminate = checked > 0 && checked < checkboxes.length;
-  const bell = all.closest(".basedir-bell");
-  bell.hidden = checkboxes.length < 2;
-  bell.title = all.checked
-    ? "Disable notifications for all basedirs"
-    : "Enable notifications for all basedirs";
-}
-function toggleAllNotificationBasedirs(all) {
-  const selected = selectedNotificationBasedirIDs();
-  document
-    .querySelectorAll(".basedir-notification-toggle")
-    .forEach((checkbox) => {
-      checkbox.checked = all.checked;
-      if (all.checked) selected.add(checkbox.dataset.basedirId);
-      else selected.delete(checkbox.dataset.basedirId);
-      updateNotificationTooltip(checkbox);
-    });
-  selectedNotificationBasedirIDsState = selected;
-  localStorage.setItem(notificationBasedirsKey, JSON.stringify([...selected]));
-  updateAllNotificationToggle();
-  window.refreshNotificationInbox?.();
-}
-function updateNotificationTooltip(checkbox) {
-  const text = checkbox.checked
-    ? "Disable notifications"
-    : "Enable notifications";
-  const bell = checkbox.closest(".basedir-bell");
-  if (bell) bell.title = text;
-}
-function toggleNotificationBasedir(checkbox) {
-  const selected = selectedNotificationBasedirIDs();
-  if (checkbox.checked) selected.add(checkbox.dataset.basedirId);
-  else selected.delete(checkbox.dataset.basedirId);
-  selectedNotificationBasedirIDsState = selected;
-  localStorage.setItem(notificationBasedirsKey, JSON.stringify([...selected]));
-  updateNotificationTooltip(checkbox);
-  updateAllNotificationToggle();
-  window.refreshNotificationInbox?.();
-}
 function sidebarRunLinksHTML(q, isActive, activeRun, entry) {
   const basedirID = entry.id;
   const runs = orderedRuns(q);
@@ -1062,7 +983,25 @@ function basedirLabelHTML(entry) {
     : label;
 }
 const bellIconSVG =
-  '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16V11a6 6 0 1 1 12 0v5l1.5 2h-15z"></path><path d="M10 20a2 2 0 0 0 4 0"></path></svg>';
+  '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16V11a6 6 0 1 1 12 0v5l1.5 2h-15z"></path><path d="M10 20a2 2 0 0 0 4 0"></path><path class="bell-off" d="M4 3l16 18"></path></svg>';
+// projectBellHTML is the switch that notifies about runs in one project. note
+// is added to its title. It stays hidden until paintNotificationBells
+// (web_shell.js) knows whether it is on.
+function projectBellHTML(basedirID, project, note = "") {
+  return (
+    '<label class="basedir-bell project-bell" hidden><input class="project-notification-toggle" type="checkbox" data-basedir-id="' +
+    esc(basedirID) +
+    '" data-project-name="' +
+    esc(project) +
+    '" data-bell-note="' +
+    esc(note) +
+    '" aria-label="Notify about runs in project ' +
+    esc(project) +
+    '" data-change-action="toggleNotificationBell" />' +
+    bellIconSVG +
+    "</label>"
+  );
+}
 function sidebarProjectLink(name, entry, active) {
   return (
     '<div class="sidebar-project-row"><span class="sidebar-toggle-placeholder" aria-hidden="true"></span><a class="sidebar-project-link basedir-switch' +
@@ -1072,7 +1011,9 @@ function sidebarProjectLink(name, entry, active) {
     '">' +
     idIconHTML("project", basedirIconKey(entry), name) +
     esc(name) +
-    "</a></div>"
+    "</a>" +
+    projectBellHTML(entry.id, name) +
+    "</div>"
   );
 }
 function activeSidebarProjectsHTML(entry, queues, activeProject, activeRun) {
@@ -1105,7 +1046,9 @@ function activeSidebarProjectsHTML(entry, queues, activeProject, activeRun) {
         '">' +
         idIconHTML("project", basedirIconKey(entry), projectName) +
         esc(projectName) +
-        '</a></div><div class="sidebar-runs"' +
+        "</a>" +
+        projectBellHTML(entry.id, projectName) +
+        '</div><div class="sidebar-runs"' +
         (expanded ? "" : " hidden") +
         ">" +
         runsHTML +
@@ -1153,9 +1096,9 @@ function sidebarBasedirHTML(
     basedirURL(entry.id, overviewPath()) +
     '">' +
     basedirLabelHTML(entry) +
-    '</a><label class="basedir-bell" title="Enable notifications"><input class="basedir-notification-toggle" type="checkbox" data-basedir-id="' +
+    '</a><label class="basedir-bell" hidden><input class="basedir-notification-toggle" type="checkbox" data-basedir-id="' +
     entry.id +
-    '" aria-label="Notify about runs in this basedir" data-change-action="toggleNotificationBasedir" />' +
+    '" aria-label="Notify about runs in this basedir" data-change-action="toggleNotificationBell" />' +
     bellIconSVG +
     '</label></div><div class="sidebar-projects basedir-contents project-list"' +
     (isExpanded ? ">" : " hidden>") +
@@ -1220,7 +1163,7 @@ function renderSidebar(queues) {
       ),
     )
     .join("");
-  restoreNotificationBasedirs();
+  window.paintNotificationBells();
   if (!sidebar.dataset.scrollStored) {
     sidebar.dataset.scrollStored = "true";
     sidebar.addEventListener(

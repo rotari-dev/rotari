@@ -791,13 +791,13 @@ They are four ways to see the same events: job results (after their retries end)
 
 Yes. Runs record their job results and completion, and the live Web UI shows them in its **Inbox (N)**; a browser that allows it also shows desktop notifications. Nothing is sent to an external service. See [Notifications](NOTIFICATIONS.md#browser-notifications).
 
-### What do the bell icons next to the basedirs do?
+### How do I turn off notifications for one project or basedir?
 
-A bell selects a basedir for the Inbox and desktop notifications; it does not change what is recorded. Every run records its notifications whatever the bells say, so turning a bell on shows that basedir's recorded entries, including older unread ones, without popping them up. The main Web UI always includes the basedir it shows, plus the basedirs whose bell is on; Recent jobs shows only the basedirs whose bell is on. The bell beside **Registered basedirs** turns all of them on or off. Every registered basedir starts selected, and the selection lasts until `rotari web` restarts. Webhooks and `rotari notifications` ignore the bells.
+Click its bell in the Web UI's sidebar. While a project's bell is off, nothing about its runs reaches the Inbox, desktop notifications, Webhooks, or the notification command; a basedir's bell covers all its projects. Every bell starts on, and the bell beside **Registered basedirs** switches all basedirs. The bells are kept in the master directory, so they stay after `rotari web` restarts, are the same in every browser, and also apply while no Web UI runs. Runs still record their notifications, so turning a bell on again shows the recent ones in the Inbox without popping them up. See [Notifications](NOTIFICATIONS.md#turn-notifications-off-for-a-project-or-state-directory).
 
 ### Why did an entry appear in the Inbox without a desktop notification?
 
-Desktop notifications show only entries that arrive while the page is open. Entries already recorded when the page loads, or when you turn on a basedir's bell, enter the Inbox quietly. A pop-up also needs the browser's permission, the **Notification on** toggle, and HTTPS or a `localhost` address; the toggle's tooltip says which is missing. The Inbox needs none of these.
+Desktop notifications show only entries that arrive while the page is open. Entries already recorded when the page loads, or when a bell is turned on, enter the Inbox quietly. A pop-up also needs the browser's permission, the **Notification on** toggle, and HTTPS or a `localhost` address; the toggle's tooltip says which is missing. The Inbox needs none of these.
 
 ### Do notifications work in VS Code's internal browser?
 

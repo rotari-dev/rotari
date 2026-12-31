@@ -2540,7 +2540,8 @@ Covered by [conformance/02-lifecycle/cancel_test.go](../conformance/02-lifecycle
   known to the master directory or only the one `--basedir` names, and of one
   project when `PROJECT` or `--project-name` names it (not both; a name with
   `/` or `\` is refused). `--since DURATION` (default `1d`) bounds the
-  records' age. It reads the inbox's read cursor of each entry's basedir
+  records' age. It leaves out records whose bell is off (NOT-13), saying on
+  stderr how many. It reads the inbox's read cursor of each entry's basedir
   (WEB-21), marks the entry unread after it, and lists only those with
   `--unread`, but never writes the inbox state. `--json` prints `created_at`,
   `id`, `basedir`, `project`, `run_id`,
@@ -2759,6 +2760,25 @@ Covered by [conformance/02-lifecycle/cancel_test.go](../conformance/02-lifecycle
   Implemented in [notification/event.go](../internal/notification/event.go)
   (`Includes`); covered by `TestRunNotifyOverridesTheSettings` in
   [run_notify_test.go](../conformance/05-web/run_notify_test.go).
+- **NOT-13** Every basedir and every project has a notification bell, on
+  unless switched off (WEB-106). While a project's own bell or its basedir's
+  is off, none of its notifications reaches the inbox, `rotari
+  notifications`, the desktop, the Webhook, or the `[command]`, also for a
+  run started with `--notify always` (NOT-12) and for interrupted and
+  unresponsive runs (NOT-4, NOT-6). Its runs still write their records
+  (NOT-2). An explicit sticky message follows the bell of the project it
+  names, else its basedir's. The bells that are off are kept in
+  `<masterdir>/notifications/muted.json`, changed under a lock, and read at
+  each delivery and each listing, not when a run starts, so switching one
+  also affects active runs; what was not sent is not sent later. A process
+  that resolves another master directory does not see them. When the file
+  cannot be read, delivery goes ahead with a warning in the run's
+  `notify-command.log`, and the inbox and `rotari notifications` report the
+  error. Deleting a project turns its bell back on. Implemented in
+  [notificationlog/muted.go](../internal/notificationlog/muted.go) (`Mutes`)
+  and [notifydelivery/muted.go](../internal/notifydelivery/muted.go); covered
+  by `TestNotificationBellsStopEveryChannel`,
+  `TestDeletingAProjectForgetsItsBell`, and `TestBellsStopEveryDelivery`.
 - **NOT-7** A running run whose lock names another host or PID namespace,
   and whose heartbeat's own time is at least 6 minutes (NOT-6's 5, plus a
   minute for clock skew) before the reader's clock, is marked where its

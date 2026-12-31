@@ -14,12 +14,12 @@ import (
 // startNotify delivers an event a reader found apart from it, without
 // waiting (notifydelivery.StartDetached). Tests replace it, since their
 // executable is not rotari.
-var startNotify = func(paths state.ProjectPaths, event notification.Event) error {
+var startNotify = func(masterDir string, paths state.ProjectPaths, event notification.Event) error {
 	executable, err := os.Executable()
 	if err != nil {
 		return err
 	}
-	return notifydelivery.StartDetached(executable, paths, event)
+	return notifydelivery.StartDetached(executable, masterDir, paths, event)
 }
 
 // listCoordinator lists this process as the coordinator of paths' runID in
@@ -91,7 +91,7 @@ func checkCoordinatorsAtStart(command string, args []string) {
 // rateLimited, only if this host has not checked it within
 // runwatch.Interval, so a problem is reported at most once per interval.
 func checkCoordinatorList(masterDir string, rateLimited bool) error {
-	checker, err := runwatch.NewChecker(masterDir, startNotify)
+	checker, err := runwatch.NewChecker(masterDir, notifyObservedInterruption(masterDir))
 	if err != nil {
 		return err
 	}

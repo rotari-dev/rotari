@@ -167,7 +167,7 @@ const dom = new JSDOM(fs.readFileSync(process.argv[1], 'utf8'), {
         if (scenario === 'finalize') return {ok: false, status: 409, text: async () => JSON.stringify({error: 'project changed since the planned revision'})};
         return {ok: true, text: async () => JSON.stringify({run_id: 'run-1', action: 'release', applied: true, rerun_command: 'rotari retry --run-id run-1'})};
       }
-      if (url.startsWith('/api/notifications')) return {ok: true, json: async () => ({entries: [], basedirs: {}})};
+      if (url.startsWith('/api/notifications')) return {ok: true, json: async () => ({entries: [], basedirs: {}, muted: { basedirs: [], projects: {} } })};
       return {ok: true, json: async () => ({base_dir: '/state', projects: []})};
     };
   },

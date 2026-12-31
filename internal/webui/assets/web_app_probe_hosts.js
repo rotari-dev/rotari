@@ -33,7 +33,6 @@ const probeHostsSpecKeys = [
   "paths",
   "interval",
   "at",
-  "notify",
   "pending_limit",
   "concurrency",
 ];
@@ -179,6 +178,11 @@ function probeHostsRows(data) {
         '" data-index="' +
         index +
         '"',
+      bell: projectBellHTML(
+        listed.basedir.id,
+        "probe-hosts",
+        "It covers every node probe of this state directory.",
+      ),
       detail: esc(probeHostsTargets(schedule)),
       where: basedirLabelHTML(listed.basedir),
       last: scheduledRunHTML(listed, "probe-hosts", schedule),
@@ -476,7 +480,6 @@ function probeHostsFormSpec(form) {
     require_readable: lines("require_readable"),
     paths: lines("paths"),
     ...scheduledWhen(form),
-    notify: text("notify"),
     pending_limit: text("pending_limit"),
     concurrency: number("concurrency"),
   };

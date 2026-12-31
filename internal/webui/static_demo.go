@@ -105,7 +105,7 @@ func staticDemoRequests(basedirID string, state webprojection.State) []string {
 	requests := []string{
 		"/api/server",
 		"/api/projects?" + url.Values{"basedir_id": {basedirID}}.Encode(),
-		"/api/notifications?" + url.Values{"basedirs": {basedirID}}.Encode(),
+		"/api/notifications",
 		"/api/stickies",
 		"/api/stickies?all_basedirs=1",
 		"/api/schedules",
@@ -395,7 +395,6 @@ func (s site) recordStaticDemo(state webprojection.State) (*staticDemoRecordings
 	options.Scheduler = periodic.New()
 	options.Scheduler.Pass()
 	live := newSite(options)
-	live.notificationSession = s.notificationSession
 	var basedirID string
 	for _, entry := range live.basedirEntries() {
 		if entry.Current {

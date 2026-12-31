@@ -59,9 +59,9 @@ func currentBasedirID(t *testing.T, e *support.Env, base string) string {
 	return ""
 }
 
-func getInbox(t *testing.T, e *support.Env, base, basedirID string) inboxResponse {
+func getInbox(t *testing.T, e *support.Env, base string) inboxResponse {
 	t.Helper()
-	response := e.HTTPGet(base + "/api/notifications?basedirs=" + basedirID)
+	response := e.HTTPGet(base + "/api/notifications")
 	var inbox inboxResponse
 	if response.Status != 200 {
 		t.Fatalf("GET /api/notifications = %d: %s", response.Status, response.Body)
@@ -82,7 +82,7 @@ func TestWebInboxShowsNotificationsRecordedWhileClosed(t *testing.T) {
 	run := e.CreateFinishedRun()
 	base := e.StartWeb()
 	id := currentBasedirID(t, e, base)
-	inbox := getInbox(t, e, base, id)
+	inbox := getInbox(t, e, base)
 	if len(inbox.Entries) != 1 {
 		t.Fatalf("entries = %+v", inbox.Entries)
 	}
@@ -102,7 +102,7 @@ func TestWebInboxShowsNotificationsRecordedWhileClosed(t *testing.T) {
 	if response := e.HTTPPostJSON(base+"/api/notifications/state", readThrough(id, entry.inboxCursor)); response.Status != 200 {
 		t.Fatalf("POST = %d: %s", response.Status, response.Body)
 	}
-	if restarted := getInbox(t, e, e.StartWeb(), id); restarted.BaseDirs[id].Read != entry.inboxCursor || len(restarted.Entries) != 1 {
+	if restarted := getInbox(t, e, e.StartWeb()); restarted.BaseDirs[id].Read != entry.inboxCursor || len(restarted.Entries) != 1 {
 		t.Fatalf("read state after a restart = %+v", restarted)
 	}
 
@@ -110,7 +110,7 @@ func TestWebInboxShowsNotificationsRecordedWhileClosed(t *testing.T) {
 	if err := os.Chtimes(filepath.Join(e.Master, "notifications", run.RunID+".jsonl"), old, old); err != nil {
 		t.Fatal(err)
 	}
-	if expired := getInbox(t, e, base, id); len(expired.Entries) != 0 {
+	if expired := getInbox(t, e, base); len(expired.Entries) != 0 {
 		t.Fatalf("an 11-day-old record is listed: %+v", expired.Entries)
 	}
 }
@@ -143,7 +143,7 @@ func TestWebInboxLinksASingleJobToItsRow(t *testing.T) {
 	base := e.StartWeb()
 	id := currentBasedirID(t, e, base)
 	links := map[string]string{}
-	for _, entry := range getInbox(t, e, base, id).Entries {
+	for _, entry := range getInbox(t, e, base).Entries {
 		links[strings.Split(strings.TrimPrefix(entry.URL, "/_basedir/"+id+"/project/"), "/")[0]] = entry.URL
 	}
 	for project, failures := range map[string]int{"plain": 1, "array": 1, "several": 2} {
@@ -222,7 +222,7 @@ const until = async (check, what) => {
     if (panel.hidden || button().textContent !== 'Inbox (0)' || !panel.querySelector('a'))
       throw Error('inbox not readable');
     await until(async () => {
-      const shared = await (await fetch(base + '/api/notifications?basedirs=' + process.argv[3], { headers: { 'X-Rotari-Token': token } })).json();
+      const shared = await (await fetch(base + '/api/notifications', { headers: { 'X-Rotari-Token': token } })).json();
       return !!shared.basedirs[process.argv[3]].read.id;
     }, 'opening the inbox did not mark it read on the server');
     if (errors.length) throw Error(errors.join('\n'));
@@ -259,10 +259,9 @@ func TestWebRecordsInterruptedRunsOnce(t *testing.T) {
 	e := support.NewEnv(t)
 	e.OrphanRun("p", "sleep 2; exit 7")
 	base := e.StartWeb()
-	id := currentBasedirID(t, e, base)
 	var inbox inboxResponse
 	support.WaitUntil(t, 15*time.Second, func() (bool, string) {
-		inbox = getInbox(t, e, base, id)
+		inbox = getInbox(t, e, base)
 		for _, entry := range inbox.Entries {
 			if entry.Title == "rotari: run interrupted" {
 				return true, ""
@@ -281,7 +280,7 @@ func TestWebRecordsInterruptedRunsOnce(t *testing.T) {
 	// Another server's first pass finds the same run and records nothing.
 	other := e.StartWeb()
 	time.Sleep(time.Second)
-	if again := getInbox(t, e, other, id); len(again.Entries) != len(inbox.Entries) {
+	if again := getInbox(t, e, other); len(again.Entries) != len(inbox.Entries) {
 		t.Fatalf("entries after another server = %+v, want %+v", again.Entries, inbox.Entries)
 	}
 }
@@ -405,10 +404,9 @@ func TestWebWaitsForAStoppedRemoteHeartbeat(t *testing.T) {
 	e := support.NewEnv(t)
 	startRemoteRun(t, e)
 	base := e.StartWeb()
-	id := currentBasedirID(t, e, base)
 	// The first pass starts before the server listens; give it time to end.
 	time.Sleep(2 * time.Second)
-	for _, entry := range getInbox(t, e, base, id).Entries {
+	for _, entry := range getInbox(t, e, base).Entries {
 		if strings.Contains(entry.Title, "interrupted") || strings.Contains(entry.Title, "unresponsive") {
 			t.Fatalf("remote run reported at once: %+v", entry)
 		}

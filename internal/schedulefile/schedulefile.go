@@ -15,7 +15,6 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/rotari-dev/rotari/internal/model"
 	"github.com/rotari-dev/rotari/internal/periodic"
 )
 
@@ -50,16 +49,6 @@ func Interval(when periodic.When) string {
 		return ""
 	}
 	return FormatDuration(when.Every)
-}
-
-// ValidateNotify checks a task's notify: "" leaves its runs to the
-// notification settings.
-func ValidateNotify(notify string) error {
-	switch notify {
-	case "", model.NotifyAlways, model.NotifyNever:
-		return nil
-	}
-	return fmt.Errorf("invalid notify %q: want %s or %s, or leave it out to do as the notification settings say", notify, model.NotifyAlways, model.NotifyNever)
 }
 
 // ParseDuration reads a duration as the file writes it: Go's units, or a
