@@ -414,6 +414,10 @@ main {
   cursor: default;
   opacity: 0.55;
 }
+/* After the row's mark of running shells, an ::after, so that the bells line up. */
+.sidebar-project-row .basedir-bell {
+  order: 1;
+}
 /* On the Scheduled page it follows the task's name. */
 .scheduled-task .project-bell {
   display: inline-grid;
