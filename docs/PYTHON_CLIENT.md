@@ -14,12 +14,17 @@ Install the package for the current platform from the static package index:
 python3 -m pip install --index-url https://rotari-dev.github.io/rotari/simple/ rotari
 ```
 
-For an unsupported platform or a source checkout, make sure `rotari` is on
-`PATH` and install the client without dependencies:
+For an unsupported platform or a source checkout, install the client without
+dependencies. It then has no executable of its own and runs the `rotari` on `PATH`,
+so build that from the same checkout:
 
 ```sh
+go build -o ~/.local/bin/rotari ./cmd/rotari   # or another directory on PATH
 python3 -m pip install --no-deps ./python
 ```
+
+The client warns once if the executable is from before the release that the package
+belongs to.
 
 ## Running commands
 

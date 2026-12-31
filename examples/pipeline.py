@@ -3,6 +3,9 @@
     pip install "pyspark>=4" wandb cloudpickle rotari   # and Java 17 or later
     python3 examples/pipeline.py --serve
 
+On a Mac, `brew install openjdk@21` gives Java, for which you then set
+JAVA_HOME=/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home
+
 1. Spark turns sensor readings into one row for each machine. Its workers are jobs.
 2. Each learning rate trains in a job of its own, and is a run in W&B.
 3. With --serve, one more job shows the best model on a web page for an hour.

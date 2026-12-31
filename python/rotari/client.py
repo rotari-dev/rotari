@@ -10,6 +10,7 @@ from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, TypeVar, overload
 
+from ._binary_version import warn_if_older
 from .generated_cli import CLI_SCHEMA
 
 if TYPE_CHECKING:
@@ -1518,6 +1519,7 @@ class Rotari:
     def _invoke(
         self, argv: Sequence[str], *, input_data: str | None = None
     ) -> CommandResult:
+        warn_if_older(self.executable, self.cwd, self.env)
         process = subprocess.run(
             list(argv),
             cwd=self.cwd,

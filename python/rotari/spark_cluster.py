@@ -46,7 +46,9 @@ def _check_java() -> None:
     version = re.search(r'version "(?:1\.)?(\d+)', shown)
     if version is None or int(version[1]) < _OLDEST_JAVA:
         first = shown.partition("\n")[0]
-        raise RuntimeError(f"{needed}; {java} is: {first}")
+        raise RuntimeError(
+            f"{needed}; {java} is: {first}. Set JAVA_HOME to the directory of a newer one."
+        )
 
 
 class SparkCluster(WorkerCluster):

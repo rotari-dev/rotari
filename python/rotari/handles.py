@@ -5,6 +5,7 @@ from __future__ import annotations
 import time
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 
+from ._binary_version import unexpected_answer
 from .client import Job, JobError, JobT, Rotari, Run
 from .functions import (
     FunctionJob,
@@ -240,11 +241,17 @@ def items_of(shown: Mapping[str, object], job: Job) -> list[Mapping]:
             "a matrix has no single job; use the jobs that list_jobs() returns"
         )
     items: Iterable[Mapping] = shown.get("jobs") or ()  # type: ignore[assignment]
-    return [
-        item
-        for item in items
-        if job.id in (item["job_id"], item["job"].get("array_group"))
-    ]
+    try:
+        return [
+            item
+            for item in items
+            if job.id in (item["job_id"], item["job"].get("array_group"))
+        ]
+    except KeyError as error:
+        client = job._project()
+        raise unexpected_answer(
+            client.executable, client.cwd, client.env, error.args[0]
+        ) from error
 
 
 def _required_items(shown: Mapping[str, object], job: Job) -> list[Mapping]:

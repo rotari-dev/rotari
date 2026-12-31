@@ -223,7 +223,8 @@ Spark's workers as the jobs of one run, and ends them after the `with` block.
 | One machine | **No.** `local[*]` already uses all its cores; see [below](#spark-on-one-machine) |
 | YARN, Kubernetes, Databricks, or another Spark cluster | **No.** Submit to it directly |
 
-It needs `pip install "pyspark>=4"` and Java 17 or later, for the jobs too:
+It needs `pip install "pyspark>=4"` and Java 17 or later, for the jobs too. If
+`java` on `PATH` is an older one, set `JAVA_HOME` to the directory of the newer:
 
 ```python
 from rotari import Rotari

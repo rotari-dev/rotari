@@ -224,7 +224,9 @@ def test_java_version_is_checked(tmp_path, monkeypatch, version, accepted):
     if accepted:
         _check_java()
     else:
-        with pytest.raises(RuntimeError, match=f"needs Java 17 or later.*{version}"):
+        with pytest.raises(
+            RuntimeError, match=f"needs Java 17 or later.*{version}.*JAVA_HOME"
+        ):
             _check_java()
 
 

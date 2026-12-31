@@ -8,6 +8,14 @@ from rotari import Job, Rotari, RotariError, Run
 from rotari.client import build_command_arguments
 
 
+@pytest.fixture(autouse=True)
+def _no_version_check():
+    """The tests here count the calls of the executable; test_binary_version.py has it."""
+
+    with patch("rotari.client.warn_if_older"):
+        yield
+
+
 def completed(stdout="", stderr="", returncode=0):
     return type(
         "Completed",
