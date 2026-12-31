@@ -1,8 +1,9 @@
 # Plan: Export a Table Viewer's Selected Rows
 
 Created: 2026-11-05
-Status: Implemented. Its browser checks are under Remaining work; see
+Status: done. Implemented. Its browser checks are under Remaining work; see
 [work-log.md](work-log.md).
+Remaining: the browser checks under Remaining work.
 Related: [keyboard row navigation](../2026-11-05-table-viewer-row-navigation/plan.md),
 which is independent of this plan.
 

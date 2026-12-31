@@ -1,7 +1,7 @@
 # Plan: Run Visibility and Client Disconnect Behavior
 
 Created: 2026-10-08
-Status: Run, job, and initiating-client status visibility implemented and validated
+Status: done. Run, job, and initiating-client status visibility implemented and validated
 
 Implementation history: [work-log.md](work-log.md).
 

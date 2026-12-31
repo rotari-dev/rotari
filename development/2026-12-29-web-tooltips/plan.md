@@ -1,7 +1,8 @@
 # Plan: Explanations under the pointer in the Web UI
 
 Created: 2026-12-29
-Status: Implemented; a help mode is undecided.
+Status: done. Implemented; a help mode is undecided.
+Remaining: a help mode is undecided.
 
 ## Purpose
 

@@ -1,8 +1,9 @@
 # Plan: Unified Run and Wait Attachment
 
 Created: 2026-10-09
-Status: Implemented for local CLI attachment flow; validation and multi-host
+Status: done. Implemented for local CLI attachment flow; validation and multi-host
 filesystem testing remain partial
+Remaining: testing on a filesystem shared by several hosts.
 
 ## Purpose
 

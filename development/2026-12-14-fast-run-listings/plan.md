@@ -1,7 +1,7 @@
 # Plan: Fast Run Listings Without Execution Probes
 
 Created: 2026-12-14
-Status: Implementation and local validation complete. See
+Status: done. Implementation and local validation complete. See
 [work-log.md](work-log.md) for the implementation and verification record.
 
 ## Problem and evidence

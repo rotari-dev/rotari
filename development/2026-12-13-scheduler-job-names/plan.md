@@ -2,7 +2,7 @@
 
 Created: 2026-12-13 (before implementation)
 Revised: 2026-12-13 — D1–D4 decided as recommended.
-Status: Implemented; see [work-log.md](work-log.md).
+Status: done. Implemented; see [work-log.md](work-log.md).
 
 First of six plans from the 2026-12-13 feedback of the user of the
 [experiment feedback](../2026-12-11-experiment-feedback/plan.md), who drives

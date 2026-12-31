@@ -1,7 +1,7 @@
 # Plan: Table Viewer Files in Their Own Windows
 
 Created: 2026-11-05
-Status: Implemented, and tried by the user in all their browsers on 2026-11-05; see
+Status: done. Implemented, and tried by the user in all their browsers on 2026-11-05; see
 [work-log.md](work-log.md).
 
 ## Purpose

@@ -1,9 +1,10 @@
 # Plan: Copying from programs with OSC 52 in the Web terminal
 
 Created: 2026-11-24
-Status: Phase 1 was done on 2026-11-25; see [Phase 1 results](#phase-1-results). Implemented on 2026-11-25 as
+Status: done. Phase 1 was done on 2026-11-25; see [Phase 1 results](#phase-1-results). Implemented on 2026-11-25 as
 the user decided that day: a query is never answered, and a copy while the setting is off is told once per page; see
 [work-log.md](work-log.md). Not done: the checks by hand in browsers.
+Remaining: the check by hand in a browser.
 Related: [Web terminal](../2026-11-05-web-terminal/plan.md),
 [fast output](../2026-11-24-terminal-flow-control/plan.md), and the two plans proposed with this one:
 [font](../2026-11-24-terminal-font/plan.md) and [Option as Meta](../2026-11-24-terminal-option-meta/plan.md)

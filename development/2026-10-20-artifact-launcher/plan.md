@@ -1,7 +1,7 @@
 # Plan: Launch commands and services from Artifacts
 
 Created: 2026-10-20
-Status: Done. All five phases are implemented; the behavior is contract
+Status: done. All five phases are implemented; the behavior is contract
 WEB-13 to WEB-17 in
 [contracts/05-web-assets-and-static-export.md](../../contracts/05-web-assets-and-static-export.md#launching-commands-on-artifacts),
 checked by [conformance/05-web/launch_test.go](../../conformance/05-web/launch_test.go).

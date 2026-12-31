@@ -1,7 +1,7 @@
 # Plan: Notice a Dead Coordinator
 
 Created: 2026-12-14 (before implementation)
-Status: Implemented and verified in `7ad8050c`; see the
+Status: done. Implemented and verified in `7ad8050c`; see the
 [work log](work-log.md). The user accepted the D1–D6 recommendations on
 2026-12-14.
 

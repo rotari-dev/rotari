@@ -1,7 +1,7 @@
 # Plan: Downloading and uploading through the terminal's Explorer
 
 Created: 2026-11-14
-Status: Implemented; see [work-log.md](work-log.md). Dragging out to the desktop and dropping from it are checked only with synthetic events; there is no browser here.
+Status: done. Implemented; see [work-log.md](work-log.md). Dragging out to the desktop and dropping from it are checked only with synthetic events; there is no browser here.
 
 ## Goal
 

@@ -1,7 +1,7 @@
 # Plan: check the documentation by asking AI chats about it
 
 Created: 2026-12-30
-Status: Done on 2026-12-30, in three rounds. To be repeated only for a release that
+Status: done on 2026-12-30, in three rounds. To be repeated only for a release that
 changes how rotari is used.
 
 ## Purpose

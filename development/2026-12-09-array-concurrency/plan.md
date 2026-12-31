@@ -1,7 +1,8 @@
 # Plan: Per-Array Concurrency Limit
 
 Created: 2026-12-09
-Status: Implemented 2026-12-09 (`0361acd8`); see [work-log.md](work-log.md). Remaining: PBS native limit unverified
+Status: done. Implemented 2026-12-09 (`0361acd8`); see [work-log.md](work-log.md). Remaining: PBS native limit unverified
+Remaining: PBS's native limit is unverified.
 
 First of six plans written on 2026-12-09 from feedback after a large Slurm
 GPU run (150-task GSS array, 20-task ASR array). The others, in the order

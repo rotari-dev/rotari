@@ -1,9 +1,10 @@
 # Plan: Web sign-in and startup evidence in `rotari bug-report`
 
 Created: 2026-11-05
-Status: Implemented in the working copy. The independent agent check remains to be run from a
+Status: done. Implemented in the working copy. The independent agent check remains to be run from a
 deliberately regressed temporary workspace; all product, contract, documentation, and automated
 test work below is complete.
+Remaining: the independent agent check.
 
 ## Goal
 

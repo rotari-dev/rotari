@@ -1,7 +1,7 @@
 # Plan: Blocks in the Web terminal
 
 Created: 2026-11-14
-Status: Phases 1–7 implemented on 2026-11-14. After them the user found Ctrl+Shift+ArrowUp / ArrowDown little
+Status: done. Phases 1–7 implemented on 2026-11-14. After them the user found Ctrl+Shift+ArrowUp / ArrowDown little
 better than scrolling, and accepted a **Commands** dropdown and copy buttons in their place (phases 8 and 9); all nine phases
 are done; the browser steps run only in CI. See [work-log.md](work-log.md).
 

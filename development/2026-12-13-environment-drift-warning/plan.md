@@ -2,7 +2,7 @@
 
 Created: 2026-12-13 (before implementation)
 Revised: 2026-12-13 — D1–D4 decided as recommended; see "Implemented".
-Status: Implemented as contract CLI-35; see [work-log.md](work-log.md).
+Status: done. Implemented as contract CLI-35; see [work-log.md](work-log.md).
 
 Second of six plans from the 2026-12-13 feedback; the list is in
 [scheduler job names](../2026-12-13-scheduler-job-names/plan.md).

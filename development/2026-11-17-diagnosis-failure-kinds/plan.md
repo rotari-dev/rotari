@@ -2,6 +2,8 @@
 
 Created: 2026-11-17
 
+Status: done.
+
 ## Purpose
 
 `model.FailureKinds` reads only a result's recorded `error` text. A job

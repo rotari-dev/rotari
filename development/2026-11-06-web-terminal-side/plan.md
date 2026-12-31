@@ -1,7 +1,7 @@
 # Plan: The Web terminal panel on the left or right
 
 Created: 2026-11-06
-Status: Done: steps 1 to 4 are implemented, the user tried the panel at a side, and the browser test's checks at a side passed
+Status: done: steps 1 to 4 are implemented, the user tried the panel at a side, and the browser test's checks at a side passed
 on CI. Follows
 [the columns plan](../2026-11-06-web-terminal-columns/plan.md), whose terms and panes this uses. Offering left and right,
 and leaving out the top, are the user's choices, and they said to go ahead with the rest as proposed. See the

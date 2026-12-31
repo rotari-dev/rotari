@@ -1,7 +1,7 @@
 # Plan: Recently viewed pages in the Web UI's sidebar
 
 Created: 2026-12-26
-Status: Implemented.
+Status: done. Implemented.
 
 ## Purpose
 

@@ -1,7 +1,8 @@
 # Plan: Review Follow-ups for Run, Wait, and Status Views
 
 Created: 2026-10-10 (work started 2026-10-09)
-Status: Review findings fixed; follow-up items below remain open
+Status: active. Review findings fixed; follow-up items below remain open
+Remaining: the follow-up items below.
 
 ## Purpose
 

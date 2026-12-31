@@ -1,7 +1,7 @@
 # Plan: Guard Every Web Control Request Against Cross-Site and Cross-User Use
 
 Created: 2026-12-15
-Status: implemented on 2026-12-15 (all phases; browser tests could not run
+Status: done. Implemented on 2026-12-15 (all phases; browser tests could not run
 here, see the work log). D2 decided by the user; D1 and D3 adopted as
 recommended.
 

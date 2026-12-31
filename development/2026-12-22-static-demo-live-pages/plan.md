@@ -2,6 +2,8 @@
 
 Created 2026-12-22.
 
+Status: done.
+
 ## Purpose
 
 The published demo (`scripts/generate-static-web.sh`, deployed by

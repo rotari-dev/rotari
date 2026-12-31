@@ -1,7 +1,7 @@
 # Plan: Delete a Whole Project
 
 **Created:** 2026-10-15
-**Status:** Phases 1–4 done. See [work-log.md](work-log.md).
+Status: done. Phases 1–4 done. See [work-log.md](work-log.md).
 
 ## Purpose
 

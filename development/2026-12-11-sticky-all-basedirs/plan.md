@@ -1,7 +1,7 @@
 # Plan: Sticky notes across basedirs
 
 Created: 2026-12-11
-Status: Implemented (see [work-log.md](work-log.md))
+Status: done. Implemented (see [work-log.md](work-log.md))
 
 ## Problem
 

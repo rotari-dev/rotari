@@ -1,7 +1,7 @@
 # Plan: Record Why an Accepted Run Stopped
 
 Created: 2026-12-15
-Status: Implemented 2026-12-15 (all phases; see [work log](work-log.md)).
+Status: done. Implemented 2026-12-15 (all phases; see [work log](work-log.md)).
 D1–D5 adopted as recommended on 2026-12-15 when the user asked to implement
 all plans. Split from
 [reliable run acceptance](../2026-12-15-reliable-run-acceptance/plan.md)

@@ -1,7 +1,7 @@
 # Plan: Read-Side Performance on NFS
 
 **Created:** 2026-10-15
-**Status:** Done. Phases 0–4 and 6 done; Phase 5 not needed after Phase 4.
+Status: done. Phases 0–4 and 6 done; Phase 5 not needed after Phase 4.
 See [work-log.md](work-log.md).
 
 ## Purpose

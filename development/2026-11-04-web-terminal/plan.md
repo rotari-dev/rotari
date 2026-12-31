@@ -1,9 +1,7 @@
 # Plan: Web UI hardening, then a built-in terminal
 
 Created: 2026-11-04
-Status: Phases 1 and 2 are done; see [the phase 2 results](#phase-2-results).
-[The gate](#gate-decide-whether-to-build-the-terminal) decides next whether phases
-3 to 5 happen at all.
+Status: superseded. Phases 1 and 2 are done; see [the phase 2 results](#phase-2-results). [The later Web terminal plan](../2026-11-05-web-terminal/plan.md) replaces phases 3 to 5.
 
 ## Goal
 

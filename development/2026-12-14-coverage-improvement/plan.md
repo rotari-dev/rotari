@@ -1,5 +1,8 @@
 # Plan: Coverage Improvement for Sonar
 
+Status: done.
+Remaining: the functions under Remaining Work.
+
 ## Overview
 Increase test coverage from 77.2% to minimum acceptable threshold by adding focused test cases for low-coverage functions in the CLI and internal packages.
 

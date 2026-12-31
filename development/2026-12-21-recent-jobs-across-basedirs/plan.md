@@ -1,7 +1,7 @@
 # Plan: Recent jobs across state directories, chosen by state
 
 Created: 2026-12-21 (before implementation)
-Status: Accepted 2026-12-21 (D1–D6 below, with the user's later change:
+Status: done. Accepted 2026-12-21 (D1–D6 below, with the user's later change:
 one Recent jobs page replaces the per-state-directory ones). Replaces the
 separate Failures page drafted the same day, which is not committed (see
 "Relation to the Failures draft").

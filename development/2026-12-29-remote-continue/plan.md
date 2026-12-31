@@ -1,9 +1,10 @@
 # Plan: Continue interrupted runs of a cluster from the local `rotari web`
 
 Created: 2026-12-29 (before implementation)
-Status: implemented 2026-12-29, except the check by hand on a real cluster.
+Status: done. Implemented 2026-12-29, except the check by hand on a real cluster.
 See the [work log](work-log.md) and "Settled while building". Depends on
 [periodic tasks](../2026-12-29-periodic-tasks/plan.md), step 1.
+Remaining: the check by hand on a real cluster.
 
 ## Purpose
 

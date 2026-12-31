@@ -1,7 +1,7 @@
 # Plan: Reliable Run Acceptance and Failure Evidence
 
 Created: 2026-12-15
-Status: Complete. The triggering fix is `5b10c874`. The follow-up work was
+Status: done. Complete. The triggering fix is `5b10c874`. The follow-up work was
 split on 2026-12-15 into one plan per feature (listed below), and every plan
 listed here was implemented the same day and merged into `main`; see each
 plan's work log. This file is an index and keeps the history of the original

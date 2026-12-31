@@ -2,7 +2,7 @@
 
 
 Created: 2026-12-14 (before implementation)
-Status: Complete; historical duration estimates are integrated into local
+Status: done. Complete; historical duration estimates are integrated into local
 `main` via `a13dda8f`. The separate Web usage page remains out of scope.
 The tag stage (CLI, Web UI/API, manifests, notifications and generated
 Python client) is committed locally at `d89e59d1`; the full local check

@@ -1,7 +1,7 @@
 # Plan: Visual Refresh of the Web UI
 
 **Created:** 2026-10-11
-**Status:** Done (2026-10-11). Phases 0–4 complete; see [work-log.md](work-log.md).
+Status: done (2026-10-11). Phases 0–4 complete; see [work-log.md](work-log.md).
 **Related:** [Recent activity view](../2026-10-11-recent-activity-view/plan.md), whose mockup the user liked and asked to carry over to the rest of the Web UI
 
 ## Purpose

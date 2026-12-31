@@ -1,7 +1,7 @@
 # Plan: Build MCP Tool Arguments From the CLI Specification
 
 Created: 2026-12-15
-Status: Implemented on 2026-12-15 (all phases); see [work-log.md](work-log.md).
+Status: done. Implemented on 2026-12-15 (all phases); see [work-log.md](work-log.md).
 Follows [resident MCP server](../2026-12-15-mcp-listen/plan.md).
 
 ## Problem

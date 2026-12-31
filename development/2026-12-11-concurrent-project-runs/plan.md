@@ -1,7 +1,7 @@
 # Plan: Concurrent Runs in One Project
 
 Created: 2026-12-11 (before implementation)
-Status: Implemented, verified, and integrated into `main` as merge `0408d348`
+Status: done. Implemented, verified, and integrated into `main` as merge `0408d348`
 (`811a6649` before a later history rewrite); pushed. Active-run job admission is deferred and
 requires separate user confirmation.
 

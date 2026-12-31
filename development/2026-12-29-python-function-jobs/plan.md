@@ -1,9 +1,10 @@
 # Plan: Python functions as jobs
 
 Created: 2026-12-29
-Status: First version implemented. Tried on a real Slurm
+Status: done. First version implemented. Tried on a real Slurm
 cluster on 2026-12-29: values, a function saved by value, and an exception came
 back from four jobs. Not tried on PBS, LSF, or SGE.
+Remaining: a trial on PBS, LSF, and SGE.
 
 ## Purpose
 

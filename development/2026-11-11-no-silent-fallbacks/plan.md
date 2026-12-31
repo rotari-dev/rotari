@@ -1,6 +1,7 @@
 # No silent fallbacks for configured values and missing basedirs
 
-Created 2026-11-11. Status: decisions settled with the user on 2026-11-11;
+Created 2026-11-11.
+Status: done. Decisions settled with the user on 2026-11-11;
 Done 2026-11-11: Phases 1 (survey), 2 (configured values, contract
 CLI-30), 3 (missing basedir, contract RES-28), 4 (static export and
 `auth-token`, WEB-3 and WEB-22), and 5 (contracts and documentation, done

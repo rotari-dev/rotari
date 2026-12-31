@@ -1,7 +1,7 @@
 # Plan: A run-style client for rotari web
 
 Created: 2026-11-13
-Status: Implemented; see [work-log.md](work-log.md). Second of the plans following [`rotari web --detach`](../2026-11-13-web-detach/plan.md); the first
+Status: done. Implemented; see [work-log.md](work-log.md). Second of the plans following [`rotari web --detach`](../2026-11-13-web-detach/plan.md); the first
 is [stopping a background rotari web](../2026-11-13-web-shutdown/plan.md), which this plan assumes.
 
 ## Goal

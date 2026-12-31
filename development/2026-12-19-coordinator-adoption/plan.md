@@ -2,12 +2,13 @@
 
 Created: 2026-12-19 (before implementation)
 
-Status: `continue` is implemented for CLI, MCP, Web, and Python, including
+Status: active. `continue` is implemented for CLI, MCP, Web, and Python, including
 local and scheduler reattachment, environment checks, generation-scoped
 notifications, and rollback. The §8 coordinator history display remains
 open: only the latest `context.recovery` is stored. Active SSH reattachment
 is deferred to phase 7; uncertain work is refused (D3). ADOPT-4 and ADOPT-5
 conformance coverage remains partial.
+Remaining: coordinator history in status views, active SSH reattachment, and the rest of the ADOPT-4 and ADOPT-5 conformance cases.
 
 Interrupted-run notices show how to preview and continue the same run
 before suggesting release (DUR-13). Registered IDs in the path-free MCP

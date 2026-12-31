@@ -4,6 +4,8 @@ Created 2026-12-30. Extends
 [Live-only pages in the static web demo](../2026-12-22-static-demo-live-pages/plan.md),
 which left the terminal out.
 
+Status: done.
+
 ## Purpose
 
 Let a visitor of the published demo see the Web UI's terminal panel: shells in

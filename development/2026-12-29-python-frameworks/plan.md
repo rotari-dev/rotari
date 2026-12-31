@@ -1,7 +1,7 @@
 # Plan: Dask, Ray, and other Python frameworks on rotari
 
 Created: 2026-12-29
-Status: All phases done on 2026-12-29.
+Status: done. All phases done on 2026-12-29.
 
 ## Purpose
 

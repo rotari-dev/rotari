@@ -1,8 +1,9 @@
 # Plan: HTCondor executor for pools with a shared filesystem
 
 Created: 2026-12-29 (before implementation)
-Status: Implemented 2026-12-29; not run on a pool of several hosts. Accepted the same day: the user took the recommendations C1–C7, and for
+Status: done. Implemented 2026-12-29; not run on a pool of several hosts. Accepted the same day: the user took the recommendations C1–C7, and for
 C8 chose to implement every phase now, leaving a real pool to whoever has one.
+Remaining: a run on a pool of several hosts.
 
 ## Purpose
 

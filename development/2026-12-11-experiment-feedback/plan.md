@@ -3,7 +3,7 @@
 Created: 2026-12-11 (before implementation)
 Revised: 2026-12-11 — item 4 integrated; item 2 decided (1a and a dry-run
 warning); item 3 implemented and being integrated from its separate thread.
-Status: Items 1, 2 (options 1a and 1d), 4, 5, and 6 done. Item 3's
+Status: done. Items 1, 2 (options 1a and 1d), 4, 5, and 6 done. Item 3's
 concurrent runs are implemented; active-run additions remain deferred.
 See [work-log.md](work-log.md) and the
 [concurrency work log](../2026-12-11-concurrent-project-runs/work-log.md).

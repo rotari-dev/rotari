@@ -1,7 +1,7 @@
 # Plan: One Expansion and One Judgement of Declared Outputs, Planned Before Acceptance
 
 Created: 2026-12-15
-Status: D3 decided (2026-12-15): shared expansion first, then the
+Status: done. D3 decided (2026-12-15): shared expansion first, then the
 persisted accepted plan. Implemented 2026-12-15: stage (B), the shared
 expansion and judgement (phases 1, 2, and 4), then stage (A) (phase 3).
 See the [work log](work-log.md). D1, D2, D2b, and D2c: adopted the

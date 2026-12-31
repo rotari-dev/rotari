@@ -1,7 +1,7 @@
 # Plan: One Shared Measurement of an Attempt, Tolerant of One Bad Attempt
 
 Created: 2026-12-15
-Status: Implemented on 2026-12-15 (all phases); see
+Status: done. Implemented on 2026-12-15 (all phases); see
 [work-log.md](work-log.md). Follows
 [run page usage](../2026-12-15-run-page-usage/plan.md) and
 [GPU time by tag](../2026-12-14-gpu-time-by-tag/plan.md).

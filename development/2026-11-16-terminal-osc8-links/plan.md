@@ -1,7 +1,7 @@
 # Plan: OSC 8 hyperlinks in the Web terminal
 
 Created: 2026-11-16
-Status: Accepted by the user on 2026-11-16, with open question 1 answered the other way (a prompt for every web
+Status: done. Accepted by the user on 2026-11-16, with open question 1 answered the other way (a prompt for every web
 address) and 2 as proposed; both phases are done. See [work-log.md](work-log.md).
 
 ## Goal

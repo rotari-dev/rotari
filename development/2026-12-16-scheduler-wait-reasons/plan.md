@@ -1,8 +1,9 @@
 # Plan: Say Why a Submitted Job Is Waiting
 
 Created: 2026-12-16
-Status: Implemented on 2026-12-16 (see "Implemented"), except LSF reasons. The user accepted
+Status: done. Implemented on 2026-12-16 (see "Implemented"), except LSF reasons. The user accepted
 D1–D5 on 2026-12-16.
+Remaining: LSF reasons.
 
 ## Problem
 

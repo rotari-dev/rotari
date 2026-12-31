@@ -1,7 +1,7 @@
 # Plan: Links for run IDs, job IDs, and paths in the Web terminal
 
 Created: 2026-11-14
-Status: Implemented (all three phases) on 2026-11-14, after the user accepted it with the open questions answered as
+Status: done. Implemented (all three phases) on 2026-11-14, after the user accepted it with the open questions answered as
 proposed. See [work-log.md](work-log.md).
 
 ## Goal

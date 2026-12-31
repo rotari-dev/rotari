@@ -1,7 +1,7 @@
 # Plan: Split the Web terminal panel
 
 Created: 2026-11-06
-Status: Done: the user tried the panes in a browser, and `TestTerminalPanelInBrowser`'s split checks passed on CI. **Split**
+Status: done: the user tried the panes in a browser, and `TestTerminalPanelInBrowser`'s split checks passed on CI. **Split**
 and **Unsplit** have since become **Split right**, **Split down**, and **Close pane**, under
 [the columns plan](../2026-11-06-web-terminal-columns/plan.md). See the [work log](work-log.md). Follows [the Web terminal plan](../2026-11-05-web-terminal/plan.md).
 

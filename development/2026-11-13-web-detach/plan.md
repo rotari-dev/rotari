@@ -1,7 +1,7 @@
 # Plan: `rotari web --detach`
 
 Created: 2026-11-13
-Status: Implemented; see [work-log.md](work-log.md). Where the implementation departs from a proposal below, the
+Status: done. Implemented; see [work-log.md](work-log.md). Where the implementation departs from a proposal below, the
 proposal says so.
 
 ## Goal

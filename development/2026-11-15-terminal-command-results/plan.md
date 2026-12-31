@@ -1,7 +1,7 @@
 # Plan: Command results in the Web terminal's server
 
 Created: 2026-11-15
-Status: Accepted by the user on 2026-11-15, after asking for the settings to be in the notification config, with the
+Status: done. Accepted by the user on 2026-11-15, after asking for the settings to be in the notification config, with the
 open questions answered as proposed; all five phases are done. See [work-log.md](work-log.md).
 
 ## Goal

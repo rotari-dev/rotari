@@ -1,7 +1,7 @@
 # Plan: Shells that outlive rotari web
 
 Created: 2026-11-09
-Status: Dropped on 2026-11-09. The user concluded that keeping `rotari web` itself running, under tmux or the like,
+Status: dropped on 2026-11-09. The user concluded that keeping `rotari web` itself running, under tmux or the like,
 is enough: a terminal server kept alive would only be a second process to keep alive, and the shells already live as
 long as `rotari web` does. A long `--terminal-idle-timeout` covers time; sign-out still ends the shells. The user asked whether shells could persist as tmux's do, as an option: surviving
 `rotari web` stopping and signing out, and never ending by time.

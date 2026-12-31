@@ -1,7 +1,8 @@
 # Plan: Search Sticky Notes
 
 Created: 2026-11-20
-Status: Implemented. Its browser check is under Remaining work.
+Status: done. Implemented. Its browser check is under Remaining work.
+Remaining: the browser check under Remaining work.
 Related: [sticky notes](../2026-11-18-sticky-notes/plan.md)
 
 ## Purpose

@@ -1,7 +1,7 @@
 # Plan: Recover Interrupted Runs from the Web UI
 
 Created: 2026-11-02
-Status: Implemented (phases 1-4); see [work-log.md](work-log.md). A manual
+Status: done. Implemented (phases 1-4); see [work-log.md](work-log.md). A manual
 check in `rotari web` remains.
 
 ## Purpose

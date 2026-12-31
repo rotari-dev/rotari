@@ -3,6 +3,8 @@
 **Created:** 2026-09-29
 **Work history:** [work-log.md](work-log.md)
 
+Status: done.
+
 ## Purpose
 
 Match equivalent work across runs even when Job IDs or names change, while keeping Job IDs as random unique identifiers rather than content identities. This is a follow-up to [copy/import behavior unification](../2026-09-29-unify-copy-import/plan.md).

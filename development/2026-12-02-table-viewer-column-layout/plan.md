@@ -1,8 +1,9 @@
 # Plan: Hide and Reorder a Table Viewer's Columns
 
 Created: 2026-12-02
-Status: Implemented; see [work-log.md](work-log.md). A drag in a real browser
+Status: done. Implemented; see [work-log.md](work-log.md). A drag in a real browser
 has not been tried (see Remaining work).
+Remaining: a drag in a real browser.
 Related: [row navigation](../2026-11-05-table-viewer-row-navigation/plan.md)
 (`←` `→` follow the layout), [export rows](../2026-11-05-table-viewer-export-rows/plan.md)
 (unchanged by this plan).

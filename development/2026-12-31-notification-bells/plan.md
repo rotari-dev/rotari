@@ -1,7 +1,7 @@
 # Plan: Notification bells for projects, kept on the server
 
 Created: 2026-12-31 (before implementation)
-Status: implemented 2026-12-31; see the [work log](work-log.md).
+Status: done. Implemented 2026-12-31; see the [work log](work-log.md).
 
 ## Purpose
 

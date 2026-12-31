@@ -1,7 +1,7 @@
 # Plan: Changing files from the terminal's Explorer
 
 Created: 2026-11-14
-Status: Implemented; see [work-log.md](work-log.md). Not seen in a real browser (none here); `TestTerminalPanel` covers the panel.
+Status: done. Implemented; see [work-log.md](work-log.md). Not seen in a real browser (none here); `TestTerminalPanel` covers the panel.
 
 ## Goal
 

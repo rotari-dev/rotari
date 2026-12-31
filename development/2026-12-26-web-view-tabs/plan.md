@@ -1,7 +1,7 @@
 # Plan: Table viewer and apps in tabs of the Web UI
 
 Created: 2026-12-26
-Status: Implemented; see [Validation](#validation) for what was checked.
+Status: done. Implemented; see [Validation](#validation) for what was checked.
 
 ## Purpose
 

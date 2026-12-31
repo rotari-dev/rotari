@@ -1,7 +1,7 @@
 # Plan: Marks from shells started inside the Web terminal's shells
 
 Created: 2026-11-15
-Status: Rewritten on 2026-11-15 after the user asked to avoid a line in one's own startup file, and accepted with its
+Status: done. Rewritten on 2026-11-15 after the user asked to avoid a line in one's own startup file, and accepted with its
 side effects and the open questions answered as proposed; all three phases are done. See
 [work-log.md](work-log.md).
 

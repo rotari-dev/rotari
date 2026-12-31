@@ -6,7 +6,7 @@ script, so the plan now centres on recording the files each attempt
 changed (option D).
 Revised: 2026-12-14 — D2–D8 decided as recommended; D9 (Web UI) added at
 the user's request and accepted.
-Status: Implemented (2026-12-14); see "Implemented" for deviations.
+Status: done. Implemented (2026-12-14); see "Implemented" for deviations.
 
 Fourth of six plans from the 2026-12-13 feedback; the list is in
 [scheduler job names](../2026-12-13-scheduler-job-names/plan.md).

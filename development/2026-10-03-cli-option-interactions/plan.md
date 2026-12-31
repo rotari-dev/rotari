@@ -2,7 +2,8 @@
 
 **Created:** 2026-10-03
 
-**Status:** In progress; read-only adapters and initial triage completed.
+Status: active. In progress; read-only adapters and initial triage completed.
+Remaining: the witnesses listed under Current status, and the follow-up milestones.
 
 ## Purpose
 

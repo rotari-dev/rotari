@@ -1,7 +1,7 @@
 # Plan: Discoverable job filters for `rotari jobs`
 
 Created: 2026-10-20
-Status: Implemented; validation complete
+Status: done. Implemented; validation complete
 
 ## Goal
 

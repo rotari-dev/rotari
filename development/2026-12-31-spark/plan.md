@@ -1,9 +1,10 @@
 # Plan: Spark on rotari
 
 Created: 2026-12-31
-Status: **Not finished.** Implemented, tested, and documented on one machine. Not
+Status: active. **Not finished.** Implemented, tested, and documented on one machine. Not
 tried on Slurm or over SSH, as no cluster was at hand. Continue at
 [Next steps](#next-steps).
+Remaining: a trial on Slurm and over SSH; see [Next steps](#next-steps).
 
 ## Purpose
 

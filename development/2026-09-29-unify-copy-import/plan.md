@@ -3,6 +3,8 @@
 **Created:** 2026-09-29
 **Work history:** [work-log.md](work-log.md)
 
+Status: done.
+
 ## Goal
 
 Make imported queues use the same run/result rules as copied queues. Remove the separate Force mechanism, allow explicit status marking, and leave the decision to execute or carry a result to the existing run filters.

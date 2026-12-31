@@ -1,7 +1,7 @@
 # Plan: Say when a running server is another rotari binary
 
 Created: 2026-11-14
-Status: Implemented; see [work-log.md](work-log.md). Follows [shells last as long as the server by default](../2026-11-13-terminal-idle-off/plan.md),
+Status: done. Implemented; see [work-log.md](work-log.md). Follows [shells last as long as the server by default](../2026-11-13-terminal-idle-off/plan.md),
 as the user ordered on 2026-11-13.
 
 ## Goal

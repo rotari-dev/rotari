@@ -1,7 +1,8 @@
 # Plan: The processes a shell has started
 
 Created: 2026-11-10
-Status: Done in `2aed49d3`, not yet tried by hand. See the [work log](work-log.md).
+Status: done in `2aed49d3`, not yet tried by hand. See the [work log](work-log.md).
+Remaining: the check by hand in a browser.
 
 ## Goal
 

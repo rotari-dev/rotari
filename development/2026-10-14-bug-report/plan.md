@@ -1,8 +1,9 @@
 # Plan: Bug Report Bundle
 
 **Created:** 2026-10-14
-**Status:** Phases 1–3 done; Phase 4 steps 1–3 done, step 4 open.
+Status: active. Phases 1–3 done; Phase 4 steps 1–3 done, step 4 open.
 See [work-log.md](work-log.md).
+Remaining: step 4 of Phase 4.
 
 ## Purpose
 

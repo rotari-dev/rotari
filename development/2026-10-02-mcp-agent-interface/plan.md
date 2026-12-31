@@ -3,6 +3,9 @@
 **Created:** 2026-10-02
 **Work history:** [work-log.md](work-log.md)
 
+Status: active.
+Remaining: MCP queue edits (M6) and the deferred part of M8.
+
 ## Purpose
 
 Make rotari efficient for agents to diagnose, fix, and rerun jobs, and eventually to request other rotari operations, without being given filesystem paths or replaying human-oriented screen flows.

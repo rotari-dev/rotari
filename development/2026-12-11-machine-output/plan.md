@@ -2,7 +2,7 @@
 
 Created: 2026-12-11, **after implementation**. This records the scope and
 decisions of the first increment; it was not a plan approved before coding.
-Status: implemented locally at `b082f0cfc181`, not released. See the
+Status: done. Implemented locally at `b082f0cfc181`, not released. See the
 [work log](work-log.md) for what was actually tested.
 
 ## Goal

@@ -1,7 +1,7 @@
 # Plan: Put lineage results before notes
 
 Created: 2026-12-18
-Status: Implemented and validated 2026-12-18. Text presentation only.
+Status: done. Implemented and validated 2026-12-18. Text presentation only.
 
 ## Problem and decision
 

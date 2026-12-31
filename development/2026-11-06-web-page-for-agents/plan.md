@@ -1,7 +1,7 @@
 # Plan: Let a code agent read the page someone is looking at
 
 Created: 2026-11-06
-Status: Not started. [An experiment](#experiment-first) comes before any implementation, since it decides what
+Status: proposed. Not started. [An experiment](#experiment-first) comes before any implementation, since it decides what
 an agent should be given. The user currently favors [design A](#a-an-environment-variable-one-file-per-shell)
 as a practical first implementation, while asking other agents for their views on the plan.
 

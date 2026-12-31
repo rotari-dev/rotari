@@ -1,6 +1,7 @@
 # Editing single executor options
 
-Created 2026-12-19. Status: implemented; history in [work-log.md](work-log.md).
+Created 2026-12-19.
+Status: done. Implemented; history in [work-log.md](work-log.md).
 
 ## Purpose
 

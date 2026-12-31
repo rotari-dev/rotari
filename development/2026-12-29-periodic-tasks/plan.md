@@ -1,7 +1,7 @@
 # Plan: One place for periodic work in `rotari web`
 
 Created: 2026-12-29 (before implementation)
-Status: implemented 2026-12-29; step 2, continuation, under
+Status: done. Implemented 2026-12-29; step 2, continuation, under
 [its own plan](../2026-12-29-remote-continue/plan.md).
 
 ## Purpose

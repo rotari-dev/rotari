@@ -1,6 +1,7 @@
 # Shared-rule violations: run order, task origins, and PID identity
 
-Created 2026-11-11. Status: done; decisions D1 to D3 settled with the user
+Created 2026-11-11.
+Status: done; decisions D1 to D3 settled with the user
 on 2026-11-11, each with the recommended option. Phase 1 (survey) done the
 same day, Phases 2 (run order), 3 (task origins), and 4 (PID identity) on
 2026-11-12.

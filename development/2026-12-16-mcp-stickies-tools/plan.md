@@ -1,7 +1,7 @@
 # Plan: Sticky-Note Tools for the Resident MCP Listener
 
 Created: 2026-12-16 (before implementation)
-Status: Implemented on 2026-12-16. The user agreed to D3 (a) and to keeping
+Status: done. Implemented on 2026-12-16. The user agreed to D3 (a) and to keeping
 the `agent` profile out (recorded in `development/ISSUES.md` with the note
 tool's gap). The note plan took `MCP-18`, so this one is `MCP-19`.
 

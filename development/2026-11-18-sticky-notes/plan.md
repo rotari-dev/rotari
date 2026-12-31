@@ -1,5 +1,7 @@
 # Sticky notes (2026-11-18)
 
+Status: done.
+
 ## Purpose
 
 Let users stick free-form reminders ("sticky notes") on any Web UI page, and

@@ -1,7 +1,7 @@
 # Plan: Keep Aggregate Commands Independent of Implicit Targets
 
 Created: 2026-10-07
-Status: Complete
+Status: done. Complete
 
 ## Progress
 

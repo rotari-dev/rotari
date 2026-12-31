@@ -1,6 +1,7 @@
 # Safe retries and experiment recovery across agent sessions
 
-Created 2026-12-21. Status: retry fixes and guarded start replay implemented;
+Created 2026-12-21.
+Status: done. Retry fixes and guarded start replay implemented;
 the phase 4 CLI pilot was withdrawn before release. See the
 [work log](work-log.md) for commits and validation.
 

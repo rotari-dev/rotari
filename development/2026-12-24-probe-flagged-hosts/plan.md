@@ -1,7 +1,7 @@
 # Plan: Probe a host with a possible node issue
 
 Created: 2026-12-24 (before implementation)
-Status: Implemented 2026-12-24 with decisions A–D as proposed (see As built).
+Status: done. Implemented 2026-12-24 with decisions A–D as proposed (see As built).
 One real Slurm probe was run from each interface (see the work log).
 
 ## Purpose

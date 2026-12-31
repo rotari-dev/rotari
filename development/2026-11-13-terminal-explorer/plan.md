@@ -1,9 +1,10 @@
 # Plan: An Explorer in the Web terminal
 
 Created: 2026-11-13
-Status: Implemented (all three phases); see [work-log.md](work-log.md). Not checked in a real browser: there is
+Status: done. Implemented (all three phases); see [work-log.md](work-log.md). Not checked in a real browser: there is
 none on this machine, and `TestTerminalPanelInBrowser` (WEB-33), which runs only in CI, was not extended. The JSDOM
 test `TestTerminalPanel` covers the panel's side. Decision 10's menu items wait for the user.
+Remaining: decision 10's menu items, which wait for the user.
 
 ## Goal
 

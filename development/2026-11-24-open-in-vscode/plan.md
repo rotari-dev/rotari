@@ -1,10 +1,11 @@
 # Plan: Open in VS Code
 
 Created: 2026-11-24
-Status: Design confirmed by phase 1's deciding checks on 2026-11-24. Phases 2
+Status: done. Design confirmed by phase 1's deciding checks on 2026-11-24. Phases 2
 (the rename), 3 (opening without a line, which the user then tried in a browser),
 and 4 (lines in shell output) are implemented, and the user has tried both in a
 browser. Phase 5 (lines in job logs) is implemented and not yet tried in a browser.
+Remaining: the browser check of phase 5 (lines in job logs).
 Related: [artifact launcher](../2026-10-20-artifact-launcher/plan.md),
 [terminal Explorer](../2026-11-13-terminal-explorer/plan.md),
 [terminal output links](../2026-11-14-terminal-output-links/plan.md)

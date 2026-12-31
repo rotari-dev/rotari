@@ -1,7 +1,7 @@
 # Plan: Repair a queued job from the MCP listener
 
 Created: 2026-12-18
-Status: Implemented for the `cli` profile and validated 2026-12-18.
+Status: done. Implemented for the `cli` profile and validated 2026-12-18.
 
 ## Scope
 

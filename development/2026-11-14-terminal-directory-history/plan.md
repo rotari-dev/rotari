@@ -1,7 +1,7 @@
 # Plan: Recent directories in the Web terminal
 
 Created: 2026-11-14
-Status: Implemented (all four phases) on 2026-11-14; see [work-log.md](work-log.md). Not tried in a real browser:
+Status: done. Implemented (all four phases) on 2026-11-14; see [work-log.md](work-log.md). Not tried in a real browser:
 there is none on this machine, and the `TestTerminalPanelInBrowser` step runs only in CI.
 
 ## Goal

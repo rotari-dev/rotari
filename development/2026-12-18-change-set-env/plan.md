@@ -1,7 +1,7 @@
 # Plan: Edit individual job environment variables
 
 Created: 2026-12-18
-Status: Implemented and validated 2026-12-18.
+Status: done. Implemented and validated 2026-12-18.
 
 ## Problem and decision
 

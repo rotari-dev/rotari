@@ -1,9 +1,10 @@
 # Plan: Split `rotari guide` into a Short Core and Indexed Topics
 
 Created: 2026-12-16 (before implementation)
-Status: Implemented. Tests pass, and the before/after real-agent trials
+Status: done. Implemented. Tests pass, and the before/after real-agent trials
 ran ([agent trial](agent-trial-2026-12-16.md)). See [work-log.md](work-log.md).
 Remaining: pointers from command output (separate plan; see Non-goals).
+Remaining: pointers from command output, in a separate plan.
 
 ## Problem
 

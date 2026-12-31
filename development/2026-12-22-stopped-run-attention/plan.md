@@ -2,7 +2,7 @@
 
 Created: 2026-12-22 (before implementation)
 
-Status: implemented (see the [work log](work-log.md); phase 2 differs from
+Status: done. Implemented (see the [work log](work-log.md); phase 2 differs from
 its text below as the log records). The user accepted the recommendations
 for D1–D4 on 2026-12-22.
 

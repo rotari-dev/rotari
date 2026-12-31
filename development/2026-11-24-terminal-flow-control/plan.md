@@ -1,9 +1,10 @@
 # Plan: Fast output in the Web terminal's page
 
 Created: 2026-11-24
-Status: Phase 1 is done. After its results the user chose, on 2026-11-24, a change to the page alone over the
+Status: done. Phase 1 is done. After its results the user chose, on 2026-11-24, a change to the page alone over the
 acknowledgements first planned. Phases 2 to 4 are implemented; see [work-log.md](work-log.md). Not done: the checks by
 hand.
+Remaining: the check by hand in a browser.
 Related: [Web terminal](../2026-11-05-web-terminal/plan.md),
 [folding output](../2026-11-16-terminal-fold-output/plan.md), and "A very fast program can make the terminal panel lose
 output" in [ISSUES.md](../ISSUES.md)

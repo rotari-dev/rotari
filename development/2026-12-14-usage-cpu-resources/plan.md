@@ -1,7 +1,7 @@
 # Plan: CPU and Resource Metrics in Usage
 
 Created: 2026-12-14
-Status: Implementation complete; `scripts/check.sh` passes, including the
+Status: done. Implementation complete; `scripts/check.sh` passes, including the
 race-enabled suite. The Usage page and
 attempt-history report are implemented in
 [Usage in the Web UI](../2026-12-14-usage-web-ui/plan.md); this plan extends

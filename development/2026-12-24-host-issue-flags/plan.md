@@ -1,8 +1,9 @@
 # Plan: Host flags that follow the evidence
 
 Created: 2026-12-24 (before implementation)
-Status: Phase 1 implemented 2026-12-24 (see As built); decisions B–D are open
+Status: active. Phase 1 implemented 2026-12-24 (see As built); decisions B–D are open
 and phases 2–3 not started.
+Remaining: decisions B–D and phases 2–3.
 
 ## Purpose
 

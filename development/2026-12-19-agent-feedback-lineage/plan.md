@@ -1,6 +1,7 @@
 # Following runs after retries and coordinator loss
 
-Created 2026-12-19. Status: implemented; see [work-log.md](work-log.md).
+Created 2026-12-19.
+Status: done. Implemented; see [work-log.md](work-log.md).
 
 ## Purpose
 

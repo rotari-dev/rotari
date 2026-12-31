@@ -2,8 +2,9 @@
 
 Created: 2026-12-11 (written after the implementation, at the user's
 request; the commits are in [work-log.md](work-log.md))
-Status: Four initial implementation commits; item 1's persistent-diagnostic
+Status: done. Four initial implementation commits; item 1's persistent-diagnostic
 gap repaired in a follow-up (2026-12-11); open follow-ups below
+Remaining: the real-agent trial of the guide changes.
 
 ## Problem
 

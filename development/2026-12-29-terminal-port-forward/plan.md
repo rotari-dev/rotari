@@ -1,9 +1,10 @@
 # Plan: Forward ports that the Web terminal shows
 
 Created: 2026-12-29 (before implementation)
-Status: implemented 2026-12-29, except the check in the user's own browser
+Status: done. Implemented 2026-12-29, except the check in the user's own browser
 over `ssh -L`, and in Safari. See the [work log](work-log.md) and "Settled
 while building".
+Remaining: the check in the user's own browser over `ssh -L`, and in Safari.
 
 ## Request
 

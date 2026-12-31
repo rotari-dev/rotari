@@ -1,6 +1,7 @@
 # Terminal history project picker
 
-Created 2026-11-19. Status: implemented, including other basedirs (server, panel, docs, contract WEB-63); the panel is not yet exercised by a browser test.
+Created 2026-11-19.
+Status: done. Implemented, including other basedirs (server, panel, docs, contract WEB-63); the panel is not yet exercised by a browser test.
 
 ## Purpose
 

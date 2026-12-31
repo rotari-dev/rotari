@@ -1,8 +1,9 @@
 # Plan: Choose the editor that files open in
 
 Created: 2026-11-25
-Status: Agreed on 2026-11-25, with the user confirming decisions 1 and 2. Both phases are
+Status: done. Agreed on 2026-11-25, with the user confirming decisions 1 and 2. Both phases are
 implemented, and have not been tried in a browser.
+Remaining: the check by hand in a browser.
 Related: [Open in VS Code](../2026-11-24-open-in-vscode/plan.md)
 
 ## Purpose

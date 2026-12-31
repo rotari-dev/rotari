@@ -1,7 +1,8 @@
 # Plan: Copy and Retry Into Another Project
 
 **Created:** 2026-10-13
-**Status:** Phases 1–3 done; Phase 4 not scheduled. See [work-log.md](work-log.md).
+Status: done. Phases 1–3 done; Phase 4 not scheduled. See [work-log.md](work-log.md).
+Remaining: Phase 4, not scheduled.
 **Related:** [Work on a project while its run is active](../2026-10-05-work-during-runs/plan.md),
 [project selection](../2026-10-06-project-selection/plan.md),
 [shared experiment record](../2026-10-10-shared-experiment-record/plan.md)

@@ -1,7 +1,7 @@
 # Plan: Named Executor Profiles
 
 Created: 2026-12-17
-Status: Implemented (CLI-46, CLI-47); see [work-log.md](work-log.md).
+Status: done. Implemented (CLI-46, CLI-47); see [work-log.md](work-log.md).
 
 ## Purpose and scope
 

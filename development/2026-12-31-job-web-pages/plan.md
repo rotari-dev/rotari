@@ -1,8 +1,9 @@
 # Plan: Open the web pages of running jobs
 
 Created: 2026-12-31
-Status: Both phases are implemented (2027-01-01). What was not tried on real systems is
+Status: done. Both phases are implemented (2027-01-01). What was not tried on real systems is
 under [Remaining work](#remaining-work).
+Remaining: the trials listed under [Remaining work](#remaining-work).
 
 ## Purpose
 

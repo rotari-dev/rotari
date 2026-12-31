@@ -1,8 +1,9 @@
 # Plan: Probe verdicts in the host report
 
 Created: 2026-12-24 (before implementation)
-Status: Phase 1 implemented 2026-12-24 with decision C as proposed (see As
+Status: active. Phase 1 implemented 2026-12-24 with decision C as proposed (see As
 built); A and B are open and phase 2 not started.
+Remaining: decisions A and B, and phase 2.
 
 ## Purpose
 

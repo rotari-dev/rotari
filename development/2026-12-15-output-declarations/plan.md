@@ -1,7 +1,7 @@
 # Plan: Per-Job Output Declarations (Required Outputs and Collision Warnings)
 
 Created: 2026-12-15 (before implementation)
-Status: Implemented and locally validated in `96b3431d`; push and CI status
+Status: done. Implemented and locally validated in `96b3431d`; push and CI status
 are recorded in [work-log.md](work-log.md).
 
 Follows [real-run output checks](../2026-12-14-real-run-output-checks/plan.md)

@@ -1,7 +1,7 @@
 # Plan: A right-click menu in the Web terminal
 
 Created: 2026-11-15
-Status: Accepted by the user on 2026-11-15, with the open questions answered as proposed; all three phases are done; the browser step runs only in CI.
+Status: done. Accepted by the user on 2026-11-15, with the open questions answered as proposed; all three phases are done; the browser step runs only in CI.
 See [work-log.md](work-log.md).
 
 ## Goal

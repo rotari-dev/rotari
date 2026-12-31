@@ -1,7 +1,8 @@
 # Plan: Dependency graph on the run page
 
 Created: 2026-12-31 (before implementation)
-Status: phases 1 and 2 implemented 2026-12-31, see the [work log](work-log.md); phase 3 not started.
+Status: active. Phases 1 and 2 implemented 2026-12-31, see the [work log](work-log.md); phase 3 not started.
+Remaining: phase 3 (the queue page).
 
 ## Purpose
 

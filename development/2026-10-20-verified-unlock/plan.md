@@ -1,7 +1,7 @@
 # Plan: Verified Unlock of Interrupted Runs
 
 Created: 2026-10-20
-Status: Phases 1a, 1b, 2, 3, and 4 implemented and validated. No further phase is currently planned.
+Status: done. Phases 1a, 1b, 2, 3, and 4 implemented and validated. No further phase is currently planned.
 
 Phase 1a stores coordinator identity in the existing run context rather than
 a separate run-directory filename, avoiding collisions with arbitrary job IDs.

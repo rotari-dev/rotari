@@ -1,7 +1,7 @@
 # Plan: Cheaper, Trustworthy Experiment Reports Written by Agents
 
 Created: 2026-12-11 (before implementation)
-Status: Proposed; revised the same day after a review by another model
+Status: proposed; revised the same day after a review by another model
 (see [Review](#review-by-another-model)), and the user's
 [decisions](#decisions) recorded. Phase 0 (baseline and prototype trial)
 not started; no code written.

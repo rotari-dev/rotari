@@ -1,6 +1,7 @@
 # Create an empty basedir
 
-Created 2026-12-11. Status: implemented.
+Created 2026-12-11.
+Status: done. Implemented.
 
 ## Purpose
 

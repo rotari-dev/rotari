@@ -2,6 +2,8 @@
 
 Created 2026-12-16.
 
+Status: done.
+
 ## Purpose
 
 Per-job `require_written` and `expect_written` declarations (RUN-33) are

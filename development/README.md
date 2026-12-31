@@ -9,7 +9,7 @@ Use [ISSUES.md](ISSUES.md) for bugs, design concerns, and technical debt discove
 - Add unresolved items under `Open`. Keep each entry concise and actionable; include the affected area, the condition or steps that reproduce it, and expected versus actual behavior when known.
 - Record the root cause, relevant invariant, regression test, and affected interfaces when those details are available. Do not guess at a cause that has not been established.
 - Do not use this list as a backlog for planned features or as a replacement for GitHub issues.
-- When an item is fixed, remove it or move a short useful record to `Resolved`. Keep the resolved section concise.
+- When an item is fixed, remove it. The fix's commit, its regression test, and the contract keep the record. Move it to `Resolved`, in a few lines, only when something is left that they do not say: a cause not established, evidence to collect if it recurs, a known limitation, or a fix that no test or contract covers.
 
 ## Creating a plan directory
 
@@ -18,12 +18,29 @@ Create a dated directory for substantial, cohesive work (such as a multi-commit 
 - purpose, scope, and non-goals;
 - decisions and constraints;
 - implementation approach or phases;
-- current status and remaining work;
+- status and remaining work, in the form below;
 - tests and validation needed for completion.
 
 Prefer a focused plan over adding a section to an unrelated plan. Link to related plans with relative Markdown links. Update the plan when implementation changes its assumptions or materially advances its status.
 
 A plan records what was decided at the time, not current behavior. Where they differ, `contracts/` and the code take precedence. Before a substantial change, search the existing plans for earlier decisions and rejected alternatives.
+
+### Status
+
+Put the status in its own paragraph near the title, as one of these words followed by any text:
+
+```text
+Status: active. Phases 1 and 2 are implemented.
+Remaining: phase 3, which awaits the user.
+```
+
+- `proposed`: nothing is implemented yet, agreed or not.
+- `active`: partly implemented, with phases or decisions left.
+- `done`: implemented. Checks or small follow-ups may be left.
+- `dropped`: decided against. Say why.
+- `superseded`: another plan replaces it or the rest of it. Link that plan.
+
+Add the `Remaining:` line whenever something is left, and remove it when nothing is. `python3 scripts/list_plans.py` lists the plans by status, `--remaining` only those with work left; it fails when a plan has no valid status.
 
 ### Work started before a plan exists
 

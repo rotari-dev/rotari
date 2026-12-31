@@ -1,7 +1,7 @@
 # Plan: A built-in terminal in `rotari web`
 
 Created: 2026-11-05
-Status: Steps 1 to 5 are implemented, and the user has tried the panel by hand. Tabs for several
+Status: done. Steps 1 to 5 are implemented, and the user has tried the panel by hand. Tabs for several
 shells followed; see [Tabs](#tabs). Two panes side by side are in
 [the split plan](../2026-11-06-web-terminal-split/plan.md). What remains is the first run of the browser tests on CI; see
 [the tests](#tests-and-validation). This replaces

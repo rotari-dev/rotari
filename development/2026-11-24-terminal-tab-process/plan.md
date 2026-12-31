@@ -1,7 +1,7 @@
 # Plan: The foreground program's name in terminal tabs
 
 Created: 2026-11-24
-Status: Agreed on 2026-11-24, with the user confirming decisions 1 to 3. Both phases
+Status: done. Agreed on 2026-11-24, with the user confirming decisions 1 to 3. Both phases
 are implemented. The user has seen the tabs in a browser.
 Related: [web terminal](../2026-11-05-web-terminal/plan.md),
 [command bell](../2026-11-09-command-bell/plan.md),

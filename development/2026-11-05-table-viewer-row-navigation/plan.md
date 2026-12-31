@@ -1,7 +1,7 @@
 # Plan: Move Between Table Viewer Rows from the Keyboard
 
 Created: 2026-11-05
-Status: Implemented, and tried by the user in a browser; see
+Status: done. Implemented, and tried by the user in a browser; see
 [work-log.md](work-log.md). The Chrome test has not run.
 
 ## Purpose

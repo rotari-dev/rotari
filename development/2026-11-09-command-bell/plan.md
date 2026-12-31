@@ -1,8 +1,9 @@
 # Plan: A bell when a command finishes out of sight
 
 Created: 2026-11-09
-Status: Done in `896744f0`, not yet tried by hand. See the [work log](work-log.md). The user asked for the usual mark that a shell's command has finished, on tabs not shown and
+Status: done in `896744f0`, not yet tried by hand. See the [work log](work-log.md). The user asked for the usual mark that a shell's command has finished, on tabs not shown and
 on All shells' cards.
+Remaining: the check by hand in a browser.
 
 ## Goal
 

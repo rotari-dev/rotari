@@ -2,6 +2,8 @@
 
 Created: 2026-11-17
 
+Status: done.
+
 ## Purpose
 
 When a cancel goes wrong, `rotari bug-report` cannot show what it did. No

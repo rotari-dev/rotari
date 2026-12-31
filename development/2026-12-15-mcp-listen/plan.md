@@ -1,8 +1,9 @@
 # Plan: Resident MCP Server on a Socket (`rotari mcp --listen`)
 
 Created: 2026-12-15 (before implementation)
-Status: Implementation and documentation are locally verified. The cluster
+Status: done. Implementation and documentation are locally verified. The cluster
 acceptance probe has not run.
+Remaining: the Slurm acceptance probe and a real SSH hop.
 
 **Recommendation:** start one user-owned listener outside Slurm on a host
 where the site permits long-running submission and monitoring. Use a 0600

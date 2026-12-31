@@ -2,7 +2,7 @@
 
 Created: 2026-10-03
 
-Status: phases 0 to 7 implemented (`internal/artifact`,
+Status: done. Phases 0 to 7 implemented (`internal/artifact`,
 `internal/artifactsource`, the run's `artifactRecorder`,
 `jobstatus.Artifacts`, shell and Python inspection, and contract RUN-9).
 No CLI or Web view reads the records yet.

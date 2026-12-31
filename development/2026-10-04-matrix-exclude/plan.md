@@ -2,7 +2,7 @@
 
 **Created:** 2026-10-04
 
-**Status:** Workflow-manifest and `rotari add --matrix-exclude` implementations
+Status: done. Workflow-manifest and `rotari add --matrix-exclude` implementations
 are complete. Focused unit, binary conformance, add flag-pair, and generated-doc
 checks pass. Implemented in commits `a68f1cc` and `22f244f`; a clean full
 repository check remains outstanding due the previously recorded Web fixture

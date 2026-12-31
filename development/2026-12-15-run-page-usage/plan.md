@@ -1,7 +1,7 @@
 # Plan: Per-Job Usage on the Run Page, `run-id`/`job-id` Usage Keys, and Usage Page Pickers
 
 Created: 2026-12-15 (before implementation)
-Status: Complete. The user confirmed D1, D5, D9, and D11, then approved
+Status: done. Complete. The user confirmed D1, D5, D9, and D11, then approved
 implementation with “go.” The implementation and final validation are complete.
 
 Builds on [Usage in the Web UI](../2026-12-14-usage-web-ui/plan.md) (its D2:

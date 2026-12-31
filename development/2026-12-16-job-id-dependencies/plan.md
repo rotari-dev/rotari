@@ -1,7 +1,7 @@
 # Plan: Dependencies by Job ID, Resolved Once to a Graph of Job IDs
 
 Created: 2026-12-16
-Status: implemented 2026-12-16 (phases 1–4). The user chose option B
+Status: done. Implemented 2026-12-16 (phases 1–4). The user chose option B
 (accept names and job IDs; resolve the dependency graph to job IDs in one
 place) and accepted the recommendation for D1–D7 on 2026-12-16. See
 [Implementation notes](#implementation-notes) for where the result differs

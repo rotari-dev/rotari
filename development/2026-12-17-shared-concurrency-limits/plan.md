@@ -1,7 +1,7 @@
 # Plan: Concurrency Limits Shared Across Runs
 
 Created: 2026-12-17
-Status: Implemented (RUN-38, RUN-39, RUN-45, RES-39); see
+Status: done. Implemented (RUN-38, RUN-39, RUN-45, RES-39); see
 [work-log.md](work-log.md).
 
 ## Purpose and scope

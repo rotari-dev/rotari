@@ -1,8 +1,9 @@
 # Plan: Regular Expression Filters in the Table Viewer
 
 Created: 2026-11-05
-Status: Implemented. Its browser checks are under Remaining work; see
+Status: done. Implemented. Its browser checks are under Remaining work; see
 [work-log.md](work-log.md).
+Remaining: the browser checks under Remaining work.
 Related: [row export](../2026-11-05-table-viewer-export-rows/plan.md), which will
 export whatever these filters select, and
 [Describe distributions](../2026-11-05-table-viewer-describe-distributions/plan.md).

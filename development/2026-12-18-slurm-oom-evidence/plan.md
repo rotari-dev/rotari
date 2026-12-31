@@ -1,7 +1,7 @@
 # Plan: Explain Slurm memory failures without an error in the log
 
 Created: 2026-12-18
-Status: Implemented and validated 2026-12-18.
+Status: done. Implemented and validated 2026-12-18.
 
 ## Gap
 

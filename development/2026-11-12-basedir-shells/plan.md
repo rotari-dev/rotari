@@ -1,7 +1,7 @@
 # Plan: Shells of a basedir
 
 Created: 2026-11-12
-Status: Implemented (all three phases); see [work-log.md](work-log.md). The browser test
+Status: done. Implemented (all three phases); see [work-log.md](work-log.md). The browser test
 `TestTerminalPanelInBrowser` (WEB-33) was not extended, since it runs only in CI and could not be tried here; the
 JSDOM test `TestTerminalPanel` covers the panel's side.
 

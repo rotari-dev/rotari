@@ -1,7 +1,7 @@
 # Plan: Keep the Run Supervisor's Warnings Where Users Look
 
 Created: 2026-12-15
-Status: Implemented 2026-12-15, all phases; see the [work log](work-log.md).
+Status: done. Implemented 2026-12-15, all phases; see the [work log](work-log.md).
 Phase 2 (notification warnings) was done in the integration merge `8c64e4aa`:
 `notifydelivery.Warn` appends through `state.AppendRunDirWarning`. D1–D4: adopted the recommendation on 2026-12-15
 when the user asked to implement all plans. Split from

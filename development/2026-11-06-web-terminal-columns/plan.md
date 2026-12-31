@@ -1,7 +1,7 @@
 # Plan: Up to four panes in the Web terminal panel
 
 Created: 2026-11-06
-Status: Done: steps 0 to 4 are implemented, the user tried four panes and the icons, and the browser test passed on CI with
+Status: done: steps 0 to 4 are implemented, the user tried four panes and the icons, and the browser test passed on CI with
 four panes and with the icons. Panes now stack by the panel's width, under [the side plan](../2026-11-06-web-terminal-side/plan.md). See the [work log](work-log.md). Follows
 [the split plan](../2026-11-06-web-terminal-split/plan.md), whose terms this uses. The limit of four, the single level of
 nesting, and closing the focused pane are the user's choices. They accepted decisions 3, 6, and 7 as proposed, decision 3

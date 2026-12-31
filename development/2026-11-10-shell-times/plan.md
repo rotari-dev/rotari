@@ -1,8 +1,9 @@
 # Plan: When each shell started, and how long it has been idle
 
 Created: 2026-11-10
-Status: Done in `cc556a57`, not yet tried by hand. See the [work log](work-log.md). The user asked whether the terminal could show start and idle times, and chose per-shell times,
+Status: done in `cc556a57`, not yet tried by hand. See the [work log](work-log.md). The user asked whether the terminal could show start and idle times, and chose per-shell times,
 as tmux's session list shows them, over the time left before the idle limit ends every shell.
+Remaining: the check by hand in a browser.
 
 ## Goal
 

@@ -1,7 +1,7 @@
 # Plan: A Smoke Run Before the Real Run
 
 Created: 2026-12-14 (before implementation)
-Status: Implemented and verified. The user accepted the D1–D7
+Status: done. Implemented and verified. The user accepted the D1–D7
 recommendations on 2026-12-14; the implementation history is in
 [work-log.md](work-log.md).
 

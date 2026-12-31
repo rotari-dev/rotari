@@ -1,8 +1,9 @@
 # Plan: Usage budgets
 
 Created: 2026-12-24 (before implementation)
-Status: Phases 1 and 2 are implemented (see "As built"); the user approved
+Status: active. Phases 1 and 2 are implemented (see "As built"); the user approved
 them on 2026-12-24. Phases 3 and 4 are not started and await the user.
+Remaining: phases 3 and 4, which await the user.
 
 ## Purpose
 

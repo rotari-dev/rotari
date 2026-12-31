@@ -1,7 +1,7 @@
 # Plan: `jobstatus` Owns an Attempt's Outcome Text and Finality
 
 Created: 2026-12-15
-Status: Implemented on 2026-12-15 (see [work-log.md](work-log.md)).
+Status: done. Implemented on 2026-12-15 (see [work-log.md](work-log.md)).
 Adopted the recommendation on 2026-12-15 when the user asked to implement
 all plans: D1–D3 as written, with the refinements under "Implemented".
 

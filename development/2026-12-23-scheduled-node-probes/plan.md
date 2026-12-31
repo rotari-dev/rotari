@@ -1,8 +1,9 @@
 # Plan: Scheduled node probes from `rotari web`
 
 Created: 2026-12-23 (before implementation)
-Status: Accepted 2026-12-23 with decisions A–I below; phase 1 implemented
+Status: active. Accepted 2026-12-23 with decisions A–I below; phase 1 implemented
 2026-12-24 (see As built); phases 2–4 not started.
+Remaining: phases 2–4.
 
 ## Purpose
 

@@ -1,7 +1,8 @@
 # Plan: Option as Meta in the Web terminal
 
 Created: 2026-11-24
-Status: Implemented on 2026-11-25; see [work-log.md](work-log.md). Not done: the checks by hand, and the Keys item.
+Status: done. Implemented on 2026-11-25; see [work-log.md](work-log.md). Not done: the checks by hand, and the Keys item.
+Remaining: the check by hand in a browser, and the Keys item.
 Related: [Web terminal](../2026-11-05-web-terminal/plan.md), and the two plans proposed with this one:
 [font](../2026-11-24-terminal-font/plan.md) and [OSC 52 copy](../2026-11-24-terminal-osc52-copy/plan.md)
 

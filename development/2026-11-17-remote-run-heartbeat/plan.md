@@ -2,6 +2,9 @@
 
 Created: 2026-11-17
 
+Status: done.
+Remaining: a check with two real hosts.
+
 ## Purpose
 
 A run whose coordinator is killed, or whose host is lost, never writes

@@ -1,7 +1,7 @@
 # Plan: `rotari add --pending-limit`
 
 Created: 2026-12-24 (before implementation)
-Status: Accepted 2026-12-24 (the user chose a public option, D1); implemented
+Status: done. Accepted 2026-12-24 (the user chose a public option, D1); implemented
 2026-12-24 (see As built).
 
 ## Purpose

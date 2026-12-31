@@ -1,7 +1,7 @@
 # Plan: Notification Delivery as One Internal Package
 
 Created: 2026-12-15
-Status: implemented 2026-12-15 (all phases); see [work-log.md](work-log.md).
+Status: done. Implemented 2026-12-15 (all phases); see [work-log.md](work-log.md).
 D1, D2, D2b, and D4 were decided by the user on 2026-12-15; D3 is merged
 into D2b. Deviations and choices made while implementing are under
 "Implementation notes" below.

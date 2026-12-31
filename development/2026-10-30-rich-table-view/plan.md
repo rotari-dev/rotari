@@ -1,8 +1,7 @@
 # Plan: A Richer Table Viewer
 
 Created: 2026-10-30
-Status: Implementation is in the working copy; review remains. Tests and build
-validation have not been completed.
+Status: done. Implemented; the behavior is contracts WEB-19, WEB-20, and WEB-22.
 
 ## Purpose
 

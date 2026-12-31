@@ -1,7 +1,8 @@
 # Plan: Agents Offer `rotari init` Before First Use
 
 Created: 2026-12-09
-Status: Implemented 2026-12-09 (guide rule, test, docs); real-agent trial not yet run
+Status: done. Implemented 2026-12-09 (guide rule, test, docs); real-agent trial not yet run
+Remaining: the real-agent trial.
 
 ## Problem
 

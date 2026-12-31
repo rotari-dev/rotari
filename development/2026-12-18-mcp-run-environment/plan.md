@@ -1,7 +1,7 @@
 # Plan: Make an MCP-Started Run Independent of the Listener's Environment
 
 Created: 2026-12-18
-Status: All five parts implemented and verified on 2026-12-18. See the
+Status: done. All five parts implemented and verified on 2026-12-18. See the
 [work log](work-log.md) for commits, implementation details and trials.
 The original problem descriptions and comparisons below refer to v0.1.38.
 Follows [resident MCP server](../2026-12-15-mcp-listen/plan.md) and

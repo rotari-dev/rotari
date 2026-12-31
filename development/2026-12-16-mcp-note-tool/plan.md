@@ -1,7 +1,7 @@
 # Plan: A `note` Tool for the Resident MCP Listener
 
 Created: 2026-12-16 (before implementation)
-Status: Implemented on 2026-12-16. The user agreed to the plan, keeping the
+Status: done. Implemented on 2026-12-16. The user agreed to the plan, keeping the
 `agent` profile out of it (D4); that gap is recorded in
 `development/ISSUES.md`.
 

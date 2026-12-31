@@ -1,7 +1,7 @@
 # Plan: The Web terminal and launch options in config and the environment
 
 Created: 2026-11-09
-Status: Implemented. The user agreed to the direction and asked that options a local config may not set be ignored with a
+Status: done. Implemented. The user agreed to the direction and asked that options a local config may not set be ignored with a
 message when `rotari web` starts, rather than rejected; they later chose to refuse only `auth-token` changes in Web UI
 config saves (proposal 8).
 

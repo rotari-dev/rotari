@@ -2,7 +2,7 @@
 
 **Created:** 2026-10-05
 
-**Status:** Closed. Phase 1 (queue edits beside an active run, `unlock`-only
+Status: done. Closed. Phase 1 (queue edits beside an active run, `unlock`-only
 recovery, saved-run snapshots) remains shipped. Phase 2's same-run retry was
 implemented and then **removed** on 2026-10-06: the user decided retrying
 inside a running run is unnecessary and that `retry` should keep one meaning,

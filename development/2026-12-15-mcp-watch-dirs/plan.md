@@ -1,7 +1,7 @@
 # Plan: `watch_dirs` on MCP Run and Preview
 
 Created: 2026-12-15
-Status: Implemented on 2026-12-15; see [work-log.md](work-log.md). Split from
+Status: done. Implemented on 2026-12-15; see [work-log.md](work-log.md). Split from
 [reliable run acceptance](../2026-12-15-reliable-run-acceptance/plan.md)
 (its Phase 2).
 

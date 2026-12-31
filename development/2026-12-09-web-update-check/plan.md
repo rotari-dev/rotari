@@ -1,7 +1,7 @@
 # Plan: Web UI Update Check
 
 Created: 2026-12-09
-Status: Implemented 2026-12-09; see [work-log.md](work-log.md)
+Status: done. Implemented 2026-12-09; see [work-log.md](work-log.md)
 
 ## Problem
 

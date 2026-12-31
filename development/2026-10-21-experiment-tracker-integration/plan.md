@@ -1,7 +1,7 @@
 # Plan: Use rotari with experiment trackers
 
 Created: 2026-10-21
-Status: Phases 1-4 implemented. End-to-end checks on 2026-10-21 with MLflow
+Status: done. Phases 1-4 implemented. End-to-end checks on 2026-10-21 with MLflow
 3.17.1 and Aim 3.29.1 confirmed both default stores, the local SQLite URI
 case, and launches from the Web Artifacts view. The MLflow tag example in the
 guide also ran and its tags were read back. The Phase 2 browser tests remain

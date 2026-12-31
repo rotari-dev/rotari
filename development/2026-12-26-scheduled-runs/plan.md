@@ -1,7 +1,7 @@
 # Plan: Run a queue on a schedule, in one frame with probes and continuation
 
 Created: 2026-12-26 (before implementation)
-Status: Implemented 2026-12-29 ([work log](work-log.md)), which says where the
+Status: done. Implemented 2026-12-29 ([work log](work-log.md)), which says where the
 result differs from what is proposed here. The user agreed to the plan with a
 project of its own for each schedule, and asked for a notification choice per
 schedule.

@@ -2,7 +2,7 @@
 
 **Created:** 2026-10-06
 
-**Status:** Steps 1 and 2 are complete as a repository behavior audit and
+Status: proposed. Steps 1 and 2 are complete as a repository behavior audit and
 resolution proposal. Implementation is not scheduled. Same-run retry was
 removed on 2026-10-06, so D9's `retry` inference no longer applies; only
 selectorless `cancel`/`suspend`/`resume` remain candidates. Static behavior

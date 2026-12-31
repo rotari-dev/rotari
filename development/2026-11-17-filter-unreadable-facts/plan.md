@@ -2,6 +2,8 @@
 
 Created: 2026-11-17
 
+Status: done.
+
 ## Purpose
 
 `--filter-host`, the `--filter-started-*` / `--filter-finished-*` options,

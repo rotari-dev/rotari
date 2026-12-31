@@ -1,7 +1,7 @@
 # Plan: A node's load and free memory beside a failure
 
 Created: 2026-12-24 (before implementation)
-Status: Implemented 2026-12-24 with decisions A–C as proposed, which the user
+Status: done. Implemented 2026-12-24 with decisions A–C as proposed, which the user
 confirmed, and checked with a real Slurm job (see the work log).
 
 ## Purpose

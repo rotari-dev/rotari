@@ -1,7 +1,7 @@
 # Plan: say how rotari was installed
 
 Created: 2026-12-24 (before implementation)
-Status: Done 2026-12-24, the Homebrew formula included
+Status: done 2026-12-24, the Homebrew formula included
 (rotari-dev/homebrew-tap `1eeb694`).
 
 ## Purpose

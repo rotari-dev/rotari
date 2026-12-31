@@ -2,7 +2,7 @@
 
 Created: 2026-12-13 (before implementation)
 Revised: 2026-12-14 — D1–D5 decided as recommended; see "Implemented".
-Status: Implemented as contract NOT-8; see [work-log.md](work-log.md).
+Status: done. Implemented as contract NOT-8; see [work-log.md](work-log.md).
 
 Third of six plans from the 2026-12-13 feedback; the list is in
 [scheduler job names](../2026-12-13-scheduler-job-names/plan.md).

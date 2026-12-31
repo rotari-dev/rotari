@@ -1,8 +1,7 @@
 # Plan: Artifacts and Launch for running jobs
 
 Created: 2026-10-22
-Status: Proposed. Nothing implemented. Waiting for agreement on the attempt
-rule (Decision 1).
+Status: done. Implemented: a started job's Artifacts opens its current attempt (`runJobActions`).
 
 ## Goal
 
