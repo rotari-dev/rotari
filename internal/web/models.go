@@ -263,6 +263,8 @@ type QueueState struct {
 	// exists only while a run is starting or active.
 	Server  ServerState   `json:"server"`
 	Servers []ServerState `json:"servers"`
+	// SourceGraph is set only in a static export; a live page asks for it.
+	SourceGraph *SourceGraph `json:"source_graph,omitempty"`
 }
 
 type RunOwner struct {

@@ -4,9 +4,17 @@
 
 // Values assets.go writes into the page script.
 declare const __ROTARI_EXECUTORS__: string[];
-declare const __ROTARI_BASEDIRS__: { id: string; path: string; current: boolean }[];
+declare const __ROTARI_BASEDIRS__: {
+  id: string;
+  path: string;
+  current: boolean;
+}[];
 declare const __ROTARI_STATUS_TONES__: Record<string, string>;
-declare const diagnosisGuidance: { noMatchNext: string; unavailableNext: string; outdatedNote: string };
+declare const diagnosisGuidance: {
+  noMatchNext: string;
+  unavailableNext: string;
+  outdatedNote: string;
+};
 
 // Defined by web_shell.js, which runs before the page script.
 declare function notificationUnavailableReason(): string;
@@ -19,7 +27,12 @@ interface Window {
   // web_editor.js, which every page loads first.
   editorAvailable(): boolean;
   editorOffered(): boolean;
-  openInEditor(target: { path: string; folder?: boolean; line?: number; column?: number }): void;
+  openInEditor(target: {
+    path: string;
+    folder?: boolean;
+    line?: number;
+    column?: number;
+  }): void;
   showEditorNote(message: string): void;
   editorName(): string;
   labelEditorAction(
@@ -34,7 +47,9 @@ interface Window {
   // Chrome and Edge only.
   queryLocalFonts?(): Promise<{ family: string }[]>;
   // web_shell.js: the words of a line that may be paths.
-  outputPathCandidates(text: string): { text: string; start: number; end: number }[];
+  outputPathCandidates(
+    text: string,
+  ): { text: string; start: number; end: number }[];
   __ROTARI_STATIC_STATE__?: unknown;
   __ROTARI_STATIC_RECORDED__?: Record<
     string,
@@ -117,7 +132,12 @@ interface WebFailureGroup {
   exit_codes: number[];
   example: { job_id: string; attempt_id?: string; evidence?: string };
   hosts?: { host: string; count: number }[];
-  jobs: { id: string; name?: string; array_task_id?: number; carried?: boolean }[];
+  jobs: {
+    id: string;
+    name?: string;
+    array_task_id?: number;
+    carried?: boolean;
+  }[];
 }
 // WebNodeLoad is model.NodeLoad.
 interface WebNodeLoad {
@@ -166,6 +186,11 @@ interface WebRun {
   warnings?: { count: number; recent?: string[] };
   running?: boolean;
   cwd?: string;
+  status?: string;
+  lifecycle?: string;
+  source_key?: string;
+  source_error?: string;
+  sources?: { commit_id?: string }[];
   jobs?: WebJob[];
   lineage_summary?: { failures?: WebFailureGroup[]; nodes?: WebNodeFailure[] };
   timeline?: WebTimelinePoint[];
@@ -180,4 +205,40 @@ interface WebRun {
 interface WebProject {
   project_name: string;
   runs: WebRun[];
+  // Only in a static export; a live page asks /api/source-graph.
+  source_graph?: WebSourceGraph;
+}
+// web.SourceGraph
+interface WebSourceVersion {
+  commit_id: string;
+  earlier?: boolean;
+  runs: { run_id: string; dirty?: boolean; untracked?: number }[];
+}
+interface WebSourceRow {
+  commit_id?: string;
+  change_id?: string;
+  title?: string;
+  hidden?: boolean;
+  folded?: number;
+  lane: number;
+  continues?: boolean;
+  versions?: WebSourceVersion[];
+}
+interface WebSourceRepository {
+  root: string;
+  vcs: string;
+  error?: string;
+  rows?: WebSourceRow[];
+  edges?: { from: number; to: number; lane: number }[];
+  lanes?: number;
+  cut?: boolean;
+  unplaced?: WebSourceVersion[];
+  failed?: { run_id: string; error: string }[];
+  older?: number;
+}
+interface WebSourceGraph {
+  repositories: WebSourceRepository[];
+  unrecorded?: number;
+  unreadable?: { run_id: string; error: string }[];
+  titles_omitted?: boolean;
 }

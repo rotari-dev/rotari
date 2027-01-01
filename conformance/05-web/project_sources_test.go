@@ -127,3 +127,108 @@ func TestWebProjectNamesEachRunsSource(t *testing.T) {
 		}
 	}
 }
+
+// TestWebSourceGraphPlacesRuns runs two branches of a git repository and
+// then loses it. /api/source-graph has a row for each commit that ran and for
+// the one where they part, with the lines between them, and afterwards still
+// every run, with the reason. A static export has the graph without titles.
+func TestWebSourceGraphPlacesRuns(t *testing.T) {
+	covers(t, "WEB-112")
+	e := support.NewEnv(t)
+	repo := filepath.Join(e.Root, "repo")
+	if err := os.MkdirAll(repo, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	git := func(args ...string) string {
+		t.Helper()
+		cmd := exec.Command("git", append([]string{"-C", repo, "-c", "user.name=t", "-c", "user.email=t@example.invalid"}, args...)...)
+		output, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, output)
+		}
+		return strings.TrimSpace(string(output))
+	}
+	commit := func(title string) string {
+		t.Helper()
+		git("commit", "-q", "--allow-empty", "-m", title)
+		return git("rev-parse", "HEAD")
+	}
+	run := func() {
+		t.Helper()
+		e.In(repo).MustRotari("add", "-p", "src", "--", "true")
+		e.In(repo).MustRotari("run", "-p", "src", "--quiet")
+	}
+	git("init", "-q")
+	commit("before")
+	fork := commit("secret-fork-title")
+	git("checkout", "-q", "-b", "one")
+	one := commit("one")
+	run()
+	git("checkout", "-q", "-b", "two", fork)
+	two := commit("two")
+	run()
+
+	type version struct {
+		CommitID string `json:"commit_id"`
+		Runs     []struct {
+			RunID string `json:"run_id"`
+		} `json:"runs"`
+	}
+	type sourceGraph struct {
+		Repositories []struct {
+			Root, VCS, Error string
+			Rows             []struct {
+				CommitID  string `json:"commit_id"`
+				Title     string
+				Continues bool
+				Versions  []version
+			}
+			Edges    []struct{ From, To int }
+			Unplaced []version
+		}
+	}
+	load := func() sourceGraph {
+		t.Helper()
+		response := e.HTTPGet(e.StartWeb() + "/api/source-graph?project_name=src")
+		var graph sourceGraph
+		if err := json.Unmarshal([]byte(response.Body), &graph); response.Status != 200 || err != nil || len(graph.Repositories) != 1 {
+			t.Fatalf("GET source graph: status %d, %v: %s", response.Status, err, response.Body)
+		}
+		return graph
+	}
+	got := load().Repositories[0]
+	rows := map[string]int{}
+	for index, row := range got.Rows {
+		rows[row.CommitID] = index
+		if want := map[string]int{one: 1, two: 1, fork: 0}[row.CommitID]; len(row.Versions) != want {
+			t.Errorf("row %+v has %d versions with runs, want %d", row, len(row.Versions), want)
+		}
+	}
+	if len(got.Rows) != 3 || got.VCS != "git" || got.Error != "" || got.Rows[2].CommitID != fork || got.Rows[2].Title != "secret-fork-title" || !got.Rows[2].Continues {
+		t.Fatalf("graph = %+v, want both tips above %s", got, fork)
+	}
+	if len(got.Edges) != 2 || got.Edges[0].To != 2 || got.Edges[1].To != 2 || got.Edges[0].From == got.Edges[1].From {
+		t.Fatalf("edges = %+v, want one from each tip to the fork", got.Edges)
+	}
+
+	export := filepath.Join(e.Root, "export")
+	e.MustRotari("web", "--static-dir", export)
+	page, err := os.ReadFile(filepath.Join(export, "project", "src", "index.html"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if text := string(page); !strings.Contains(text, `"titles_omitted":true`) || !strings.Contains(text, fork) || strings.Contains(text, "secret-fork-title") {
+		t.Errorf("the export's graph lacks commit %s or has its title", fork)
+	}
+
+	if err := os.Rename(repo, repo+"-moved"); err != nil {
+		t.Fatal(err)
+	}
+	got = load().Repositories[0]
+	if !strings.Contains(got.Error, "no git repository at") || len(got.Rows) != 0 || len(got.Unplaced) != 2 || got.Unplaced[0].CommitID != two || len(got.Unplaced[0].Runs) != 1 {
+		t.Fatalf("graph without the repository = %+v, want its error and both runs", got)
+	}
+	if response := e.HTTPGet(e.StartWeb() + "/api/source-graph?project_name=../src"); response.Status != 400 {
+		t.Errorf("an invalid project: status %d, want 400", response.Status)
+	}
+}

@@ -2872,6 +2872,32 @@ jobs the run executed, not of carried ones. No repository is read, and a static 
 [project_sources_test.go](../conformance/05-web/project_sources_test.go), `TestWebRunsTableShowsSources`, and
 `TestCodeKeyAgreesWithTheComparison`.
 
+**WEB-112** A project page has a **Source history** section under its runs when one of them recorded a source, or its
+record cannot be read. It starts closed, and nothing is read until it is opened; the browser keeps the choice.
+`GET /api/source-graph` with `project_name` answers `repositories`, one for each repository the runs recorded (RUN-15),
+with `rows`, children above parents, and `edges` between rows, each in a `lane`. The request names no path or commit:
+both come from the records, and a record whose commit is not a full ID is refused before it reaches a command. A row is a
+git commit, or a jj change, with the runs on it as `versions`, one per recorded commit: a jj change edited between runs
+has several, those it no longer has marked `earlier`, and stands where its visible commit is now, or is `hidden` when it
+was abandoned. The rows are the recorded commits and those that connect them, down to where their histories meet; two or
+more in a line without runs, forks, or merges are one row with `folded`, their number, and `continues` marks a row whose
+history goes on below. Runs with uncommitted git changes are marked `dirty`. Every run is accounted for: a commit that
+the repository does not have is in `unplaced`, a revision the run could not read in `failed`, a record that cannot be
+read in `unreadable`, and runs without one are counted in `unrecorded`. A repository that is not at its path, that the
+version-control system refuses, or that takes more than 30 seconds for all of them has `error` and its runs in
+`unplaced`; no line is drawn that the repository did not give. The commits of the latest 500 recorded are placed, with
+the other runs counted in `older`, and `cut` says that more than 2000 commits lie between them.
+
+Reading changes nothing in a repository and starts no program its configuration names: jj is read without a snapshot,
+and git without optional locks, file system monitor, signature check, or fetching. An answer is reused for ten seconds
+while the records stay the same. The page asks again when the runs change and when the section is opened again. A static
+export has the graph as it was at the export, without the commits' titles, which are in no file of the state directory
+(`titles_omitted`). Implemented in [`sourcerev.ReadHistory`](../internal/sourcerev/history.go),
+[`web.BuildSourceRepository`](../internal/web/source_graph.go), [source_graph.go](../internal/webui/source_graph.go), and
+`web_app_source_graph.js`; covered by `TestWebSourceGraphPlacesRuns` in
+[project_sources_test.go](../conformance/05-web/project_sources_test.go), `TestWebSourceGraphInPage`,
+`TestBuildSourceRepository`, and the `ReadHistory` tests of `internal/sourcerev`, with real git and jj repositories.
+
 **WEB-46** With `rotari web --allow-terminal`, words a shell prints are links when they name something that exists.
 `POST /_terminal/shells/ID/links` takes a JSON body `{"candidates": [...]}`, at most 64 candidates of at most 4096
 bytes each (400 beyond, 415 for a body that is not JSON, unknown fields 400), with an optional `dir`, the directory

@@ -858,6 +858,13 @@ func (s site) baseHandler() http.Handler {
 		}
 		s.serveRunLinks(baseDir, writer, request)
 	})
+	mux.HandleFunc("/api/source-graph", func(writer http.ResponseWriter, request *http.Request) {
+		if request.Method != http.MethodGet {
+			methodNotAllowed(writer)
+			return
+		}
+		s.serveSourceGraph(baseDir, writer, request)
+	})
 	for path, serve := range map[string]func(string, http.ResponseWriter, *http.Request){
 		"/api/log-addresses": s.serveLogAddresses, "/api/log-addresses/open": s.serveLogAddressOpen,
 	} {
@@ -2138,7 +2145,7 @@ func (s site) generateStaticWeb(outputDir string) error {
 	if files, configErr := s.loadWebConfigFiles(baseDir, "", ""); configErr == nil {
 		configs[staticConfigKey("", "")] = redactCurrent(files)
 	}
-	for _, queue := range state.Queues {
+	for index, queue := range state.Queues {
 		targets, targetErr := webConfigTargets(baseDir, queue.QueueName, s.WorkspaceDir)
 		if targetErr != nil {
 			return targetErr
@@ -2150,6 +2157,9 @@ func (s site) generateStaticWeb(outputDir string) error {
 		paths, pathErr := stateinternal.ResolveProjectPaths(baseDir, queue.QueueName)
 		if pathErr != nil {
 			continue
+		}
+		if state.Queues[index].SourceGraph, err = staticSourceGraph(paths); err != nil {
+			return err
 		}
 		for _, run := range queue.Runs {
 			if cloud, cloudErr := buildOutputWordCloud(paths.RunsDir, run.RunID, run.Jobs); cloudErr == nil {

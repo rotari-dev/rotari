@@ -2300,6 +2300,9 @@ function renderQueue(q) {
     : null;
   app.innerHTML = projectRunsHTML(q) + projectRuntimeHTML(q);
   lightSameSource(app.querySelector(".project-runs"));
+  const sourceGraph = sourceGraphSection(q);
+  if (sourceGraph)
+    app.querySelector(".project-runs-section")?.after(sourceGraph);
   app.prepend(renderQueueCommands(q));
   if (hostsHasServer()) projectScheduleRender(q);
   typing?.focus();

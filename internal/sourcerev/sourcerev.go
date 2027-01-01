@@ -150,8 +150,32 @@ const leftoverWait = time.Second
 func commandWithin(timeout time.Duration, dir, name string, args ...string) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
+	output, err := runCommand(ctx, dir, nil, name, args...)
+	if errors.Is(err, context.DeadlineExceeded) {
+		return "", fmt.Errorf("%s timed out after %s", name, timeout)
+	}
+	return output, err
+}
+
+// commandError is a command that failed, described by the first line it
+// wrote to standard error.
+type commandError struct {
+	text string
+	err  error
+}
+
+func (failure *commandError) Error() string { return failure.text }
+func (failure *commandError) Unwrap() error { return failure.err }
+
+// runCommand runs a command until ctx ends, which kills it with the
+// processes it started and gives ctx's error. environment is added to the
+// process's own.
+func runCommand(ctx context.Context, dir string, environment []string, name string, args ...string) (string, error) {
 	cmd := exec.CommandContext(ctx, name, args...)
 	cmd.Dir = dir
+	if len(environment) > 0 {
+		cmd.Env = append(os.Environ(), environment...)
+	}
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
@@ -159,7 +183,7 @@ func commandWithin(timeout time.Duration, dir, name string, args ...string) (str
 	cmd.WaitDelay = leftoverWait
 	err := cmd.Run()
 	if ctx.Err() != nil && err != nil {
-		return "", fmt.Errorf("%s timed out after %s", name, timeout)
+		return "", ctx.Err()
 	}
 	if err != nil && !errors.Is(err, exec.ErrWaitDelay) {
 		message := strings.TrimSpace(stderr.String())
@@ -169,7 +193,7 @@ func commandWithin(timeout time.Duration, dir, name string, args ...string) (str
 		if line, _, found := strings.Cut(message, "\n"); found {
 			message = line
 		}
-		return "", fmt.Errorf("%s: %s", name, message)
+		return "", &commandError{text: name + ": " + message, err: err}
 	}
 	return stdout.String(), nil
 }

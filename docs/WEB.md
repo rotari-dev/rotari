@@ -216,6 +216,13 @@ the [FAQ](FAQ.md#is-rotari-web-safe-to-expose-beyond-127001).
   runs of one change or commit together. Git runs with uncommitted changes
   are marked and never shown as the same code, since the commit does not say
   what they ran. Jobs carried from an earlier run are not covered.
+  Open **Source history** below the list to see those commits as a graph, as
+  `git log --graph` or `jj log` draws it, with the runs beside each one. A jj
+  change is one point with a line for each version that ran, and long
+  stretches without runs are folded. It is read from the repository on the
+  server's host, so a commit that was removed since, or a repository that is
+  not there, is listed without its place. Commit descriptions show to
+  everyone who can open the page; a static export leaves them out.
 - **Recently viewed:** the sidebar lists the run and project pages you opened
   last, from any state directory, so you can go back to a run after looking at
   **History search** or another page. The one before the current page is at the

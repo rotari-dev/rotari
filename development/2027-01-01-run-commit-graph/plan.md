@@ -1,8 +1,8 @@
 # Plan: Runs beside the commits they ran from, on the project page
 
 Created: 2027-01-01 (before implementation)
-Status: active. Phase 1 is implemented.
-Remaining: phase 2, after judging phase 1 on real projects, and the open questions below.
+Status: done. Both phases are implemented; the user asked for phase 2 without waiting to judge phase 1.
+Remaining: judge on real projects whether the graph is worth its place where one change gets most runs.
 
 Builds on the source records of the
 [shared experiment record](../2026-10-10-shared-experiment-record/plan.md) and the
@@ -151,4 +151,30 @@ and adds a fragment to `changes/unreleased/`.
 1400, 1100, and 390 px with jj and git runs, in light; in dark before the column moved.
 Page tests need a Node that jsdom supports (22, as in CI); they fail to start on 23.7.
 
-**Remaining:** phase 2.
+**Remaining:** None.
+
+### Phase 2 (2027-01-01)
+
+**Open questions settled** (by the implementer; the user may want them otherwise):
+
+- Commit descriptions show on a live page. An export leaves them out, since it is made to be
+  passed on and nothing else in it holds them.
+- The section starts closed.
+
+**Departures:**
+
+- A run with an attempt that started from other code has no mark of its own. Finding it means
+  reading each attempt's `source.json`, or each run's whole journal, for every run of the
+  project. The section says that the run page warns of it.
+- A rewritten jj commit needs a second look: its change's visible commit is read too, for the
+  place and description the change has now.
+- The first parent keeps its row's lane, so lines to one parent can run side by side; sharing
+  one lane bent the main line at each merge.
+- An answer is reused for ten seconds, not as long as the recorded commits stay the same,
+  because descriptions change without them.
+
+**Validation:** the tests named in WEB-112, and the live page in Chrome at 1400 and 390 px, in
+light and dark, on a jj repository with a branch, a folded stretch, and a change edited between
+runs. The cost on a large repository or a network file system was not measured.
+
+**Remaining:** None beyond the status above.

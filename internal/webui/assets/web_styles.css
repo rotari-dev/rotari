@@ -2533,6 +2533,104 @@ tr.artifact-row > td:first-child {
 }
 /* The dependency graph (jobGraphSection in web_app_graph.js), which sets the
    nodes' and cells' places and sizes. */
+.source-repository h3 {
+  margin: 14px 0 6px;
+  font-size: 13px;
+}
+.source-rows {
+  overflow-x: auto;
+}
+.source-row {
+  display: flex;
+  gap: 10px;
+}
+.source-gutter {
+  position: relative;
+  flex: none;
+}
+.source-gutter i {
+  position: absolute;
+  width: 2px;
+  background: var(--muted);
+}
+.source-gutter i.continues {
+  background: repeating-linear-gradient(
+    var(--muted) 0 2px,
+    transparent 2px 5px
+  );
+}
+.source-gutter svg {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  fill: none;
+  stroke: var(--muted);
+  stroke-width: 2;
+}
+.source-gutter b {
+  position: absolute;
+  width: 9px;
+  height: 9px;
+  border: 1.5px solid var(--muted);
+  border-radius: 50%;
+  background: var(--surface);
+  transform: translate(-50%, -50%);
+}
+.source-gutter b.ran {
+  border-color: var(--link);
+  background: var(--link);
+}
+.source-gutter b.folded {
+  width: 7px;
+  height: 7px;
+}
+.source-row-text {
+  min-width: 0;
+  padding: 4px 0 14px;
+  line-height: 22px;
+}
+.source-row.bare .source-row-text {
+  padding-bottom: 8px;
+}
+.source-title {
+  overflow-wrap: anywhere;
+}
+.source-version {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin-top: 4px;
+}
+.source-run {
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--s-off);
+  border-radius: 6px;
+  color: var(--text);
+  font-size: 12px;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.source-run:hover {
+  border-color: var(--link);
+}
+.source-run.tone-ok {
+  border-left-color: var(--s-ok);
+}
+.source-run.tone-bad {
+  border-left-color: var(--s-bad);
+}
+.source-run.tone-run {
+  border-left-color: var(--s-run);
+}
+.source-run.tone-warn {
+  border-left-color: var(--s-warn);
+}
+.source-run-status,
+.source-uncommitted {
+  color: var(--muted);
+}
 .graph-chart {
   max-height: 460px;
   margin-top: 12px;

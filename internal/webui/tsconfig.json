@@ -20,6 +20,7 @@
     "assets/web_app_charts.js",
     "assets/web_app_matrix.js",
     "assets/web_app_graph.js",
+    "assets/web_app_source_graph.js",
     "assets/web_app_run_links.js",
     "assets/web_app_notifications.js",
     "assets/web_app_search.js",
