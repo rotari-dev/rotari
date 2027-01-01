@@ -1,9 +1,11 @@
 package terminal
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -105,6 +107,14 @@ func TestAShellStartedInsideIsTheCurrentShell(t *testing.T) {
 		t.Fatal(err)
 	}
 	expect("a script in the inner shell", inner, true, "sh -c sleep 30; :")
+	// dash ignores a Ctrl-C while it starts a command, and then waits for the command.
+	eventually(t, "the script's sleep", func() (bool, string) {
+		below, err := shell.Descendants()
+		if err != nil {
+			return false, err.Error()
+		}
+		return slices.ContainsFunc(below, func(process Process) bool { return process.Command == "sleep 30" }), fmt.Sprint(below)
+	})
 	if _, err := shell.Write([]byte("\x03")); err != nil {
 		t.Fatal(err)
 	}
