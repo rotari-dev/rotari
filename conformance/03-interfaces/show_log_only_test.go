@@ -84,7 +84,8 @@ func TestShowLogOnlyOfAnUnfinishedJob(t *testing.T) {
 	covers(t, "CLI-68")
 	e := support.NewEnv(t)
 	const project = "unfinished"
-	job := support.AddedJobID(t, e.MustRotari("add", "-p", project, "--", "sh", "-c", "echo early; sleep 300"))
+	// exec leaves no shell to report the killed sleep in the log.
+	job := support.AddedJobID(t, e.MustRotari("add", "-p", project, "--", "sh", "-c", "echo early; exec sleep 300"))
 	e.MustRotari("run", "-p", project, "--async")
 	early := func() (bool, string) {
 		result := e.Rotari("show", "-p", project, "-j", job, "--log-only")

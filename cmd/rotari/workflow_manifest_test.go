@@ -18,7 +18,7 @@ import (
 
 func captureWorkflowStdout(t *testing.T, run func() int) (int, []byte) {
 	t.Helper()
-	reader, writer, err := os.Pipe()
+	reader, writer, err := outputPipe()
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -14,7 +14,7 @@ import (
 func captureResetStderr(t *testing.T, args []string) (int, string) {
 	t.Helper()
 	oldStderr := os.Stderr
-	reader, writer, err := os.Pipe()
+	reader, writer, err := outputPipe()
 	if err != nil {
 		t.Fatal(err)
 	}

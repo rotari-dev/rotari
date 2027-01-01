@@ -603,7 +603,13 @@ def test_result_of_an_interrupted_run_raises(project, held, tmp_path):
     run = project.run(async_=True)
     owner = pathlib.Path(project.basedir, "projects/demo/runs", run.id)
     pid = json.loads((owner / "coordinator_owner.json").read_text())["pid"]
-    assert str(tmp_path) in pathlib.Path(f"/proc/{pid}/cmdline").read_text()
+    command = subprocess.run(
+        ["ps", "-ww", "-o", "args=", "-p", str(pid)],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert str(tmp_path) in command.stdout
     os.kill(pid, signal.SIGKILL)
     with pytest.raises(JobError, match=r"(?s)was interrupted.*rotari continue"):
         job.result(timeout=60)

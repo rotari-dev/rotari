@@ -108,7 +108,7 @@ func TestCmdChangeRejectsUnknownJobID(t *testing.T) {
 	}
 
 	oldStderr := os.Stderr
-	reader, writer, err := os.Pipe()
+	reader, writer, err := outputPipe()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -137,7 +137,7 @@ func TestCmdChangeRejectsRenameReferencedByDependency(t *testing.T) {
 	}
 
 	oldStderr := os.Stderr
-	reader, writer, err := os.Pipe()
+	reader, writer, err := outputPipe()
 	if err != nil {
 		t.Fatal(err)
 	}

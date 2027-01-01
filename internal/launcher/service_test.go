@@ -71,7 +71,7 @@ func TestServiceBecomesReadyAndExposesItsUpstream(t *testing.T) {
 	upstream, err := manager.ServiceUpstream(launch.ID)
 	port, pgid := upstream.Port, upstream.PGID
 	if err != nil || port != launch.Port || pgid <= 1 || upstream.Headers != nil {
-		t.Fatalf("ServiceUpstream() = %+v, %v", upstream, err)
+		t.Fatalf("ServiceUpstream() = %#v, %v; want port %d, a process group, and nil headers", upstream, err, launch.Port)
 	}
 	if err := VerifyListener(port, pgid); err != nil {
 		t.Fatal(err)

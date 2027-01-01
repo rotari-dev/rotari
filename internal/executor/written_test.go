@@ -107,23 +107,34 @@ func TestWrapperListsWrittenFilesWhenCancelledOrTimedOut(t *testing.T) {
 	previous := timeoutGraceSeconds
 	timeoutGraceSeconds = 1
 	defer func() { timeoutGraceSeconds = previous }()
-	cancel := func(cmd *exec.Cmd) {
-		time.Sleep(500 * time.Millisecond)
-		_ = cmd.Process.Signal(syscall.SIGTERM)
-	}
 	for _, test := range []struct {
 		name    string
 		timeout string
-		signal  func(*exec.Cmd)
+		cancel  bool
 		phase   string
 	}{
-		{name: "cancelled", signal: cancel, phase: `"phase":"cancelled"`},
+		{name: "cancelled", cancel: true, phase: `"phase":"cancelled"`},
 		{name: "timed out", timeout: "1s", phase: `"exit_code":124`},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			work, _ := writtenSetup(t)
-			written, ok, status := runWatchedWrapper(t, work, []string{"sh", "-c", "echo a > results/partial.json; sleep 30"}, test.timeout, "results", test.signal)
-			if !ok || strings.TrimSpace(written) != filepath.Join(work, "results", "partial.json") {
+			partial := filepath.Join(work, "results", "partial.json")
+			var signal func(*exec.Cmd)
+			if test.cancel {
+				signal = func(cmd *exec.Cmd) {
+					// Stop the command only once it has written its file.
+					deadline := time.Now().Add(20 * time.Second)
+					for time.Now().Before(deadline) {
+						if info, err := os.Stat(partial); err == nil && info.Size() > 0 {
+							break
+						}
+						time.Sleep(10 * time.Millisecond)
+					}
+					_ = cmd.Process.Signal(syscall.SIGTERM)
+				}
+			}
+			written, ok, status := runWatchedWrapper(t, work, []string{"sh", "-c", "echo a > results/partial.json; sleep 30"}, test.timeout, "results", signal)
+			if !ok || strings.TrimSpace(written) != partial {
 				t.Fatalf("written = %q (%v), want the file written before the stop; status %s", written, ok, status)
 			}
 			if !strings.Contains(status, test.phase) {

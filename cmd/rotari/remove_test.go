@@ -29,7 +29,7 @@ func TestCmdRemoveDeletesJobByID(t *testing.T) {
 	removedID := queue.Commands[0].ID
 
 	oldStdout := os.Stdout
-	reader, writer, err := os.Pipe()
+	reader, writer, err := outputPipe()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -121,7 +121,7 @@ func TestCmdRemoveRejectsWhenDependencyReferencesRemovedJob(t *testing.T) {
 	}
 
 	oldStderr := os.Stderr
-	reader, writer, err := os.Pipe()
+	reader, writer, err := outputPipe()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -147,7 +147,7 @@ func TestCmdRemoveRejectsUnknownJobID(t *testing.T) {
 	}
 
 	oldStderr := os.Stderr
-	reader, writer, err := os.Pipe()
+	reader, writer, err := outputPipe()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -182,7 +182,7 @@ func TestCmdRemoveByIDsRejectsWhenOneIDIsMissing(t *testing.T) {
 	existingID := queue.Commands[0].ID
 
 	oldStderr := os.Stderr
-	reader, writer, err := os.Pipe()
+	reader, writer, err := outputPipe()
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -57,7 +57,7 @@ func TestExportWorkflowRunIncludesStatusAndAttempt(t *testing.T) {
 }
 
 func TestCmdExportTemplateWritesCommentedYAML(t *testing.T) {
-	reader, writer, err := os.Pipe()
+	reader, writer, err := outputPipe()
 	if err != nil {
 		t.Fatal(err)
 	}

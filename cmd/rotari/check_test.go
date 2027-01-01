@@ -353,7 +353,7 @@ func TestCmdCheckDeepFlag(t *testing.T) {
 
 func captureCheckStdout(t *testing.T, args []string) ([]byte, int) {
 	t.Helper()
-	reader, writer, err := os.Pipe()
+	reader, writer, err := outputPipe()
 	if err != nil {
 		t.Fatal(err)
 	}

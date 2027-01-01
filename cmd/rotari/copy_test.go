@@ -39,7 +39,7 @@ func TestCmdCopyRejectsTheActiveRunOnly(t *testing.T) {
 	defer os.Remove(paths.LockFile)
 
 	oldStderr := os.Stderr
-	reader, writer, err := os.Pipe()
+	reader, writer, err := outputPipe()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -139,7 +139,7 @@ func writeCopySourceRun(t *testing.T, paths state.ProjectPaths, runID string, co
 func captureCopyStderr(t *testing.T, args []string) (int, string) {
 	t.Helper()
 	oldStderr := os.Stderr
-	reader, writer, err := os.Pipe()
+	reader, writer, err := outputPipe()
 	if err != nil {
 		t.Fatal(err)
 	}

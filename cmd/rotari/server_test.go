@@ -119,7 +119,7 @@ func TestCmdRunWithRunIDRejectsRunningProjectBeforeQueueConfirmation(t *testing.
 	defer os.Remove(paths.LockFile)
 
 	oldStderr := os.Stderr
-	reader, writer, err := os.Pipe()
+	reader, writer, err := outputPipe()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -206,7 +206,7 @@ func TestCmdRunRejectsRemovedOverwriteOption(t *testing.T) {
 	}
 
 	oldStderr := os.Stderr
-	reader, writer, err := os.Pipe()
+	reader, writer, err := outputPipe()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -323,7 +323,7 @@ func TestCmdServerShutdownFailsWithoutRunningServer(t *testing.T) {
 	baseDir := t.TempDir()
 
 	oldStderr := os.Stderr
-	reader, writer, err := os.Pipe()
+	reader, writer, err := outputPipe()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -737,7 +737,7 @@ func TestCmdAddThenCmdRunExecutesLocalJobEndToEnd(t *testing.T) {
 	}
 
 	oldStdout := os.Stdout
-	reader, writer, err := os.Pipe()
+	reader, writer, err := outputPipe()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1001,7 +1001,7 @@ func TestCmdCancelRejectsWholeRunFromWrongHostViaCLI(t *testing.T) {
 	}
 
 	oldStderr := os.Stderr
-	reader, writer, err := os.Pipe()
+	reader, writer, err := outputPipe()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1050,7 +1050,7 @@ func TestCmdCancelAcceptsPositionalJobID(t *testing.T) {
 	}
 
 	oldStdout := os.Stdout
-	reader, writer, err := os.Pipe()
+	reader, writer, err := outputPipe()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1102,7 +1102,7 @@ func TestCmdCancelAcceptsPositionalRunID(t *testing.T) {
 	}
 
 	oldStderr := os.Stderr
-	reader, writer, err := os.Pipe()
+	reader, writer, err := outputPipe()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1159,7 +1159,7 @@ func TestCmdServerStatusReportsRunningServer(t *testing.T) {
 	testProjectPaths(t, baseDir, "idle")
 
 	oldStdout := os.Stdout
-	reader, writer, err := os.Pipe()
+	reader, writer, err := outputPipe()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1189,7 +1189,7 @@ func TestCmdServerStatusReportsRunningServer(t *testing.T) {
 func TestCmdServerStatusReportsStoppedServer(t *testing.T) {
 	baseDir := t.TempDir()
 	oldStderr := os.Stderr
-	reader, writer, err := os.Pipe()
+	reader, writer, err := outputPipe()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1221,7 +1221,7 @@ func TestCmdServerListReportsLiveServer(t *testing.T) {
 	}
 
 	oldStdout := os.Stdout
-	reader, writer, err := os.Pipe()
+	reader, writer, err := outputPipe()
 	if err != nil {
 		t.Fatal(err)
 	}

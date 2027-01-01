@@ -693,7 +693,7 @@ func assertEveryCLIDefaultEnvironmentIsMapped(t *testing.T) {
 func TestCmdEnvironmentListsCurrentValues(t *testing.T) {
 	t.Setenv(envRunID, "run-from-env")
 	oldStdout := os.Stdout
-	reader, writer, err := os.Pipe()
+	reader, writer, err := outputPipe()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1438,7 +1438,7 @@ func TestCompleteProjectNames(t *testing.T) {
 	}
 
 	oldStdout := os.Stdout
-	reader, writer, err := os.Pipe()
+	reader, writer, err := outputPipe()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1481,7 +1481,7 @@ func TestCompleteJobIDsForRun(t *testing.T) {
 	}
 
 	oldStdout := os.Stdout
-	reader, writer, err := os.Pipe()
+	reader, writer, err := outputPipe()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1520,7 +1520,7 @@ func TestShouldFollowLogs(t *testing.T) {
 
 func TestShowWithPagerDisabledWritesDirectly(t *testing.T) {
 	oldStdout := os.Stdout
-	reader, writer, err := os.Pipe()
+	reader, writer, err := outputPipe()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1577,7 +1577,7 @@ func TestShowRunIncludesCarriedJobFromCommands(t *testing.T) {
 	}
 
 	oldStdout := os.Stdout
-	reader, writer, err := os.Pipe()
+	reader, writer, err := outputPipe()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1610,7 +1610,7 @@ func TestShowRunIncludesCarriedJobFromCommands(t *testing.T) {
 
 func TestPrintChangeHintsUsesRetryLabel(t *testing.T) {
 	oldStdout := os.Stdout
-	reader, writer, err := os.Pipe()
+	reader, writer, err := outputPipe()
 	if err != nil {
 		t.Fatal(err)
 	}

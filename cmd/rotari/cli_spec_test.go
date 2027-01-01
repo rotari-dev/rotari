@@ -79,6 +79,7 @@ func TestCliSimilarCommand(t *testing.T) {
 // with every option's description; users see one error line naming the
 // option as they would type it and a pointer to the command's help.
 func TestCliParseFlagErrorsNameOptionsAndPointToHelp(t *testing.T) {
+	resetCLIConfig(t)
 	oldTerminalCheck := terminalCheck
 	terminalCheck = func(*os.File) bool { return false }
 	t.Cleanup(func() { terminalCheck = oldTerminalCheck })

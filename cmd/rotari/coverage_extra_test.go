@@ -89,7 +89,7 @@ func TestCmdCompletionValidatesArgumentsAndGeneratesScripts(t *testing.T) {
 func captureStderr(t *testing.T, run func() int) (int, string) {
 	t.Helper()
 	oldStderr := os.Stderr
-	reader, writer, err := os.Pipe()
+	reader, writer, err := outputPipe()
 	if err != nil {
 		t.Fatal(err)
 	}

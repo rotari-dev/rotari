@@ -25,7 +25,7 @@ func TestPrintJobsTableAlignsMultipleRows(t *testing.T) {
 	}
 	var output bytes.Buffer
 	oldStdout := os.Stdout
-	reader, writer, err := os.Pipe()
+	reader, writer, err := outputPipe()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -145,7 +145,7 @@ func TestCrossBasedirJobsPreservesConfiguredFormat(t *testing.T) {
 
 func captureJobsStdout(t *testing.T, args []string) (string, int) {
 	t.Helper()
-	reader, writer, err := os.Pipe()
+	reader, writer, err := outputPipe()
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -924,8 +924,11 @@ func (e *Env) OrphanRun(project, script string) string {
 		PID int `json:"pid"`
 	}
 	data, err := os.ReadFile(filepath.Join(e.Base, "projects", project, "run-locks", e.LastRunID(project)))
-	if err != nil || json.Unmarshal(data, &lock) != nil || lock.PID <= 0 {
-		e.T.Fatalf("running.lock does not name supervisor: %s", data)
+	if err != nil {
+		e.T.Fatalf("read the run lock: %v", err)
+	}
+	if err := json.Unmarshal(data, &lock); err != nil || lock.PID <= 0 {
+		e.T.Fatalf("the run lock does not name its supervisor (%v): %q", err, data)
 	}
 	if err := syscall.Kill(lock.PID, syscall.SIGKILL); err != nil {
 		e.T.Fatal(err)

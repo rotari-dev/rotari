@@ -55,7 +55,7 @@ func createAIReportFixture(t *testing.T) (string, state.ProjectPaths, string, st
 func TestCmdShowReportRejectsCombinedFlags(t *testing.T) {
 	baseDir := t.TempDir()
 	oldStderr := os.Stderr
-	reader, writer, err := os.Pipe()
+	reader, writer, err := outputPipe()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -83,7 +83,7 @@ func TestShowReportAndWebAPIUseCommonReport(t *testing.T) {
 	}
 
 	oldStdout := os.Stdout
-	reader, writer, err := os.Pipe()
+	reader, writer, err := outputPipe()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -143,7 +143,7 @@ func TestCmdShowReportSelectsAttemptID(t *testing.T) {
 	}
 
 	oldStdout := os.Stdout
-	reader, writer, err := os.Pipe()
+	reader, writer, err := outputPipe()
 	if err != nil {
 		t.Fatal(err)
 	}

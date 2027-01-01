@@ -59,7 +59,7 @@ func TestCmdAddEnqueuesJob(t *testing.T) {
 	baseDir := t.TempDir()
 
 	oldStdout := os.Stdout
-	reader, writer, err := os.Pipe()
+	reader, writer, err := outputPipe()
 	if err != nil {
 		t.Fatal(err)
 	}

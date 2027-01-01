@@ -52,9 +52,14 @@ func TestStoreKeepsPortsUntilRemoved(t *testing.T) {
 		t.Errorf("the file is %v, %v", info, err)
 	}
 
+	// Add from a few goroutines at once: each addition waits at most lockWait
+	// for the others, which a slow machine could exceed with all of them.
 	var adding sync.WaitGroup
+	slots := make(chan struct{}, 8)
 	for port := range Limit + 10 {
+		slots <- struct{}{}
 		adding.Go(func() {
+			defer func() { <-slots }()
 			if err := store.Opened(10000+port, ""); err != nil {
 				t.Error(err)
 			}

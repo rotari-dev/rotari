@@ -127,7 +127,7 @@ func TestCmdWaitReportsMalformedSummaryAfterRunEnds(t *testing.T) {
 	}
 
 	oldStderr := os.Stderr
-	reader, writer, err := os.Pipe()
+	reader, writer, err := outputPipe()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -166,7 +166,7 @@ func TestCmdWaitRejectsNewerSummaryVersion(t *testing.T) {
 	}
 
 	oldStderr := os.Stderr
-	reader, writer, err := os.Pipe()
+	reader, writer, err := outputPipe()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -197,7 +197,7 @@ func TestCmdWaitRejectsMissingRegisteredRunDirectory(t *testing.T) {
 	}
 
 	oldStderr := os.Stderr
-	reader, writer, err := os.Pipe()
+	reader, writer, err := outputPipe()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -217,6 +217,7 @@ func TestCmdWaitRejectsMissingRegisteredRunDirectory(t *testing.T) {
 }
 
 func TestCmdWaitMissingProjectIsAnError(t *testing.T) {
+	resetCLIConfig(t)
 	t.Setenv("ROTARI_MASTERDIR", t.TempDir())
 	baseDir := t.TempDir()
 	for _, args := range [][]string{
@@ -228,9 +229,15 @@ func TestCmdWaitMissingProjectIsAnError(t *testing.T) {
 			t.Fatalf("cmdWait(%q) succeeded for missing project, want error", args)
 		}
 	}
+	// Without a selector, wait ignores the environment's project (RES-16), as
+	// loading the configuration for the command decides.
 	t.Setenv(envProjectName, "demo")
-	if code := cmdWait([]string{"--basedir", baseDir}); code == 0 {
-		t.Fatal("cmdWait succeeded for missing project from environment, want error")
+	cliConfigCommand = "wait"
+	if err := loadCLIConfig([]string{"--basedir", baseDir}); err != nil {
+		t.Fatal(err)
+	}
+	if code := cmdWait([]string{"--basedir", baseDir}); code != 0 {
+		t.Fatalf("cmdWait exit code = %d, want 0: no run is active, whatever project the environment names", code)
 	}
 	if _, err := os.Stat(filepath.Join(baseDir, "projects", "demo")); !os.IsNotExist(err) {
 		t.Fatalf("wait created project: %v", err)
@@ -432,7 +439,7 @@ func TestCmdWaitReportsInterruptedRunWithoutSummary(t *testing.T) {
 	paths := writeInterruptedResetProject(t, baseDir)
 
 	oldStderr := os.Stderr
-	reader, writer, err := os.Pipe()
+	reader, writer, err := outputPipe()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -469,7 +476,7 @@ func TestCmdWaitProjectSelectorRemovesStaleLockOfInterruptedRun(t *testing.T) {
 	}
 
 	oldStderr := os.Stderr
-	reader, writer, err := os.Pipe()
+	reader, writer, err := outputPipe()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -506,7 +513,7 @@ func TestCmdWaitDoesNotReturnSummaryBeforeProjectFinalization(t *testing.T) {
 	}
 
 	oldStderr := os.Stderr
-	reader, writer, err := os.Pipe()
+	reader, writer, err := outputPipe()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -564,7 +571,7 @@ func TestCmdWaitKeepsWaitingForActiveRunWithoutSummary(t *testing.T) {
 	}
 
 	oldStderr := os.Stderr
-	reader, writer, err := os.Pipe()
+	reader, writer, err := outputPipe()
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -261,7 +261,7 @@ func TestConfigListIncludesMixedFormatsAcrossScopes(t *testing.T) {
 		}
 	}
 	oldStdout := os.Stdout
-	reader, writer, err := os.Pipe()
+	reader, writer, err := outputPipe()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -304,7 +304,7 @@ func TestConfigListIncludesAllProjectConfigs(t *testing.T) {
 		paths[project] = path
 	}
 	oldStdout := os.Stdout
-	reader, writer, err := os.Pipe()
+	reader, writer, err := outputPipe()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -607,7 +607,7 @@ func TestConfigListLimitsProjectsToProjectName(t *testing.T) {
 		paths[project] = path
 	}
 	oldStdout := os.Stdout
-	reader, writer, err := os.Pipe()
+	reader, writer, err := outputPipe()
 	if err != nil {
 		t.Fatal(err)
 	}

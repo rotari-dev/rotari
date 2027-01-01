@@ -74,7 +74,7 @@ func TestCmdShowDisplaysFinishedArrayTaskFromStatusJSON(t *testing.T) {
 	t.Cleanup(func() { _ = os.Remove(paths.LockFile) })
 
 	oldStdout := os.Stdout
-	reader, writer, err := os.Pipe()
+	reader, writer, err := outputPipe()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -119,7 +119,7 @@ func TestCmdShowResolvesProjectFromRunID(t *testing.T) {
 	t.Cleanup(func() { _ = unregisterRun(runID) })
 
 	oldStdout := os.Stdout
-	reader, writer, err := os.Pipe()
+	reader, writer, err := outputPipe()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -135,7 +135,7 @@ func TestCmdShowResolvesProjectFromRunID(t *testing.T) {
 		t.Fatalf("cmdShow code=%d output=%q", code, output)
 	}
 
-	reader, writer, err = os.Pipe()
+	reader, writer, err = outputPipe()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -151,7 +151,7 @@ func TestCmdShowResolvesProjectFromRunID(t *testing.T) {
 		t.Fatalf("cmdShow job code=%d output=%q", code, output)
 	}
 
-	reader, writer, err = os.Pipe()
+	reader, writer, err = outputPipe()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -175,7 +175,7 @@ func TestCmdShowResolvesProjectFromRunID(t *testing.T) {
 	if err := writeJSON(filepath.Join(attemptDir, "command.json"), model.JobSpec{ID: "job-1", Name: "analysis", Command: []string{"true"}}); err != nil {
 		t.Fatal(err)
 	}
-	reader, writer, err = os.Pipe()
+	reader, writer, err = outputPipe()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -191,7 +191,7 @@ func TestCmdShowResolvesProjectFromRunID(t *testing.T) {
 		t.Fatalf("cmdShow positional attempt code=%d output=%q", code, output)
 	}
 
-	reader, writer, err = os.Pipe()
+	reader, writer, err = outputPipe()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -208,7 +208,7 @@ func TestCmdShowResolvesProjectFromRunID(t *testing.T) {
 	}
 
 	for _, selector := range []string{"job-1", "analysis"} {
-		reader, writer, err = os.Pipe()
+		reader, writer, err = outputPipe()
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -224,7 +224,7 @@ func TestCmdShowResolvesProjectFromRunID(t *testing.T) {
 			t.Fatalf("cmdShow selector=%q code=%d output=%q", selector, code, output)
 		}
 	}
-	reader, writer, err = os.Pipe()
+	reader, writer, err = outputPipe()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -255,7 +255,7 @@ func TestShowRunDisplaysAcceptedStatus(t *testing.T) {
 	if err := writeJSON(filepath.Join(runDir, "summary.json"), model.RunSummary{RunID: runID, Status: "finished", Results: []model.JobResult{{ID: "job-1", ExitCode: 0, Accepted: true}}}); err != nil {
 		t.Fatal(err)
 	}
-	reader, writer, err := os.Pipe()
+	reader, writer, err := outputPipe()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -291,7 +291,7 @@ func TestCmdShowProjectSelectsItsLatestRun(t *testing.T) {
 	}
 
 	oldStdout := os.Stdout
-	reader, writer, err := os.Pipe()
+	reader, writer, err := outputPipe()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -323,7 +323,7 @@ func TestCmdShowDisplaysCurrentQueue(t *testing.T) {
 	}
 
 	oldStdout := os.Stdout
-	reader, writer, err := os.Pipe()
+	reader, writer, err := outputPipe()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -361,11 +361,11 @@ func TestCmdShowWarnsAndSucceedsWhenProjectHasNoRunsOrQueue(t *testing.T) {
 	}
 
 	oldStdout, oldStderr := os.Stdout, os.Stderr
-	stdoutReader, stdoutWriter, err := os.Pipe()
+	stdoutReader, stdoutWriter, err := outputPipe()
 	if err != nil {
 		t.Fatal(err)
 	}
-	stderrReader, stderrWriter, err := os.Pipe()
+	stderrReader, stderrWriter, err := outputPipe()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -426,7 +426,7 @@ func TestCmdShowDisplaysResolvedConfigPaths(t *testing.T) {
 	}
 
 	oldStdout := os.Stdout
-	reader, writer, err := os.Pipe()
+	reader, writer, err := outputPipe()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -472,7 +472,7 @@ func TestCmdShowDisplaysActiveRunBeforeQueue(t *testing.T) {
 	defer os.Remove(paths.LockFile)
 
 	oldStdout := os.Stdout
-	reader, writer, err := os.Pipe()
+	reader, writer, err := outputPipe()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -501,7 +501,7 @@ func TestCmdShowDisplaysActiveRunBeforeQueue(t *testing.T) {
 		}
 	}
 
-	reader, writer, err = os.Pipe()
+	reader, writer, err = outputPipe()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -680,7 +680,7 @@ func TestCmdShowDisplaysInterruptedRunBeforeQueue(t *testing.T) {
 	}
 
 	oldStdout := os.Stdout
-	reader, writer, err := os.Pipe()
+	reader, writer, err := outputPipe()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -716,7 +716,7 @@ func TestCmdShowLogsWithQueueNeedsARun(t *testing.T) {
 	}
 
 	oldStderr := os.Stderr
-	reader, writer, err := os.Pipe()
+	reader, writer, err := outputPipe()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1095,7 +1095,7 @@ func TestShowQueueJobPrintsMatchingJob(t *testing.T) {
 	}}
 
 	oldStdout := os.Stdout
-	reader, writer, err := os.Pipe()
+	reader, writer, err := outputPipe()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1132,7 +1132,7 @@ func TestShowQueueJobColorsLabelsInTTYMode(t *testing.T) {
 	queue := model.Queue{Commands: []model.QueuedCommand{{ID: "job-1", Name: "build", Command: []string{"echo", "build"}, DependsOn: []string{"prepare"}}}}
 
 	oldStdout := os.Stdout
-	reader, writer, err := os.Pipe()
+	reader, writer, err := outputPipe()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1185,7 +1185,7 @@ func TestShowQueueDisplaysArrayTasks(t *testing.T) {
 	}}
 
 	oldStdout := os.Stdout
-	reader, writer, err := os.Pipe()
+	reader, writer, err := outputPipe()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1208,7 +1208,7 @@ func TestShowQueueDisplaysArrayTasks(t *testing.T) {
 		}
 	}
 
-	reader, writer, err = os.Pipe()
+	reader, writer, err = outputPipe()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1236,7 +1236,7 @@ func TestShowQueueJobReportsMissingJob(t *testing.T) {
 	queue := model.Queue{Commands: []model.QueuedCommand{{ID: "job-1", Command: []string{"echo", "build"}}}}
 
 	oldStderr := os.Stderr
-	reader, writer, err := os.Pipe()
+	reader, writer, err := outputPipe()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1283,7 +1283,7 @@ func TestCmdRunsListsRunsSortedByRecency(t *testing.T) {
 	}
 
 	oldStdout := os.Stdout
-	reader, writer, err := os.Pipe()
+	reader, writer, err := outputPipe()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1317,7 +1317,7 @@ func TestCmdRunsReportsNoRunsWhenDirectoryMissing(t *testing.T) {
 	baseDir := t.TempDir()
 
 	oldStdout := os.Stdout
-	reader, writer, err := os.Pipe()
+	reader, writer, err := outputPipe()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1411,7 +1411,7 @@ func TestCmdProjectsListsProjectSummaries(t *testing.T) {
 	t.Cleanup(func() { _ = os.Remove(example.LockFile) })
 
 	oldStdout := os.Stdout
-	reader, writer, err := os.Pipe()
+	reader, writer, err := outputPipe()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1453,11 +1453,11 @@ func TestCmdShowRequiresProjectSelectionWhenAmbiguous(t *testing.T) {
 	}
 
 	oldStdout, oldStderr := os.Stdout, os.Stderr
-	stdoutReader, stdoutWriter, err := os.Pipe()
+	stdoutReader, stdoutWriter, err := outputPipe()
 	if err != nil {
 		t.Fatal(err)
 	}
-	stderrReader, stderrWriter, err := os.Pipe()
+	stderrReader, stderrWriter, err := outputPipe()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1507,7 +1507,7 @@ func TestCmdProjectsListsAcrossKnownBaseDirs(t *testing.T) {
 	}
 
 	oldStdout := os.Stdout
-	reader, writer, err := os.Pipe()
+	reader, writer, err := outputPipe()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1541,7 +1541,7 @@ func TestCmdBasedirsListsMasterRegistryEntries(t *testing.T) {
 	}
 
 	oldStdout := os.Stdout
-	reader, writer, err := os.Pipe()
+	reader, writer, err := outputPipe()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1949,7 +1949,7 @@ func TestCmdShowRejectsRunFromNewerRotari(t *testing.T) {
 		t.Fatal(err)
 	}
 	oldStderr := os.Stderr
-	reader, writer, err := os.Pipe()
+	reader, writer, err := outputPipe()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -2019,7 +2019,7 @@ func TestShowRunJobTableAlignsStatusColumn(t *testing.T) {
 	for _, color := range []bool{false, true} {
 		oldCheck := terminalCheck
 		terminalCheck = func(*os.File) bool { return color }
-		reader, writer, err := os.Pipe()
+		reader, writer, err := outputPipe()
 		if err != nil {
 			t.Fatal(err)
 		}

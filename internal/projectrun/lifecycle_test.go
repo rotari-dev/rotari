@@ -593,6 +593,16 @@ func TestSupersededCoordinatorDoesNotStartNextJobOrFinishRun(t *testing.T) {
 	if err != nil || lock.Generation != 1 {
 		t.Fatalf("new coordinator lock = %+v, err = %v", lock, err)
 	}
+	// The first job outlives its coordinator. Its last file is finished_at;
+	// one written while the temporary directory is removed would fail that.
+	for deadline := time.Now().Add(20 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+		if _, err := os.Stat(filepath.Join(firstAttempt, "finished_at")); err == nil {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the first job did not end")
+		}
+	}
 }
 
 func TestRunRecordsSubmissionIntentOriginForRetry(t *testing.T) {
