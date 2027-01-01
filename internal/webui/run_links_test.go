@@ -58,7 +58,7 @@ const { JSDOM, VirtualConsole } = require('jsdom');
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const numbered = (from, to) => Array.from({ length: to - from + 1 }, (_, index) => 'n' + (from + index)).join('\n');
 const load = (file, logs) => {
-  const p = { asked: [], answers: [], parts: {} };
+  const p = { asked: [], answers: [], parts: {}, now: 1e12 };
   const dom = new JSDOM(fs.readFileSync(file, 'utf8'), { runScripts: 'dangerously', url: 'http://127.0.0.1/project/p/run/r', virtualConsole: new VirtualConsole(), beforeParse(window) {
     window.fetch = async (url) => {
       const address = new URL(url, 'http://127.0.0.1');
@@ -75,7 +75,9 @@ const load = (file, logs) => {
       }
       return new Promise(() => {});
     };
-    window.setInterval = () => 1;
+    window.setInterval = (callback) => { if (callback.name === 'refreshRunLinks') p.tick = callback; return 1; };
+    window.Date.now = () => p.now;
+    Object.defineProperty(window.document, 'hidden', { value: false });
     window.HTMLDialogElement.prototype.showModal = function () { this.open = true; };
     window.HTMLDialogElement.prototype.close = function () { this.open = false; };
     window.Element.prototype.scrollIntoView = function () { p.scrolled = this.textContent; };
@@ -129,6 +131,30 @@ const ended = { job_id: 'c-2', stream: 'stdout', line: 1, jobs: 2, address: 'htt
   await wait(10);
   assert.deepEqual(p.asked, []);
   assert.equal(p.rows().length, 3);
+
+  // A running one is asked again every ten seconds, and once more when it has ended.
+  p = load(live);
+  p.answers = [{ links: [], complete: true }, { links: [site], complete: true }, { links: [port, site], complete: true }];
+  const going = { ...run, running: true };
+  p.show(going);
+  await wait(10);
+  p.now += 9000;
+  p.tick();
+  p.show(going);
+  await wait(10);
+  assert.equal(p.asked.length, 1);
+  p.now += 1000;
+  p.tick();
+  await wait(10);
+  assert.deepEqual([p.asked.length, p.rows().length], [2, 1]);
+  p.show(run);
+  await wait(10);
+  assert.deepEqual([p.asked.length, p.rows().length], [3, 2]);
+  p.now += 60000;
+  p.tick();
+  await wait(10);
+  assert.equal(p.asked.length, 3);
+  p.asked = [];
 
   // The line opens the log there. Scrolling up loads what is before it, the line stays
   // marked, and the button goes to the end.

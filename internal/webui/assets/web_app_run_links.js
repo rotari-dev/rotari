@@ -14,15 +14,16 @@ const runLinksAge = 10000;
  *   problem?: string}} RunLinks
  */
 /** What is known of the run last shown.
- * @type {{key: string, answer: RunLinks | null, error: string, at: number, asking: boolean,
- *   timer: ReturnType<typeof setTimeout> | null}} */
+ * @type {{project: string, run: string, answer: RunLinks | null, error: string, at: number, asking: boolean,
+ *   running: boolean}} `running` is whether the run ran when last asked. */
 let runLinksKnown = {
-  key: "",
+  project: "",
+  run: "",
   answer: null,
   error: "",
   at: 0,
   asking: false,
-  timer: null,
+  running: false,
 };
 
 /**
@@ -31,18 +32,20 @@ let runLinksKnown = {
  * @param {string} runID
  */
 function runLinksSection(queue, run, runID) {
-  const key = queue.project_name + "/" + runID;
-  if (runLinksKnown.key !== key) {
-    if (runLinksKnown.timer) clearTimeout(runLinksKnown.timer);
+  if (
+    runLinksKnown.project !== queue.project_name ||
+    runLinksKnown.run !== runID
+  ) {
     runLinksKnown = {
-      key,
+      project: queue.project_name,
+      run: runID,
       answer: logPageIsStatic()
         ? staticRunLinks(queue.project_name, run, runID)
         : null,
       error: "",
       at: 0,
       asking: false,
-      timer: null,
+      running: false,
     };
   }
   const section = runGraphicSection("run-links", "Links", graphicNote(""));
@@ -60,14 +63,13 @@ function runLinksSection(queue, run, runID) {
  */
 async function learnRunLinks(projectName, runID, running) {
   const known = runLinksKnown;
-  if (known.asking || known.timer) return;
-  const waits = known.at + runLinksAge - Date.now();
-  if (known.at && waits > 0) {
-    if (running) askRunLinksLater(known, projectName, runID, waits);
-    return;
+  if (known.asking) return;
+  // What a finished run's links open changes too, but is asked again on a click. One that
+  // has ended since is asked once more, for the last of its logs.
+  if (known.at && known.running === running) {
+    if (!running || Date.now() - known.at < runLinksAge) return;
   }
-  // What a finished run's links open changes too, but is asked again on a click.
-  if (known.at && !running) return;
+  known.running = running;
   known.asking = true;
   try {
     for (;;) {
@@ -94,31 +96,18 @@ async function learnRunLinks(projectName, runID, running) {
     known.asking = false;
     known.at = Date.now();
   }
-  if (known === runLinksKnown && running)
-    askRunLinksLater(known, projectName, runID, runLinksAge);
 }
 const runLinksShown = () =>
   /** @type {HTMLElement | null} */ (
     document.querySelector("#app section.run-links")
   );
-/**
- * @param {typeof runLinksKnown} known
- * @param {string} projectName
- * @param {string} runID
- * @param {number} delay
- */
-function askRunLinksLater(known, projectName, runID, delay) {
-  known.timer = setTimeout(() => {
-    known.timer = null;
-    if (known !== runLinksKnown || !runLinksShown()) return;
-    if (document.hidden) {
-      askRunLinksLater(known, projectName, runID, runLinksAge);
-      return;
-    }
-    known.at = 0;
-    learnRunLinks(projectName, runID, !!shownRun(projectName, runID)?.running);
-  }, delay);
+// Drawing the page does not ask a running run's links again by itself.
+function refreshRunLinks() {
+  if (document.hidden || !runLinksShown()) return;
+  const [projectName, runID] = [runLinksKnown.project, runLinksKnown.run];
+  learnRunLinks(projectName, runID, !!shownRun(projectName, runID)?.running);
 }
+if (!logPageIsStatic()) setInterval(refreshRunLinks, 2000);
 /**
  * @param {string} projectName
  * @param {string} runID
