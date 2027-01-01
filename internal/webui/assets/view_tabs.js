@@ -264,6 +264,7 @@
     const index = tabs.indexOf(tab);
     if (index < 1) return;
     if (tab === cardTab) hideCard();
+    if (tab === drag?.tab) stopDragging();
     closed.unshift({
       address: tab.address,
       href: tab.href,
@@ -277,6 +278,113 @@
     if (selected === tab) select(tabs[index] || tabs[index - 1]);
     else update();
   };
+  // moveTab puts a tab before the one now at index to, or last. The rotari page stays first.
+  const moveTab = (tab, to) => {
+    const index = tabs.indexOf(tab);
+    if (index < 1 || to < 1 || to === index || to === index + 1) return;
+    const focused = document.activeElement === tab.button;
+    strip.insertBefore(tab.element, tabs[to]?.element || null);
+    tabs.splice(index, 1);
+    tabs.splice(to > index ? to - 1 : to, 0, tab);
+    if (focused) tab.button.focus();
+    tab.element.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+    save();
+  };
+
+  // The tab pressed, and, once it has been pulled a little, dragged to another place. The
+  // pointer is captured, so that a tab's page under it does not take the drag over.
+  let drag = null;
+  const clearDropMark = () => {
+    for (const tab of tabs)
+      tab.element.classList.remove("views-drop-before", "views-drop-after");
+  };
+  // dropIndex is where in tabs the dragged tab would go, for moveTab.
+  const dropIndex = () => {
+    const index = tabs.findIndex((tab) => {
+      if (tab.page) return false;
+      const box = tab.element.getBoundingClientRect();
+      return drag.x < box.left + box.width / 2;
+    });
+    return index < 0 ? tabs.length : index;
+  };
+  const markDrop = () => {
+    clearDropMark();
+    const index = tabs.indexOf(drag.tab);
+    const to = dropIndex();
+    if (to === index || to === index + 1) return;
+    if (tabs[to]) tabs[to].element.classList.add("views-drop-before");
+    else tabs[to - 1].element.classList.add("views-drop-after");
+  };
+  // scrollWhileDragging brings tabs out of sight under a pointer held at an end of the bar.
+  const scrollWhileDragging = () => {
+    const box = strip.getBoundingClientRect();
+    const before = strip.scrollLeft;
+    if (drag.x < box.left + 24) strip.scrollLeft -= 12;
+    else if (drag.x > box.right - 24) strip.scrollLeft += 12;
+    if (strip.scrollLeft !== before) markDrop();
+  };
+  // stopDragging leaves the tabs where they are. The press is over only when released, and
+  // that is no click.
+  const stopDragging = () => {
+    if (!drag?.moving) return;
+    drag.moving = false;
+    clearInterval(drag.scrolling);
+    clearDropMark();
+    drag.tab.element.classList.remove("views-dragged");
+  };
+  const pressTab = (tab, event) => {
+    // A finger scrolls the bar.
+    if (event.button !== 0 || event.pointerType === "touch") return;
+    if (tab.page || tab.close.contains(event.target)) return;
+    drag = {
+      tab,
+      pointer: event.pointerId,
+      from: event.clientX,
+      x: event.clientX,
+      moving: false,
+      moved: false,
+      scrolling: 0,
+    };
+  };
+  const pullTab = (event) => {
+    if (!drag || event.pointerId !== drag.pointer) return;
+    drag.x = event.clientX;
+    if (!drag.moved && Math.abs(drag.x - drag.from) > 5) {
+      drag.moved = drag.moving = true;
+      hideCard();
+      drag.tab.element.setPointerCapture(drag.pointer);
+      drag.tab.element.classList.add("views-dragged");
+      drag.scrolling = setInterval(scrollWhileDragging, 30);
+    }
+    if (drag.moving) markDrop();
+  };
+  const releaseTab = (event) => {
+    if (!drag || event.pointerId !== drag.pointer) return;
+    drag.x = event.clientX;
+    const { tab, moving } = drag;
+    const to = dropIndex();
+    stopDragging();
+    if (moving) moveTab(tab, to);
+    // The click that follows the release comes before this.
+    const released = drag;
+    setTimeout(() => {
+      if (drag === released) drag = null;
+    });
+  };
+  addEventListener("pointermove", pullTab);
+  addEventListener("pointerup", releaseTab);
+  addEventListener("pointercancel", () => {
+    stopDragging();
+    drag = null;
+  });
+  strip.addEventListener(
+    "click",
+    (event) => {
+      if (drag?.moved) event.stopPropagation();
+    },
+    true,
+  );
+
   // closeTab leaves the page before removing it, so that one with unsaved work can ask.
   const closeTab = (tab) => {
     if (tab.page) return;
@@ -397,6 +505,9 @@
       else planCard(tab);
     });
     tab.element.addEventListener("pointerleave", leaveCard);
+    tab.element.addEventListener("pointerdown", (event) =>
+      pressTab(tab, event),
+    );
     tab.button.addEventListener("focus", () => {
       if (tab.button.matches(":focus-visible")) planCard(tab);
     });
@@ -543,7 +654,8 @@
   };
   const planCard = (tab) => {
     clearTimeout(cardTimer);
-    if (tab === cardTab || !menu.hidden || !tabMenu.hidden) return;
+    if (tab === cardTab || drag?.moving || !menu.hidden || !tabMenu.hidden)
+      return;
     cardTimer = setTimeout(() => showCard(tab), cardTab ? 0 : 400);
   };
   const two = (number) => String(number).padStart(2, "0");
@@ -777,6 +889,11 @@
           ]
         : [],
       [
+        index > 1 && ["Move left", () => moveTab(tab, index - 1)],
+        index > 0 &&
+          right.length && ["Move right", () => moveTab(tab, index + 2)],
+      ].filter(Boolean),
+      [
         !tab.page && ["Close", () => closeTab(tab)],
         others.length && ["Close other tabs", () => closeAll(others)],
         right.length && ["Close tabs to the right", () => closeAll(right)],
@@ -847,7 +964,10 @@
     showMenu();
   });
   addEventListener("keydown", (event) => {
-    if (event.key === "Escape") hideCard();
+    if (event.key === "Escape") {
+      hideCard();
+      stopDragging();
+    }
     if (event.key !== "Escape" || (menu.hidden && tabMenu.hidden)) return;
     const back = menu.hidden ? menuTab.button : more;
     closeMenu();
@@ -862,6 +982,7 @@
   addEventListener("blur", () => {
     closeMenu();
     hideCard();
+    stopDragging();
   });
 
   // What the pages in the tabs use (web_views.js, table_view.js).

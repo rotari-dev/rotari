@@ -3451,7 +3451,9 @@ or the same launch, has one tab. Closing a tab navigates its iframe away first, 
 with unsaved work can ask. A running
 app stays in the `+` menu, where it can be stopped, and not among the closed tabs. A tab's
 context menu acts on that tab, shown or not; closing several asks each page as closing one
-does. An app's tab shows the icon its page names when that is on this
+does. Dragging a tab, or its menu, moves it among the others without loading anything again
+or showing another tab; the rotari page stays first, and the order is kept with the tabs.
+An app's tab shows the icon its page names when that is on this
 server or a `data:` image, and otherwise, as for the Table viewer, a drawn one. Resting
 the pointer on a tab, or moving to it with the keyboard, shows a card with when it was
 opened and from which tab (for the rotari page, when it moved there and from which page),

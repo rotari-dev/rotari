@@ -232,14 +232,60 @@ await withPage(cdp, base + '/_auth/login?next=' + encodeURIComponent(runPath), {
   await tabMenu(0, [...both, 'Close other tabs', 'Close tabs to the right']);
   await page.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
   await until('the menu closed', 'document.getElementById("views-tab-menu").hidden && document.activeElement === ' + tab(0));
+
+  // A tab is dragged to another place, which reloads nothing and shows no other tab. The
+  // rotari page stays first, and Escape leaves the order as it was.
+  const mouse = (type, x, y) => page.send('Input.dispatchMouseEvent', { type, x, y, button: type === 'mouseMoved' ? 'none' : 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1 });
+  const order = (labels, selected) => tabs(labels, selected) + ' && !document.querySelector(".views-dragged, .views-drop-before, .views-drop-after")';
+  const mark = (index, side) => 'document.querySelectorAll(".views-tab")[' + index + '].classList.contains("views-drop-' + side + '") && document.querySelectorAll(".views-drop-before, .views-drop-after").length === 1';
+  const names = await page.evaluate('JSON.stringify([...document.querySelectorAll(".views-tab [role=tab]")].slice(1).map((tab) => tab.textContent))').then(JSON.parse);
+  const stored = (labels) => 'JSON.stringify(JSON.parse(sessionStorage.getItem("rotari-views")).tabs.map((tab) => tab.name)) === ' + JSON.stringify(JSON.stringify(labels));
+  // pull drags a tab by way of its page below the bar, to beyond the left or right half of another.
+  const pull = async (index, to, half) => {
+    const [x, y] = await at(tab(index));
+    const [left, width] = JSON.parse(await page.evaluate('(() => { const box = document.querySelectorAll(".views-tab")[' + to + '].getBoundingClientRect(); return JSON.stringify([box.x, box.width]); })()'));
+    const end = left + width * (half === 'left' ? 0.25 : 0.75);
+    await mouse('mousePressed', x, y);
+    await mouse('mouseMoved', (x + end) / 2, y + 300);
+    await mouse('mouseMoved', end, y);
+    return [end, y];
+  };
+  const [app1, second, third] = names;
+  await page.evaluate('[...document.querySelectorAll("iframe")].forEach((frame) => { frame.contentWindow.stayed = 1; })');
+  let end = await pull(1, 3, 'right');
+  await until('the mark after the last tab', mark(3, 'after'));
+  await mouse('mouseReleased', ...end);
+  await until('the first view last', order([second, third, app1], 2) + ' && ' + stored([second, third, app1]));
+  end = await pull(3, 0, 'left');
+  await until('the mark after the rotari page', mark(1, 'before'));
+  await mouse('mouseReleased', ...end);
+  await until('the view back behind the rotari page', order(names, 3));
+  end = await pull(1, 2, 'right');
+  await page.evaluate('window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }))');
+  await mouse('mouseReleased', ...end);
+  await sleep(200);
+  await check('Escape did not leave the tabs', order(names, 3));
+  end = await pull(0, 2, 'right');
+  await mouse('mouseReleased', ...end);
+  await sleep(200);
+  await check('the rotari page moved', order(names, 3));
+  await tabMenu(2, [...both, 'Move left', 'Move right', 'Close', 'Close other tabs', 'Close tabs to the right']);
+  await choose('Move left');
+  await until('the tab moved left', order([second, app1, third], 3));
+  await tabMenu(1, [...both, 'Move right', 'Close', 'Close other tabs', 'Close tabs to the right']);
+  await choose('Move right');
+  await until('the tab moved right', order(names, 3));
+  await check('moving a tab reloaded a page', '[...document.querySelectorAll("iframe")].every((frame) => frame.contentWindow.stayed === 1)');
+  await pointAt('document.getElementById("views-area")');
+
   await page.evaluate('document.querySelectorAll("iframe")[2].contentWindow.kept = 1');
-  await tabMenu(2, [...both, 'Close', 'Close other tabs', 'Close tabs to the right']);
+  await tabMenu(2, [...both, 'Move left', 'Move right', 'Close', 'Close other tabs', 'Close tabs to the right']);
   await choose('Reload');
   await until('the reloaded tab', 'document.querySelectorAll("iframe")[2].contentWindow.kept === undefined && document.querySelectorAll("iframe")[2].contentDocument.readyState === "complete"');
-  await tabMenu(2, [...both, 'Close', 'Close other tabs', 'Close tabs to the right']);
+  await tabMenu(2, [...both, 'Move left', 'Move right', 'Close', 'Close other tabs', 'Close tabs to the right']);
   await choose('Close tabs to the right');
   await until('the right tab closed', 'document.querySelectorAll(".views-tab").length === 3');
-  await tabMenu(1, [...both, ...stops, 'Close', 'Close other tabs', 'Close tabs to the right']);
+  await tabMenu(1, [...both, ...stops, 'Move right', 'Close', 'Close other tabs', 'Close tabs to the right']);
   await choose('Close other tabs');
   await until('the app tab alone', tabs(['Viewer · data'], 1));
   await tabMenu(1, [...both, ...stops, 'Close']);

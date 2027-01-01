@@ -34,6 +34,7 @@ body {
   scrollbar-width: thin;
 }
 .views-tab {
+  position: relative;
   display: flex;
   flex: 0 1 auto;
   align-items: center;
@@ -60,6 +61,29 @@ body {
   color: var(--text);
   --tab: color-mix(in srgb, var(--link) 18%, var(--surface));
   --tab-edge: var(--link);
+}
+/* A tab being dragged, and the line where it would go. */
+.views-tab.views-dragged {
+  opacity: 0.5;
+}
+.views-tabs:has(.views-dragged) * {
+  cursor: grabbing;
+}
+.views-drop-before::before,
+.views-drop-after::before {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  bottom: 0;
+  left: -4px;
+  width: 3px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+.views-drop-after::before {
+  right: 0;
+  left: auto;
 }
 .views-tab button {
   border: 0;

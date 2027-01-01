@@ -27,6 +27,11 @@ keep together with the run they came from. Show them as tabs inside one Web UI p
   it was opened. The picture is the tab's own iframe, scaled down by CSS. A drawn
   screenshot would need a library and cannot be made of a port's page, which is another
   site's; a second iframe would load the page again.
+- **Tabs are dragged with pointer events** (added 2027-01-01), which a captured pointer
+  keeps coming over the iframes. The rotari page stays first, since it is the page the
+  others were opened from. Only the tabs move: an iframe moved in the document would load
+  again. Dragging a tab out to a window of its own is not offered; **Open in a new browser
+  tab** is there for that.
 - **An app's tab has the app's own icon**, taken from its page, only from this server or a
   `data:` address.
 - **Tabs belong to the browser tab** (`sessionStorage`), and the address names the page,
