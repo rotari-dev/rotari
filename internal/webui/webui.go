@@ -892,6 +892,13 @@ func (s site) baseHandler() http.Handler {
 		stylesheets: []string{"/web_fonts.css", "/web_tokens.css", "/web_app_highlight.css"},
 		// Whoever may follow links out of the roots could write the files from a shell.
 		editable: s.followsLinks,
+		baseDirs: func() []string {
+			var dirs []string
+			for _, entry := range s.basedirEntries() {
+				dirs = append(dirs, entry.Path)
+			}
+			return dirs
+		},
 	}.handler()))
 	s.registerShellTableViewRoutes(mux)
 	s.registerLauncherConfigRoutes(mux)

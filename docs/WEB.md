@@ -1058,6 +1058,9 @@ pane too. To try it, open the **Table viewer** tab of the
 - **Edit** changes a text file of up to 2 MiB in place, and **Edit as text** the file
   behind a table. It needs the terminal (`--allow-terminal`, on by default), and is not in
   `rotari tableview`. See [Editing a file](#editing-a-file).
+- **New file** and **New folder** make one in the directory shown, and `⋯` beside a name
+  renames, moves, or deletes it, where **Edit** is offered. See
+  [Changing files](#changing-files).
 - **Open row** opens a row's files, one pane each, to compare them; `↑` `↓`
   then change all of them to the next row's. The checkboxes in the column
   headers choose which columns open.
@@ -1073,6 +1076,7 @@ pane too. To try it, open the **Table viewer** tab of the
 | `Shift+Enter` | Open the row's files side by side, as **Open row** does |
 | `Space` | Play or pause |
 | `Alt+↑` | Go up one directory |
+| `F2` / `Delete` | Rename or delete the current row's file or folder, in a directory's **Files** |
 
 Arrow keys stay with a player once you click its controls; click elsewhere to
 get them back.
@@ -1111,6 +1115,21 @@ regular expressions, several cursors, folding, completion from the words of the 
   `Esc` and then `Tab`.
 - Files that are not UTF-8, mix line endings, have hard links, or belong to another user
   are refused, as are rotari's own state files.
+
+### Changing files
+
+A directory's page has **New file**, which opens the file to edit, and **New folder**. The `⋯`
+beside a name, in the **Files** list or at the top of a file's own page, has **Rename…**,
+**Move…**, and **Delete…**.
+
+- **Move…** takes a folder's path inside the topmost directory the page shows, and nothing for
+  that directory itself. The folder must exist.
+- Nothing is replaced: a name in use is refused.
+- **Delete…** asks first and cannot be undone. A symbolic link goes alone, without its target.
+- Tabs of a renamed or moved file follow it, and a deleted file's tabs close. Save or drop a
+  file's unsaved text before renaming or moving it. Tabs in other windows do not follow.
+- A rotari state directory cannot be moved or deleted here, nor can a folder that holds one
+  the Web UI lists.
 
 ## Static export
 

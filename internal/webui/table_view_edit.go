@@ -17,6 +17,7 @@ import (
 
 	"github.com/rotari-dev/rotari/internal/fileops"
 	"github.com/rotari-dev/rotari/internal/state"
+	"github.com/rotari-dev/rotari/internal/tableview"
 )
 
 // The Table viewer edits a text file it shows where the terminal is offered, on a
@@ -27,6 +28,9 @@ import (
 
 //go:embed assets/table_view_editor.js
 var tableViewEditorJS string
+
+//go:embed assets/table_view_files.js
+var tableViewFilesJS string
 
 //go:embed assets/vendor/codemirror.min.js
 var codeMirrorJS string
@@ -114,6 +118,8 @@ func (view tableView) serveEdit(writer http.ResponseWriter, request *http.Reques
 		writeTableViewEditError(writer, err)
 		return
 	}
+	// The file's size and time have changed.
+	tableview.ForgetListings()
 	writeWebJSON(writer, map[string]string{"hash": hash})
 }
 

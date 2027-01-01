@@ -2049,6 +2049,30 @@ wrapping are kept in the browser. The editor's script loads when first used. Imp
 [conformance/05-web/table_view_edit_test.go](../conformance/05-web/table_view_edit_test.go), and
 the rules for files by [internal/fileops/edit_test.go](../internal/fileops/edit_test.go).
 
+**WEB-118** Where it edits files (WEB-117), and nowhere else, the Table viewer makes, renames,
+moves, and deletes the entries of a directory it shows; elsewhere the request answers 403 and no page
+offers it. `POST /tableview/api/files`, with the source, takes a JSON body (415 otherwise) of
+`op` (`create`, `mkdir`, `move`, or `delete`), `path`, and, with `move` alone, `to`, both paths
+inside the source's directory. One that leads outside it, the directory itself, and a
+name that is not one path element answer 400, an entry that is gone 404, and one whose name is in
+use 409: nothing is ever replaced. Symbolic links on the way to an entry are followed, but a
+link that is the entry is itself what moves or goes, and its target stays. Refused with the
+reason (422): an entry in a project's directory of a basedir, and moving or deleting a
+project, a basedir, or a directory that is found to hold one, which is any basedir the server
+lists, and otherwise one whose projects are in the directory itself. A run's saved environment
+is refused (403). The next listing shows the change. On the page, **New file** opens the file to
+edit; **Delete…** asks, saying how many entries a folder holds directly and which unsaved text
+goes too; a rename or move is not made while a tab of this window holds unsaved text of the file
+or of one below the folder; those tabs then follow to the new path, and a deleted file's close. A
+file's own page goes to the file's new path, or up once it is deleted. Tabs in other windows are not
+told. Implemented in [internal/webui/table_view_files.go](../internal/webui/table_view_files.go),
+[internal/fileops/fileops.go](../internal/fileops/fileops.go),
+[internal/state/state_files.go](../internal/state/state_files.go), and
+[table_view_files.js](../internal/webui/assets/table_view_files.js); covered by
+`TestTableViewerChangesFiles`, `TestTableViewerChangesFilesOnlyWithTheTerminal`, and, in
+Chrome, `TestTableViewerFilesInBrowser` in
+[conformance/05-web/table_view_files_test.go](../conformance/05-web/table_view_files_test.go).
+
 **WEB-66** The Table viewer's columns can be hidden and reordered for display.
 A header's `×` hides its column. The **Columns** menu lists the shown columns in
 the order shown, each with buttons to move it earlier or later, then the hidden

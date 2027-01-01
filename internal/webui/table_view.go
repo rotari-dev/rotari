@@ -69,6 +69,8 @@ type tableView struct {
 	stylesheets []string
 	// editable says whether a request may edit files; nil is never.
 	editable func(*http.Request) bool
+	// baseDirs are the basedirs known, which no change to files may take along.
+	baseDirs func() []string
 }
 
 func (view tableView) handler() http.Handler {
@@ -98,6 +100,10 @@ func (view tableView) handler() http.Handler {
 		writer.Header().Set(headerContentType, "text/javascript; charset=utf-8")
 		_, _ = writer.Write([]byte(tableViewEditorJS))
 	})
+	mux.HandleFunc("GET /table_view_files.js", func(writer http.ResponseWriter, request *http.Request) {
+		writer.Header().Set(headerContentType, "text/javascript; charset=utf-8")
+		_, _ = writer.Write([]byte(tableViewFilesJS))
+	})
 	mux.HandleFunc("GET /codemirror.min.js", serveCodeMirror)
 	mux.HandleFunc("GET /codemirror-license.txt", func(writer http.ResponseWriter, request *http.Request) {
 		writer.Header().Set(headerContentType, "text/plain; charset=utf-8")
@@ -105,6 +111,7 @@ func (view tableView) handler() http.Handler {
 	})
 	mux.HandleFunc("GET /api/edit", view.serveEdit)
 	mux.HandleFunc("PUT /api/edit", view.serveEdit)
+	mux.HandleFunc("POST /api/files", view.serveFileChange)
 	mux.HandleFunc("GET /web_app_highlight.js", func(writer http.ResponseWriter, request *http.Request) {
 		writer.Header().Set(headerContentType, "text/javascript; charset=utf-8")
 		_, _ = writer.Write([]byte(webAppHighlightJS))

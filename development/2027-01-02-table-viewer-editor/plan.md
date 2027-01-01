@@ -197,3 +197,9 @@ in contracts/05, and `changes/unreleased/`.
   `webui`, `fileops`, and `state`. `TestTableViewerEditorInBrowser` ran in Chrome on
   macOS. The race check of the other packages was left to CI.
 - **Remaining:** Japanese input (IME) and Safari, by hand.
+- **Follow-up:** making, renaming, moving, and deleting files, a non-goal above, was added the
+  same day on request (WEB-118). It uses `internal/fileops` as the Explorer does, but names
+  entries by their path inside the source, and refuses to move or delete rotari's state, which
+  the Explorer does not. Moving takes a typed path; choosing a folder from a list or by
+  dragging was left out. Listings, cached for up to 10 seconds, are forgotten after a change
+  (`tableview.ForgetListings`).

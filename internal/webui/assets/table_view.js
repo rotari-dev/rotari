@@ -508,6 +508,10 @@ function renderName() {
     );
   });
   setChildren(document.getElementById("tv-name"), name);
+  setChildren(
+    document.getElementById("tv-entry-actions"),
+    child ? entryMenuButton(child, info.kind === "directory") : null,
+  );
   const up = document.getElementById("tv-up");
   up.hidden = !child && info.kind !== "directory";
   setChildren(
@@ -693,6 +697,7 @@ function renderDirectoryToolbar(toolbar) {
         )
       : null,
     el("span", { className: "tv-spacer" }),
+    makeEntryButtons(),
     columnsSlot(),
     describeToggle(),
   );
@@ -1741,6 +1746,7 @@ function tableCell(row, index) {
     "span",
     { className: "tv-tree-path", style: "padding-left: " + depth + "rem" },
     content,
+    entryMenuButton(childOf(row.directory || text), !!row.directory),
   );
 }
 
@@ -2065,6 +2071,10 @@ function rowKey(event) {
     return;
   }
   if (inside("button, a, summary")) return;
+  if (entryKey(event, currentRow())) {
+    event.preventDefault();
+    return;
+  }
   if (event.key === "Enter") {
     const row = currentRow();
     if (!row) return;

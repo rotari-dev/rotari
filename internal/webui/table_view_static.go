@@ -150,6 +150,7 @@ func writeStaticTableViewAssets(outputDir string) error {
 		"table_view_panes.js":     tableViewPanesJS,
 		"table_view_windows.js":   tableViewWindowsJS,
 		"table_view_editor.js":    tableViewEditorJS,
+		"table_view_files.js":     tableViewFilesJS,
 		"highlight.min.js":        highlightJS,
 		"highlightjs-license.txt": highlightLicense,
 		"web_app_highlight.js":    webAppHighlightJS,

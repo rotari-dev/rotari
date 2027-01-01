@@ -316,7 +316,9 @@ site can start but not read, and an upload needs an `application/octet-stream` b
 
 The Table viewer's **Edit** saves files under the same rule: only with `--allow-terminal`, behind the same
 checks, and by a `PUT` with a JSON body. It follows symbolic links, as a shell would, and refuses rotari's own
-state and the saved environment of a run.
+state and the saved environment of a run. Making, renaming, moving, and deleting files there is a `POST` with a JSON
+body under the same rule. It names files only inside the directory the page was opened on, and refuses to move or
+delete a rotari state directory or a folder that holds one the server lists.
 
 **Recent directories** (`GET /_terminal/shells/ID/dirs`) answers, behind the same checks, the directories a
 project's shells have been in and where its runs started. The server keeps those directories in memory only, never

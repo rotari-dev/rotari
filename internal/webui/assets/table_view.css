@@ -664,6 +664,31 @@ a:hover {
 .tv-panes:not([hidden]) ~ .tv-table-area {
   border-radius: 0 0 8px 8px;
 }
+.tv-entry-menu-button {
+  margin-left: 6px;
+  border-color: transparent;
+  background: none;
+  padding: 0 6px;
+  color: var(--text-2);
+  line-height: 1.2;
+}
+.tv-entry-menu {
+  position: fixed;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  min-width: 120px;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  box-shadow: var(--shadow-pop);
+}
+.tv-entry-menu button {
+  flex: none;
+  border: none;
+  text-align: left;
+}
 .tv-open-row,
 .tv-open-table {
   font-size: 12px;
@@ -946,6 +971,16 @@ a:hover {
 }
 .tv-tree-path {
   display: block;
+}
+.tv-tree-path:has(> .tv-entry-menu-button) {
+  position: relative;
+  padding-right: 32px;
+}
+.tv-tree-path > .tv-entry-menu-button {
+  position: absolute;
+  top: 0;
+  right: 0;
+  margin: 0;
 }
 .tv-directory {
   font-family: var(--font-mono);

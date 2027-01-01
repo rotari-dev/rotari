@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/rotari-dev/rotari/internal/pathglob"
@@ -79,6 +80,13 @@ const listScanLimit = 100_000
 // listingAge is how long one listing of a directory is reused, so paging
 // does not walk it again while a job is still writing files into it.
 const listingAge = 10 * time.Second
+
+// listingGeneration is part of every listing's key.
+var listingGeneration atomic.Int64
+
+// ForgetListings makes the next request read its directory again, after a change that
+// the reader made and expects to see.
+func ForgetListings() { listingGeneration.Add(1) }
 
 // listedFile is a file a directory listing found.
 type listedFile struct {
@@ -158,7 +166,7 @@ func OpenDirectory(target Target, listing Listing) (*Table, error) {
 		return nil, fmt.Errorf("%s is not a directory", target.Path)
 	}
 	bucket := time.Now().UnixNano() / int64(listingAge)
-	listKey := fmt.Sprintf("listing\x00%s\x00%s\x00%s\x00%d", target.Path, listing.Pattern, strings.Join(listing.Expanded, "\x00"), bucket)
+	listKey := fmt.Sprintf("listing\x00%d\x00%s\x00%s\x00%s\x00%d", listingGeneration.Load(), target.Path, listing.Pattern, strings.Join(listing.Expanded, "\x00"), bucket)
 	value, err := results.get(listKey, func() (any, error) { return listDirectory(target, patterns, listing.Expanded) })
 	if err != nil {
 		return nil, err
