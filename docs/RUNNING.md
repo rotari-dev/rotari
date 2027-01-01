@@ -1278,6 +1278,9 @@ jobs:
     command: [python, eval.py]
 ```
 
+The [schedule example](https://github.com/rotari-dev/rotari/blob/main/examples/schedule.sh)
+writes one and runs its first round.
+
 Give it a project of its own: a round does not start while the project's queue
 holds jobs, and `retry` and `show` take the latest run, which may then be a
 round's. Whether the schedule is on, and the project it was made from, are in

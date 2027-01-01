@@ -64,6 +64,7 @@ jobs:
           run_example matrix.sh "Job status: success: 4, failed: 0, blocked: 0, cancelled: 0"
           run_example retry.sh "Job status: success: 2, failed: 0, blocked: 0, cancelled: 0"
           run_example async.sh "Job status: success: 1, failed: 0, blocked: 0, cancelled: 0"
+          run_example schedule.sh "scheduled round of schedule-example" scores.txt
           run_example workflow.sh "Exported workflow:" exported.yaml
           run_example workflow-reconcile.sh "Inspect this project later with:" exported.yaml reconciled.yaml
           run_example diagnose-rules.sh "Python import or module missing"
