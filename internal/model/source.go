@@ -2,6 +2,7 @@ package model
 
 import (
 	"fmt"
+	"sort"
 	"strings"
 )
 
@@ -133,6 +134,24 @@ func CompareSourceRevisions(from, to *SourceRevision) string {
 		return SourceUnknown
 	}
 	return SourceUnchanged
+}
+
+// CodeKey identifies the code of a run's recorded repositories: two runs
+// have the same key only when they recorded the same repositories and
+// CompareSourceRevisions calls each of them unchanged. It is empty when the
+// records cannot tell, or when there are none.
+func (sources RunSources) CodeKey() string {
+	parts := make([]string, 0, len(sources.Sources))
+	for index := range sources.Sources {
+		source := &sources.Sources[index]
+		// A revision that is not known to equal itself equals no other.
+		if source.CommitID == "" || CompareSourceRevisions(source, source) != SourceUnchanged {
+			return ""
+		}
+		parts = append(parts, fmt.Sprintf("%s %s %q", source.VCS, source.CommitID, source.Root))
+	}
+	sort.Strings(parts)
+	return strings.Join(parts, "\n")
 }
 
 // AttemptSource is the revision of the repository an attempt's working

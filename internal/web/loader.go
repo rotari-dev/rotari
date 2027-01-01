@@ -83,12 +83,6 @@ func LoadQueueState(loader QueueLoader) (QueueState, error) {
 		for index := range jobs {
 			jobs[index].NoteLabels = jobNoteLabels(notes, jobs[index])
 		}
-		var sources []model.SourceRevision
-		if loader.Sources != nil {
-			if recorded, ok, sourcesErr := loader.Sources(runID); sourcesErr == nil && ok {
-				sources = recorded.Sources
-			}
-		}
 		var smokeRun *SmokeRun
 		if loader.Smoke != nil {
 			loaded, smokeErr := loader.Smoke(runID)
@@ -130,15 +124,20 @@ func LoadQueueState(loader QueueLoader) (QueueState, error) {
 				clientStatus = resolved
 			}
 		}
-		state.Runs = append(state.Runs, Run{
+		run := Run{
 			RunSummary: summary, LineageSummary: buildLineageSummary(summary, context.CWD, jobs), Jobs: jobs,
 			Usage:     runUsageTotals(jobs),
 			Lifecycle: lifecycle, HeartbeatWarning: heartbeatWarning, ClientStatus: clientStatus,
 			Interruption: interruption, Released: released, ReleasedLabel: releasedLabel,
 			ClientLabel: runview.ClientStatusLabel(clientStatus),
 			CWD:         context.CWD, Context: context, Timeline: buildTimeline(summary, jobs, context.LoadSamples), Lanes: BuildJobLanes(summary.FinishedAt, timelineInputs(jobs)), Graph: BuildGraph(jobs), Running: phase == project.RunPhaseRunning, Waits: waits,
-			Sources: sources, SourceLabels: sourceLabels(sources), Notes: notes, Smoke: smokeRun,
-		})
+			Notes: notes, Smoke: smokeRun,
+		}
+		if loader.Sources != nil {
+			recorded, _, sourcesErr := loader.Sources(runID)
+			run.SetSources(recorded, sourcesErr)
+		}
+		state.Runs = append(state.Runs, run)
 	}
 	sort.Slice(state.Runs, func(i, j int) bool { return state.Runs[i].RunID > state.Runs[j].RunID })
 	return state, nil
@@ -448,6 +447,18 @@ func buildTimeline(summary model.RunSummary, jobs []Job, loadSamples []model.Loa
 		}
 	}
 	return BuildTimeline(startedAt, summary.FinishedAt, inputs)
+}
+
+// SetSources gives the run the sources it recorded, or the error that
+// reading them gave.
+func (run *Run) SetSources(recorded model.RunSources, err error) {
+	if err != nil {
+		run.SourceError = err.Error()
+		return
+	}
+	run.Sources = recorded.Sources
+	run.SourceLabels = sourceLabels(recorded.Sources)
+	run.SourceKey = recorded.CodeKey()
 }
 
 func sourceLabels(sources []model.SourceRevision) []string {

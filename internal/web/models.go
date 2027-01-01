@@ -40,6 +40,12 @@ type Run struct {
 	// each as model.SourceLabel describes it for `show`.
 	Sources      []model.SourceRevision `json:"sources,omitempty"`
 	SourceLabels []string               `json:"source_labels,omitempty"`
+	// SourceKey is the same for runs known to have run the same code, and
+	// empty when the records cannot tell (model.RunSources.CodeKey).
+	SourceKey string `json:"source_key,omitempty"`
+	// SourceError is why the run's sources could not be read, so that they
+	// are not taken for unrecorded.
+	SourceError string `json:"source_error,omitempty"`
 	// Notes are the run's notes, oldest first, including those on its jobs.
 	// The run page shows the run's own notes in its report, and a job's
 	// behind the job's Notes button, from Job.NoteLabels.

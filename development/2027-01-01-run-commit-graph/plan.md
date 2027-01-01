@@ -1,8 +1,8 @@
 # Plan: Runs beside the commits they ran from, on the project page
 
 Created: 2027-01-01 (before implementation)
-Status: proposed. The user agreed on 2027-01-01 to the two phases and their order.
-Remaining: both phases, and the open questions below.
+Status: active. Phase 1 is implemented.
+Remaining: phase 2, after judging phase 1 on real projects, and the open questions below.
 
 Builds on the source records of the
 [shared experiment record](../2026-10-10-shared-experiment-record/plan.md) and the
@@ -18,8 +18,8 @@ in the repository's history (phase 2).
 
 - A run records the revision of each repository its executed jobs ran from in
   `sources.json`, and each attempt its own in `source.json` (RUN-15).
-- `web.Run` already carries `sources` and `source_labels`, and the run page shows them. The
-  Runs table of the project page (`projectRunsHTML`) does not.
+- `web.Run` has `sources` and `source_labels`, which `/api/run` fills and the run page shows.
+  `/api/project` leaves them out, and the Runs table (`projectRunsHTML`) has no source.
 - `LoadQueueState` drops an error from reading `sources.json`, so an unreadable record looks
   like one that was never made.
 - A record has no parents and no description. Only the repository has them.
@@ -132,3 +132,23 @@ Phase 2:
 
 Each phase updates `docs/WEB.md`, the Web contract and the table in `contracts/README.md`,
 and adds a fragment to `changes/unreleased/`.
+
+## As built
+
+### Phase 1 (2027-01-01)
+
+**Departures:**
+
+- The key is one per run, over all its repositories (`RunSources.CodeKey`), not one per
+  repository: a run is lit as the same code only when every repository matches.
+- `/api/project` and the run summaries of `/api/state` now read one more small file,
+  `sources.json`, for each run they list. The cost on a network file system was not measured.
+- The column stands after Status, not last. At the right edge it was cut off at 1400 px and
+  pushed the row's buttons out of view. Times break into date and clock where the table has no
+  room, and below 650 px Client is hidden, as before, and Source is kept.
+
+**Validation:** the tests named in WEB-111, and the project page looked at in Chrome at 1700,
+1400, 1100, and 390 px with jj and git runs, in light; in dark before the column moved.
+Page tests need a Node that jsdom supports (22, as in CI); they fail to start on 23.7.
+
+**Remaining:** phase 2.

@@ -39,3 +39,39 @@ func TestFormatSourceRevision(t *testing.T) {
 		t.Errorf("SourceLabel = %q", got)
 	}
 }
+
+// A key is shared only by records that CompareSourceRevisions calls
+// unchanged, whatever the order of the repositories.
+func TestCodeKeyAgreesWithTheComparison(t *testing.T) {
+	clean := SourceRevision{Root: "/a", VCS: "git", CommitID: "c1"}
+	untracked := SourceRevision{Root: "/a", VCS: "git", CommitID: "c1", Untracked: 2}
+	revisions := []SourceRevision{
+		clean, untracked,
+		{Root: "/a", VCS: "git", CommitID: "c1", Dirty: true},
+		{Root: "/a", VCS: "git", CommitID: "c2"},
+		{Root: "/a", VCS: "jj", CommitID: "c1", ChangeID: "x"},
+		{Root: "/a", VCS: "jj", CommitID: "c3", ChangeID: "x"},
+		{Root: "/a", VCS: "git", Error: "git: failed"},
+	}
+	for i := range revisions {
+		for j := range revisions {
+			from := RunSources{Sources: revisions[i : i+1]}.CodeKey()
+			to := RunSources{Sources: revisions[j : j+1]}.CodeKey()
+			same := from != "" && from == to
+			if want := CompareSourceRevisions(&revisions[i], &revisions[j]) == SourceUnchanged; same != want {
+				t.Errorf("keys of %+v and %+v equal: %v, the comparison says %v", revisions[i], revisions[j], same, want)
+			}
+		}
+	}
+	other := SourceRevision{Root: "/b", VCS: "git", CommitID: "c9"}
+	both := RunSources{Sources: []SourceRevision{clean, other}}.CodeKey()
+	if both == "" || both != (RunSources{Sources: []SourceRevision{other, untracked}}).CodeKey() {
+		t.Errorf("two repositories in another order have another key: %q", both)
+	}
+	if both == (RunSources{Sources: []SourceRevision{clean}}).CodeKey() {
+		t.Error("a run that recorded one of the repositories has the key of both")
+	}
+	if key := (RunSources{}).CodeKey(); key != "" {
+		t.Errorf("a run without sources has the key %q", key)
+	}
+}

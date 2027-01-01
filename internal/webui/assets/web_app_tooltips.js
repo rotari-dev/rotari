@@ -229,6 +229,10 @@ const tooltipHelp = [
     "How long the job is likely to take, from successful runs of the last 90 days.",
   ],
   [
+    '.project-runs th[data-sort="source"]',
+    "The jj change or git commit that the jobs this run executed ran from. Jobs carried from earlier runs are not covered. Point at one to light the runs of the same code.",
+  ],
+  [
     'th[data-sort="source_run"]',
     "The run and job this queued job was copied from.",
   ],

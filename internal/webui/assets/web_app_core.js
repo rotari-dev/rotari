@@ -2299,6 +2299,7 @@ function renderQueue(q) {
     ? /** @type {HTMLElement} */ (document.activeElement)
     : null;
   app.innerHTML = projectRunsHTML(q) + projectRuntimeHTML(q);
+  lightSameSource(app.querySelector(".project-runs"));
   app.prepend(renderQueueCommands(q));
   if (hostsHasServer()) projectScheduleRender(q);
   typing?.focus();
@@ -2322,8 +2323,8 @@ function projectUsageLink(projectName) {
     '">Usage</a>'
   );
 }
-// projectRunsHTML is a project page's runs: name over ID, status, client,
-// exit code, and times, with Path and Delete last in each row.
+// projectRunsHTML is a project page's runs: name over ID, status, source,
+// client, exit code, and times, with Path and Delete last in each row.
 function projectRunsHTML(q) {
   const latest = latestRun(q);
   const rows = q.runs
@@ -2354,14 +2355,16 @@ function projectRunsHTML(q) {
         heartbeatWarningPill(r) +
         interruptionNotice(r) +
         releasedNotice(r) +
-        "</td><td>" +
+        "</td>" +
+        runSourceCell(r, q.runs) +
+        '<td class="client-cell">' +
         esc(r.client_label || clientStatusLabel(r.client_status)) +
         "</td><td>" +
         (r.finished_at ? esc(r.exit_code) : "-") +
         '</td><td class="time-cell">' +
-        esc(r.started_at || "-") +
+        runTimeHTML(r.started_at) +
         '</td><td class="time-cell">' +
-        esc(r.finished_at || "-") +
+        runTimeHTML(r.finished_at) +
         "</td>" +
         actionsCell([
           pathButton(
@@ -2385,12 +2388,105 @@ function projectRunsHTML(q) {
     (q.runs.length === 1 ? " run" : " runs") +
     "</span></div>" +
     (rows
-      ? '<table class="runs project-runs"><thead><tr><th data-sort="run_name">Run</th><th data-sort="status">Status</th><th data-sort="client">Client</th><th data-sort="exit">Exit</th><th data-sort="started">Started</th><th data-sort="finished">Finished</th><th class="actions"><span class="visually-hidden">Actions</span></th></tr></thead><tbody>' +
+      ? '<table class="runs project-runs"><thead><tr><th data-sort="run_name">Run</th><th data-sort="status">Status</th><th data-sort="source">Source</th><th data-sort="client">Client</th><th data-sort="exit">Exit</th><th data-sort="started">Started</th><th data-sort="finished">Finished</th><th class="actions"><span class="visually-hidden">Actions</span></th></tr></thead><tbody>' +
         rows +
         "</tbody></table>"
       : '<div class="empty">No runs found.</div>') +
     "</section>"
   );
+}
+// runTimeHTML lets a time break between its date and its clock only, where the
+// table has no room for it in one line.
+function runTimeHTML(time) {
+  const [date, ...clock] = (time || "-").split(" ");
+  return (
+    esc(date) +
+    (clock.length ? " <span>" + esc(clock.join(" ")) + "</span>" : "")
+  );
+}
+// runSourceCell is a run's Source in the Runs table: the change (jj) or the
+// commit of the code its executed jobs ran from. source_key, which the server
+// gives, says which of the runs ran the same code.
+function runSourceCell(run, runs) {
+  if (run.source_error)
+    return (
+      '<td class="source-cell" data-sort-value="-" title="' +
+      esc(run.source_error) +
+      '"><span class="error">unreadable</span></td>'
+    );
+  const sources = run.sources || [];
+  if (!sources.length)
+    return '<td class="source-cell" data-sort-value="-" title="No source was recorded for this run.">-</td>';
+  const source = sources[0];
+  const short = (id) => esc((id || "").slice(0, 12));
+  const notes = [];
+  if (source.change_id) notes.push(short(source.commit_id));
+  if (source.dirty) notes.push("uncommitted changes");
+  if (source.untracked)
+    notes.push(
+      source.untracked +
+        (source.untracked === 1 ? " untracked path" : " untracked paths"),
+    );
+  if (sources.length > 1)
+    notes.push(
+      "+" +
+        (sources.length - 1) +
+        (sources.length === 2 ? " repository" : " repositories"),
+    );
+  const same = run.source_key
+    ? runs.filter((other) => other.source_key === run.source_key).length - 1
+    : 0;
+  const title = [
+    ...(run.source_labels || []),
+    !run.source_key
+      ? "The record does not show whether another run had the same code."
+      : same
+        ? "Same code as " + same + (same === 1 ? " other run." : " other runs.")
+        : "No other run of this project is known to have run this code.",
+  ].join("\n");
+  // The VCS first keeps an ID of digits from being sorted as a number.
+  const order = [
+    source.vcs,
+    source.root,
+    source.change_id || "",
+    source.commit_id || "",
+  ].join(" ");
+  return (
+    '<td class="source-cell" tabindex="0" data-sort-value="' +
+    esc(order) +
+    '" data-source-key="' +
+    esc(run.source_key || "") +
+    '" title="' +
+    esc(title) +
+    '"><span class="mono">' +
+    (source.error ? "unknown" : short(source.change_id || source.commit_id)) +
+    "</span>" +
+    (notes.length ? '<div class="meta">' + notes.join(" · ") + "</div>" : "") +
+    "</td>"
+  );
+}
+// lightSameSource lights the runs of the same code while the pointer or the
+// focus is on one's Source.
+function lightSameSource(table) {
+  if (!table) return;
+  const light = (event) => {
+    const key = event.target.closest(".source-cell")?.dataset.sourceKey;
+    for (const cell of table.querySelectorAll(".source-cell"))
+      cell
+        .closest("tr")
+        .classList.toggle(
+          "same-source",
+          !!key && cell.dataset.sourceKey === key,
+        );
+  };
+  const clear = () => {
+    for (const row of table.querySelectorAll(".same-source"))
+      row.classList.remove("same-source");
+  };
+  table.addEventListener("mouseover", light);
+  table.addEventListener("focusin", light);
+  table.addEventListener("mouseleave", clear);
+  table.addEventListener("focusout", clear);
 }
 function projectActiveRuns(project) {
   if (project?.active_runs) return project.active_runs;
@@ -2619,6 +2715,12 @@ function renderRun(q, runID) {
     ...(run.source_labels || []).map((label) =>
       fact("Source", "<code>" + esc(label) + "</code>"),
     ),
+    run.source_error
+      ? fact(
+          "Source",
+          '<span class="error">' + esc(run.source_error) + "</span>",
+        )
+      : "",
     diagnosisText ? fact("Diagnoses", esc(diagnosisText)) : "",
     originHTML ? fact("Origins", originHTML) : "",
   ].join("");

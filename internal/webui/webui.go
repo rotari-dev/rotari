@@ -1965,7 +1965,14 @@ func (s site) loadWebRunSummary(paths stateinternal.ProjectPaths, runID string, 
 		}
 		releasedLabel = released.Label()
 	}
-	return webprojection.Run{RunSummary: summary, Lifecycle: lifecycle, HeartbeatWarning: heartbeatWarning, Interruption: interruption, Released: released, ReleasedLabel: releasedLabel, ClientStatus: clientStatus, ClientLabel: runview.ClientStatusLabel(clientStatus), Running: running}, nil
+	run := webprojection.Run{RunSummary: summary, Lifecycle: lifecycle, HeartbeatWarning: heartbeatWarning, Interruption: interruption, Released: released, ReleasedLabel: releasedLabel, ClientStatus: clientStatus, ClientLabel: runview.ClientStatusLabel(clientStatus), Running: running}
+	run.SetSources(loadRunSources(paths, runID))
+	return run, nil
+}
+
+func loadRunSources(paths stateinternal.ProjectPaths, runID string) (model.RunSources, error) {
+	sources, _, err := stateinternal.LoadRunSources(filepath.Join(paths.RunsDir, runID))
+	return sources, err
 }
 
 func (s site) loadWebRunDetail(baseDir, projectName, runID string) (webprojection.Run, error) {

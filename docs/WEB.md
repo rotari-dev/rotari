@@ -209,6 +209,13 @@ the [FAQ](FAQ.md#is-rotari-web-safe-to-expose-beyond-127001).
   Point at a cell to light the jobs it waits for and those waiting for it; on
   a failed job this reaches everything the failure blocked, and on a blocked
   job it leads back to the failure. Click a cell for the job's actions.
+- **Which code a run executed:** the **Source** column of a project's run list
+  gives the jj change or git commit
+  [recorded for the run](INSPECT.md#which-code-a-run-executed). Point at one
+  to light the other runs of the same code, or sort by the column to put the
+  runs of one change or commit together. Git runs with uncommitted changes
+  are marked and never shown as the same code, since the commit does not say
+  what they ran. Jobs carried from an earlier run are not covered.
 - **Recently viewed:** the sidebar lists the run and project pages you opened
   last, from any state directory, so you can go back to a run after looking at
   **History search** or another page. The one before the current page is at the

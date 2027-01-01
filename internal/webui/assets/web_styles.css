@@ -964,8 +964,10 @@ section {
     flex-wrap: wrap;
     gap: 10px;
   }
-  .runs:not(.run-jobs) th:nth-child(3),
-  .runs:not(.run-jobs) td:nth-child(3) {
+  .runs:not(.run-jobs, .project-runs) th:nth-child(3),
+  .runs:not(.run-jobs, .project-runs) td:nth-child(3),
+  .project-runs th[data-sort="client"],
+  .project-runs .client-cell {
     display: none;
   }
 }
@@ -2372,8 +2374,19 @@ tr.artifact-row > td:first-child {
 .project-runs .identity-copy.copied {
   opacity: 1;
 }
-.project-runs td.time-cell {
+.project-runs .source-cell .meta {
+  min-width: 16ch;
+}
+.runs.project-runs tr.same-source td {
+  background: color-mix(in oklab, var(--link) 16%, transparent);
+}
+.project-runs .source-cell .mono {
+  font: 12px/1.45 var(--font-mono);
+}
+.project-runs .time-cell span {
   white-space: nowrap;
+}
+.project-runs td.time-cell {
   font-variant-numeric: tabular-nums;
 }
 .queue-overview td.actions .action-buttons,

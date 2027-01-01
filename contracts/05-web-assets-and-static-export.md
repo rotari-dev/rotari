@@ -2858,6 +2858,20 @@ many lines follow them, which is the `before` of the same part. A line the log d
 `TestRunLinksInBrowser` in [run_links_test.go](../conformance/05-web/run_links_test.go), `TestRunLinksInPage`, and the
 tests of `internal/logaddress`.
 
+**WEB-111** A project page's Runs table has a **Source** column: the jj change ID with the commit ID under it, or the git
+commit ID, with uncommitted changes, untracked paths, and further repositories noted, and the full labels (RUN-15) in the
+tooltip. `/api/project`, `/api/run`, and the run summaries of `/api/state` give each run `sources`, `source_labels`, and
+`source_key`, which two runs share only when they recorded the same repositories and the comparison of RUN-15 calls each
+`unchanged`; it is absent when the records cannot tell, as with uncommitted git changes, so such runs are never shown as
+the same code. Pointing at or focusing a Source lights the runs with its key, and sorting by the column puts the runs of
+one change or commit together. A `sources.json` that cannot be read gives `source_error`, shown as `unreadable` in the
+table and as the error on the run page, and is not taken for a run that recorded none (`-`). The sources are those of the
+jobs the run executed, not of carried ones. No repository is read, and a static export has the column too. Implemented in
+[`RunSources.CodeKey`](../internal/model/source.go), `Run.SetSources` in [loader.go](../internal/web/loader.go), and
+`runSourceCell` in `web_app_core.js`; covered by `TestWebProjectNamesEachRunsSource` in
+[project_sources_test.go](../conformance/05-web/project_sources_test.go), `TestWebRunsTableShowsSources`, and
+`TestCodeKeyAgreesWithTheComparison`.
+
 **WEB-46** With `rotari web --allow-terminal`, words a shell prints are links when they name something that exists.
 `POST /_terminal/shells/ID/links` takes a JSON body `{"candidates": [...]}`, at most 64 candidates of at most 4096
 bytes each (400 beyond, 415 for a body that is not JSON, unknown fields 400), with an optional `dir`, the directory
