@@ -851,6 +851,13 @@ func (s site) baseHandler() http.Handler {
 		}
 		s.serveLogLinks(baseDir, writer, request)
 	})
+	mux.HandleFunc("/api/run-links", func(writer http.ResponseWriter, request *http.Request) {
+		if request.Method != http.MethodGet {
+			methodNotAllowed(writer)
+			return
+		}
+		s.serveRunLinks(baseDir, writer, request)
+	})
 	for path, serve := range map[string]func(string, http.ResponseWriter, *http.Request){
 		"/api/log-addresses": s.serveLogAddresses, "/api/log-addresses/open": s.serveLogAddressOpen,
 	} {
@@ -933,6 +940,22 @@ func (s site) baseHandler() http.Handler {
 				}
 			}
 			end := len(lines) - before
+			if value := request.URL.Query().Get("line"); value != "" {
+				line, lineErr := strconv.Atoi(value)
+				if lineErr != nil || line < 1 || request.URL.Query().Get("before") != "" {
+					writeWebError(writer, fmt.Errorf("line must be a positive integer, without before"))
+					return
+				}
+				if line > len(lines) {
+					writeWebError(writer, fmt.Errorf("the log has %d lines, not %d", len(lines), line))
+					return
+				}
+				// Some of what comes before it, and as much as fits of what follows.
+				end = max(min(line-1-count/4, len(lines)-count), 0) + count
+				end = min(end, len(lines))
+				writer.Header().Set(logBeforeHeader, strconv.Itoa(len(lines)-end))
+				writer.Header().Set(logLineHeader, strconv.Itoa(line-1-max(end-count, 0)))
+			}
 			if end < 0 {
 				end = 0
 			}
@@ -2374,6 +2397,13 @@ func (s site) generateStaticWeb(outputDir string) error {
 	}
 	return nil
 }
+
+// Headers of /api/log?line=: how many lines follow those answered, and the index
+// of the line among them.
+const (
+	logBeforeHeader = "X-Rotari-Log-Before"
+	logLineHeader   = "X-Rotari-Log-Line"
+)
 
 func staticLogKey(queueName, runID, jobID, stream, attemptID string) string {
 	return queueName + "/" + runID + "/" + jobID + "/" + stream + "/" + attemptID

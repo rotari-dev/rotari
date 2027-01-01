@@ -107,6 +107,12 @@ var boundaryRules = []boundaryRule{
 		forbidden: []string{"net/http"},
 	},
 	{
+		pkg:       "internal/logaddress",
+		reason:    "logaddress finds addresses in a log, knowing nothing of jobs or of how they open",
+		allowed:   []string{},
+		forbidden: []string{"net/http"},
+	},
+	{
 		pkg:       "internal/openedports",
 		reason:    "openedports keeps which ports were opened, knowing nothing of HTTP or of who listens",
 		allowed:   []string{"internal/fileops", "internal/lease"},

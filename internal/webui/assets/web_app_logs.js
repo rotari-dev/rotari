@@ -16,6 +16,27 @@ async function loadLogChunk(queue, run, job, attemptID, stream, before) {
   if (!response.ok) throw new Error(text.trim() || "HTTP " + response.status);
   return text;
 }
+// loadLogAt loads the part of a log around a line, counted from 1: its text, the line's
+// index in it, and how many lines follow it. A static export answers with the whole log.
+async function loadLogAt(queue, run, job, attemptID, stream, line) {
+  const query = new URLSearchParams({
+    project_name: queue,
+    run_id: run,
+    job_id: job,
+    stream,
+    tail: "200",
+    line: String(line),
+  });
+  if (attemptID) query.set("attempt_id", attemptID);
+  const response = await fetch("/api/log?" + query);
+  const text = await response.text();
+  if (!response.ok) throw new Error(text.trim() || "HTTP " + response.status);
+  return {
+    text,
+    index: Number(response.headers.get("X-Rotari-Log-Line") ?? line - 1),
+    after: Number(response.headers.get("X-Rotari-Log-Before") ?? 0),
+  };
+}
 // Paths in a job's log that name a file open in the editor, at the line printed
 // with them. The lines in view are asked about, and the server says which
 // paths exist; the log stays text otherwise.
@@ -320,7 +341,8 @@ function showLogOutput(output, text) {
                 !addresses.some((item) => start < item.end && item.start < end),
             )
         : [];
-    if (!candidates.length && !addresses.length) {
+    const target = index === log.at?.index;
+    if (!candidates.length && !addresses.length && !target) {
       plain += line;
       return;
     }
@@ -328,6 +350,7 @@ function showLogOutput(output, text) {
     plain = "";
     const element = document.createElement("span");
     element.textContent = line;
+    if (target) element.className = "log-line-shown";
     const item = { element, line, candidates, addresses };
     // What needs no answer is a link at once.
     if (addresses.length) linkLogLine(log, { ...item, candidates: [] });
@@ -336,6 +359,7 @@ function showLogOutput(output, text) {
     content.append(element);
   });
   content.append(plain);
+  if (log.at) content.append(logLatestButton(log));
   output.replaceChildren(content);
   if (!observes || !searched.length) return;
   const bySpan = new Map(searched.map((item) => [item.element, item]));
@@ -446,6 +470,27 @@ function linkLogLine(log, { element, line, candidates, addresses }) {
   content.append(line.slice(at));
   element.replaceChildren(content);
 }
+// logLatestButton ends a log opened at a line, which shows what it held then and not what
+// follows.
+function logLatestButton(log) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "log-latest";
+  button.textContent =
+    (log.at.after
+      ? log.at.after.toLocaleString(uiLocale) + " more lines follow. "
+      : "") + "Show the latest output";
+  button.onclick = () =>
+    showLog(
+      log.queue,
+      log.run,
+      log.job,
+      log.attemptID,
+      log.stream,
+      log.logMode,
+    );
+  return button;
+}
 function attachLogLoader(output) {
   output.onscroll = async () => {
     if (
@@ -477,7 +522,8 @@ function attachLogLoader(output) {
       selectedLog.done = true;
     } else {
       selectedLog.before += 200;
-      selectedOutput = chunk + selectedOutput;
+      if (selectedLog.at) selectedLog.at.index += chunk.split("\n").length;
+      selectedOutput = chunk + "\n" + selectedOutput;
       showLogOutput(output, selectedOutput);
       openOutputModal(isCompactOutput(selectedOutput));
       output.scrollTop = output.scrollHeight - previousHeight;
@@ -489,7 +535,8 @@ async function showOriginalOutput(run, job, trigger) {
   const parts = pageParts();
   await showLog(decodeURIComponent(parts[1]), run, job, "");
 }
-async function showLog(queue, run, job, attemptID, stream, logMode) {
+// showLog opens a job's log at its end, or at a line of it, counted from 1.
+async function showLog(queue, run, job, attemptID, stream, logMode, line) {
   const modal = document.getElementById("output-modal");
   modal.dataset.view = "log";
   logMode = logMode === "separate" ? "separate" : "merge";
@@ -509,11 +556,27 @@ async function showLog(queue, run, job, attemptID, stream, logMode) {
     logMode: logMode,
     before: 0,
     loading: false,
-    done: false,
+    // A static export gives the whole log at once.
+    done: logPageIsStatic(),
     error: "",
   };
   try {
-    selectedOutput = await loadLogChunk(queue, run, job, attemptID, stream, 0);
+    if (line) {
+      const part = await loadLogAt(queue, run, job, attemptID, stream, line);
+      selectedOutput = part.text;
+      selectedLog.at = part;
+      // Scrolling up loads the 200 lines before these.
+      selectedLog.before = part.after + part.text.split("\n").length - 200;
+    } else {
+      selectedOutput = await loadLogChunk(
+        queue,
+        run,
+        job,
+        attemptID,
+        stream,
+        0,
+      );
+    }
   } catch (error) {
     selectedLog.error = error.message;
     selectedOutput = "Failed to load log: " + error.message;
@@ -521,7 +584,9 @@ async function showLog(queue, run, job, attemptID, stream, logMode) {
   const output = ensureModalOutput();
   showLogOutput(output, selectedOutput);
   openOutputModal(isCompactOutput(selectedOutput));
-  output.scrollTop = output.scrollHeight;
+  const shown = output.querySelector(".log-line-shown");
+  if (shown) shown.scrollIntoView?.({ block: "center" });
+  else output.scrollTop = output.scrollHeight;
   attachLogLoader(output);
   followTimer = setInterval(followOutput, 2000);
 }
@@ -695,7 +760,13 @@ function showDiagnosis(trigger) {
   openOutputModal(true);
 }
 async function followOutput() {
-  if (!selectedLog || selectedLog.before > 0 || selectedLog.loading) return;
+  if (
+    !selectedLog ||
+    selectedLog.at ||
+    selectedLog.before > 0 ||
+    selectedLog.loading
+  )
+    return;
   let latest = "";
   try {
     latest = await loadLogChunk(

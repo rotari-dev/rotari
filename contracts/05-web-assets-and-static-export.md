@@ -631,6 +631,7 @@ internal/webui/assets/
 ├── web_app_charts.js
 ├── web_app_matrix.js
 ├── web_app_graph.js
+├── web_app_run_links.js
 ├── web_app_notifications.js
 ├── web_app_search.js
 ├── web_app_bootstrap.js
@@ -658,10 +659,11 @@ order and delivered as one script; they intentionally share the global scope:
 11. `web_app_charts.js`
 12. `web_app_matrix.js`
 13. `web_app_graph.js`
-14. `web_app_notifications.js`
-15. `web_app_search.js`
-16. `web_app_activity.js`
-17. `web_app_bootstrap.js`
+14. `web_app_run_links.js`
+15. `web_app_notifications.js`
+16. `web_app_search.js`
+17. `web_app_activity.js`
+18. `web_app_bootstrap.js`
 
 The local Highlight.js browser bundle is generated from the pinned
 `@highlightjs/cdn-assets` package (`package.json` and `package-lock.json`) by
@@ -707,7 +709,7 @@ arguments in `data-` attributes. The cell is last in a row, except on the
 project's queue table, where it comes first beside the row's editors. No later render step renames,
 moves, or restyles a table's columns, and the run page's sections are drawn
 whole by `renderRunGraphics` in `web_app_charts.js`. Of those sections the
-failure causes section and the job timeline start open and the others closed;
+failure causes section, the links (WEB-110), and the job timeline start open and the others closed;
 one the viewer opens or closes stays so in that browser (`runSectionOpen`).
 The failure causes section is drawn only for a run with failed or blocked
 jobs and shows the run's `lineage_summary.failures` groups (CLI-4) as they
@@ -2794,6 +2796,29 @@ Implemented in [job_ports.go](../internal/webui/job_ports.go), [port_relay.go](.
 `TestWebJobPortsAreNotTurnedOnByAProject` in [log_addresses_test.go](../conformance/05-web/log_addresses_test.go),
 `TestLogAddressOpensInBrowser`, `TestStatusFromProc`, and the tests of `internal/nodeport`, among them
 `TestSSHIntegrationReachesAPort` with a real `sshd`.
+
+**WEB-110** A run page lists the web addresses in its jobs' logs, those WEB-108 finds, under **Links**, a table of job,
+line, and link, drawn only when there is one or the logs could not be searched. `GET /api/run-links` with `project_name`
+and `run_id` answers `links`, each with its `job_id`, `attempt_id`, `stream`, `line` (counted from 1), and `jobs`, how
+many jobs print it, beside the fields of WEB-108's answer. A log has an address once, at its first line. An address that
+any browser opens (one with a host of its own and no port) is listed once for the run, with the first job in the run's
+order; one of a job's host once for each job. They come as `port`, `host`, `web`, then `closed`. Array tasks are jobs of
+their own, both streams of a job that separates them are searched, and a carried job's log is the one of the attempt that
+ran. At most 50 addresses of a log and 200 of a run are listed, and `more` counts the rest. The unfinished last line of a
+running job waits until it is whole. The server keeps in memory how far it has read each log and reads only what was
+added. A request reads for about 1.5 seconds; when logs remain, `complete` is false and the next request goes on.
+`unread` counts the logs that could not be read, with the first `problem`. An unknown run is 400. The page asks again
+every ten seconds while the run runs. A static export's page searches the logs it holds, for addresses that any browser
+opens, and asks nothing.
+
+A link opens as in the log, and its line opens the log there, marked: `GET /api/log` with `line` in place of `before`
+answers the `tail` lines around it, with `X-Rotari-Log-Line`, the line's index among them, and `X-Rotari-Log-Before`, how
+many lines follow them, which is the `before` of the same part. A line the log does not have, or `line` with `before`, is
+400. A log opened this way does not follow new output; its button opens the log's end, which does. Implemented in
+[run_links.go](../internal/webui/run_links.go), [internal/logaddress](../internal/logaddress/), and
+`web_app_run_links.js`; covered by `TestWebRunLinks`, `TestWebRunLinksFollowARunningJob`, `TestWebLogAtALine`, and
+`TestRunLinksInBrowser` in [run_links_test.go](../conformance/05-web/run_links_test.go), `TestRunLinksInPage`, and the
+tests of `internal/logaddress`.
 
 **WEB-46** With `rotari web --allow-terminal`, words a shell prints are links when they name something that exists.
 `POST /_terminal/shells/ID/links` takes a JSON body `{"candidates": [...]}`, at most 64 candidates of at most 4096

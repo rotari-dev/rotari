@@ -42,6 +42,7 @@ interface Window {
   >;
   __ROTARI_STATIC_SEARCH_EXAMPLES__?: { label: string; request: unknown }[];
   __ROTARI_STATIC_WORD_CLOUDS__?: Record<string, unknown>;
+  __ROTARI_STATIC_LOGS__?: Record<string, string>;
 }
 
 // The run, job, and project shapes the scripts read from /api/state,
@@ -56,6 +57,8 @@ interface WebJobResult {
 interface WebJob {
   id: string;
   name?: string;
+  log_mode?: string;
+  array_task_id?: number;
   elapsed?: string;
   result?: WebJobResult | null;
   matrix?: {

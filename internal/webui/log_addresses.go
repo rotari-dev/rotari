@@ -14,6 +14,7 @@ import (
 
 	"github.com/rotari-dev/rotari/internal/executor"
 	"github.com/rotari-dev/rotari/internal/jobstatus"
+	"github.com/rotari-dev/rotari/internal/logaddress"
 	"github.com/rotari-dev/rotari/internal/model"
 	"github.com/rotari-dev/rotari/internal/nodeport"
 )
@@ -132,8 +133,7 @@ func (job addressJob) locate(printed printedAddress) (addressPlace, error) {
 		}
 	}
 	name := parsed.Hostname()
-	ip := net.ParseIP(name)
-	loopback := strings.EqualFold(name, "localhost") || ip != nil && (ip.IsLoopback() || ip.IsUnspecified())
+	loopback := logaddress.IsLoopback(name)
 	switch {
 	case loopback && printed.Host != "":
 		place.host = printed.Host

@@ -155,4 +155,5 @@ Then, if it proves useful, buttons for a few services, W&B first.
 - Try it on a real Slurm cluster, and on one that refuses `ssh` to its nodes. If refusals
   are common, add `srun --overlap`.
 - Try it in Safari.
-- Buttons for services such as W&B, if links in the log prove not to be enough.
+- Buttons for services such as W&B, if links in the log prove not to be enough. Since then a
+  run page lists the links of all its logs (WEB-110), which needs no list of services.

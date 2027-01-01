@@ -663,18 +663,26 @@ section {
   max-height: 240px;
   min-height: 0;
 }
-.log .log-address {
+.log-address {
   color: inherit;
   text-decoration: underline;
   text-decoration-color: var(--muted);
   cursor: pointer;
 }
-.log .log-address:hover,
-.log .log-address:focus-visible {
+.log-address:hover,
+.log-address:focus-visible {
   text-decoration-color: currentcolor;
 }
-.log .log-address-closed {
+.log-address-closed {
   text-decoration-style: dotted;
+}
+.log-line-shown {
+  background: var(--s-warn-bg);
+}
+.log-latest {
+  display: block;
+  margin: 10px 0;
+  font-family: var(--font-sans);
 }
 .log-address-open,
 .log-address-command {
@@ -2911,6 +2919,43 @@ tr.artifact-row > td:first-child {
 }
 .failure-cause .command-guide {
   margin: 8px 0 0;
+}
+
+/* The run page's Links (web_app_run_links.js). */
+.run-links-list {
+  max-height: 320px;
+  margin-top: 10px;
+  overflow: auto;
+}
+.run-links-list table {
+  width: 100%;
+  margin: 0;
+}
+.run-links-list th,
+.run-links-list td {
+  padding: 4px 24px 4px 0;
+  text-align: left;
+  vertical-align: baseline;
+  white-space: nowrap;
+}
+.run-links-list th {
+  color: var(--text-2);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.run-links-list th:last-child,
+.run-links-list td:last-child {
+  width: 100%;
+  padding-right: 0;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.run-links .graphic-note {
+  color: var(--text-2);
+  font-size: 12.5px;
+}
+.run-links-list .graphic-note {
+  margin-left: 6px;
 }
 
 /* Paging below a long table (paginateTable); shown only when needed. */
