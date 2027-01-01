@@ -69,6 +69,29 @@ jobs:
           run_example workflow-reconcile.sh "Inspect this project later with:" exported.yaml reconciled.yaml
           run_example diagnose-rules.sh "Python import or module missing"
 
+          # No agent is installed or signed in here. Stand-ins under the same
+          # names check what the script gives an agent and does with its pages.
+          mkdir "$workdir/agents"
+          cat > "$workdir/agents/claude" <<'EOF'
+          #!/bin/sh
+          for prompt; do :; done
+          case "$prompt" in "Write pages about the results of the rotari run "*) ;; *) exit 3 ;; esac
+          grep -q descend-LR0.1-MOMENTUM0.9 input/report.md || exit 4
+          grep -q '^50,' input/logs.txt || exit 5
+          grep -q '^### Write the files' input/guide.txt || exit 6
+          echo '<h1>Results</h1>' > site/index.html
+          EOF
+          chmod +x "$workdir/agents/claude"
+          for agent in codex copilot my-agent; do
+            cp "$workdir/agents/claude" "$workdir/agents/$agent"
+          done
+          for agent in claude codex copilot "-- ./agents/my-agent --print"; do
+            # $agent is split into the script's arguments.
+            (cd "$workdir" && PATH="$workdir/agents:$PATH" ROTARI_MASTERDIR="$workdir/master" \
+              bash "$GITHUB_WORKSPACE/examples/agent-report.sh" $agent) | tee "$workdir/agent.log"
+            grep -q '^Added note .* to page project/agent-report-example/run/' "$workdir/agent.log"
+          done
+
       # The newest Slurm of scripts/slurm/versions, pulled by digest.
       - name: Get Slurm image
         id: slurm-image
