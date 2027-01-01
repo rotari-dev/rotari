@@ -674,6 +674,94 @@ html.stickies-menu-open .content > .topbar {
   min-height: 32px;
   padding: 5px 11px;
 }
+/* The top bar's buttons lead with an icon, drawn in the button's color. It is not in the
+   markup, since scripts rewrite the buttons' text as their counts change. A bar without
+   room for the icons leaves them out, so that they do not push out the breadcrumbs or the
+   buttons; the bar's own width counts, since the sidebar and a terminal panel at the side
+   narrow it. */
+.content > .topbar {
+  container: topbar / inline-size;
+}
+@container topbar (min-width: 1040px) {
+  .content
+    > .topbar
+    .toolbar
+    :is(
+      .toolbar > form > button,
+      .notification-inbox > button,
+      #notify-toggle,
+      #stickies-button,
+      #terminal-button,
+      #ports-button,
+      #launches-button,
+      #refresh-button,
+      #settings-button
+    ):not([hidden]) {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+  }
+  .content
+    > .topbar
+    .toolbar
+    :is(
+      .toolbar > form > button,
+      .notification-inbox > button,
+      #notify-toggle,
+      #stickies-button,
+      #terminal-button,
+      #ports-button,
+      #launches-button,
+      #refresh-button,
+      #settings-button
+    )::before {
+    content: "";
+    flex: none;
+    width: 14px;
+    height: 14px;
+    background: currentColor;
+    opacity: 0.85;
+    mask: var(--button-icon) center / contain no-repeat;
+  }
+}
+@container topbar (min-width: 1040px) and (max-width: 1199px) {
+  .content > .topbar .toolbar {
+    gap: 6px;
+  }
+  .content > .topbar .toolbar button {
+    padding: 5px 8px;
+  }
+}
+.content > .topbar .toolbar > form > button {
+  --button-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M10 4H5v16h5'/%3E%3Cpath d='M10 12h10M16 8l4 4-4 4'/%3E%3C/svg%3E");
+}
+.content > .topbar .toolbar .notification-inbox > button {
+  --button-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 13 6 5h12l3 8v6H3z'/%3E%3Cpath d='M3 13h5l1.5 3h5l1.5-3h5'/%3E%3C/svg%3E");
+}
+.content > .topbar .toolbar #notify-toggle {
+  --button-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 16V11a6 6 0 1 1 12 0v5l1.5 2h-15z'/%3E%3Cpath d='M10 20a2 2 0 0 0 4 0'/%3E%3Cpath d='M4 3l16 18'/%3E%3C/svg%3E");
+}
+.content > .topbar .toolbar #notify-toggle.notifications-on {
+  --button-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 16V11a6 6 0 1 1 12 0v5l1.5 2h-15z'/%3E%3Cpath d='M10 20a2 2 0 0 0 4 0'/%3E%3C/svg%3E");
+}
+.content > .topbar .toolbar #stickies-button {
+  --button-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 4h16v10l-6 6H4z'/%3E%3Cpath d='M20 14h-6v6'/%3E%3C/svg%3E");
+}
+.content > .topbar .toolbar #terminal-button {
+  --button-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 8 5 4-5 4'/%3E%3Cpath d='M12 17h7'/%3E%3C/svg%3E");
+}
+.content > .topbar .toolbar #ports-button {
+  --button-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 3v5M15 3v5'/%3E%3Cpath d='M6 8h12v3a6 6 0 0 1-12 0z'/%3E%3Cpath d='M12 17v4'/%3E%3C/svg%3E");
+}
+.content > .topbar .toolbar #launches-button {
+  --button-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 5l11 7-11 7z'/%3E%3C/svg%3E");
+}
+.content > .topbar .toolbar #refresh-button {
+  --button-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 12a8 8 0 1 1-2.3-5.7L20 8.5'/%3E%3Cpath d='M20 4v4.5h-4.5'/%3E%3C/svg%3E");
+}
+.content > .topbar .toolbar #settings-button {
+  --button-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 7h9M19 7h1M4 17h1M11 17h9'/%3E%3Ccircle cx='16' cy='7' r='2.5'/%3E%3Ccircle cx='8' cy='17' r='2.5'/%3E%3C/svg%3E");
+}
 #notify-toggle.notifications-on,
 .notification-inbox > button.notifications-on {
   border-color: color-mix(in oklab, var(--accent) 60%, var(--line));

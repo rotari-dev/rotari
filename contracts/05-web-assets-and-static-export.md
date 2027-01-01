@@ -785,7 +785,9 @@ Both page kinds share one frame. A top bar holds breadcrumbs (the basedir,
 then the project and run), the notification toggle, Refresh, and a Settings
 menu with the theme choice and, on application pages, the config and
 notification config actions, and at its foot which rotari serves the page
-(WEB-37); the page title and its facts follow. Until the first `/api/state`
+(WEB-37); the page title and its facts follow. The top bar's buttons lead with
+an icon when the bar has room for them, drawn by `web_shell.css` alone, so a
+button's text and accessible name have no part of it. Until the first `/api/state`
 answer is drawn, the title, its facts, and the breadcrumbs are empty and the
 content shows a loading indicator, so no page is titled as another (such as
 `All projects`) while loading; a first answer that is an error titles the page
