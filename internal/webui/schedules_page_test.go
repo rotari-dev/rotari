@@ -181,8 +181,9 @@ func TestSchedulingAQueue(t *testing.T) {
   await submit(form);
   assert.deepEqual(posts.at(-1), { basedir: currentID, name: 'nightly', action: 'change', interval: '6h' });
   assert.equal(document.querySelector('.queue-schedules form'), null);
-  // One that runs once says so, and is edited as such.
-  made.once = true;
+  // One that runs once says so, and is edited as such; deleting it warns of
+  // jobs that have not run.
+  made.once = made.pending = true;
   document.querySelector('.scheduled-refresh').click();
   await settle();
   assert.equal(row().cells[3].textContent, 'once at 02:00');
@@ -192,7 +193,11 @@ func TestSchedulingAQueue(t *testing.T) {
   form.elements.at.value = '03:00';
   await submit(form);
   assert.deepEqual(posts.at(-1), { basedir: currentID, name: 'nightly', action: 'change', at: '03:00', once: true });
+  row().querySelector('.queue-schedules-delete').click();
+  await settle();
+  assert(confirms.pop().includes('They have not run yet'));
   delete made.once;
+  delete made.pending;
   document.querySelector('.scheduled-refresh').click();
   await settle();
 
@@ -268,6 +273,20 @@ func TestSchedulingAQueueFromTheScheduledPage(t *testing.T) {
   assert.deepEqual(posts, [{ basedir: 'other', name: 'often', action: 'create', from: 'exp', directory: '/there', interval: '6h' }]);
   assert(dialog.textContent.includes('Scheduled as often.'), dialog.textContent);
   assert(document.querySelector('.queue-schedules-rows').textContent.includes('often'));
+  // One with jobs still to run once is replaced only when told that they go.
+  dialog = await open();
+  const again = dialog.querySelector('form');
+  const after = again.querySelector('.schedule-queue-after');
+  assert.equal(after.textContent, 'The queue itself stays as it is.');
+  choose(again.elements.when, 'once');
+  assert(after.textContent.includes('leave the queue'), after.textContent);
+  refusals = ['pending'];
+  confirmAnswer = false;
+  await submit(again);
+  assert(confirms.pop().includes('has not run its jobs yet'));
+  assert.equal(posts.at(-1).once, true);
+  assert.equal(posts.at(-1).replace, undefined);
+  confirmAnswer = true;
   const waiting = [...document.querySelectorAll('.queue-schedules-rows tr')].at(-1);
   assert(waiting.textContent.includes('no jobs yet') && !waiting.querySelector('.queue-schedules-jobs'), waiting.textContent);
   assert(waiting.cells[6].querySelector('a').getAttribute('href').endsWith('/project/exp'));

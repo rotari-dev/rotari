@@ -321,8 +321,9 @@ func TestWebScheduleMadeAgainWaitsForItsTime(t *testing.T) {
 	}
 }
 
-// A schedule to run once starts one round at its time and turns itself off;
-// scheduling the queue again under its name turns it on for another.
+// A schedule to run once takes the jobs out of the queue, starts one round at
+// its time, and turns itself off. Jobs it has not run yet are replaced only
+// when asked; once they ran, scheduling again turns it on for others.
 func TestWebRunsAScheduleOnce(t *testing.T) {
 	covers(t, "WEB-105")
 	e := support.NewEnv(t)
@@ -333,6 +334,17 @@ func TestWebRunsAScheduleOnce(t *testing.T) {
 		t.Errorf("once with an interval was accepted: %s", refused.Body)
 	}
 	made := schedulesOf(t, e.HTTPPostJSON(base+"/api/schedules", create)).BaseDirs[0].Schedules[0]
+	queued := func() string { return e.MustRotari("show", "-p", "exp", "--queue", "--json").Stdout }
+	if left := queued(); strings.Contains(left, `"true"`) {
+		t.Errorf("the jobs to run once stayed in the queue: %s", left)
+	}
+	e.MustRotari("add", "-p", "exp", "--", "echo", "next")
+	if pending := e.HTTPPostJSON(base+"/api/schedules", create); pending.Status != 409 || !strings.Contains(pending.Body, "have not run yet") {
+		t.Errorf("replacing jobs that have not run = %d %s", pending.Status, pending.Body)
+	}
+	if left := queued(); !strings.Contains(left, "next") {
+		t.Errorf("a refused schedule took the queue's job: %s", left)
+	}
 	if !made.Once || !made.Enabled || !made.NextRoundAt.After(time.Now()) {
 		t.Errorf("made = %+v", made)
 	}
@@ -359,6 +371,9 @@ func TestWebRunsAScheduleOnce(t *testing.T) {
 	create["replace"] = true
 	if again := schedulesOf(t, e.HTTPPostJSON(base+"/api/schedules", create)).BaseDirs[0].Schedules[0]; !again.Enabled || !again.NextRoundAt.After(time.Now()) {
 		t.Errorf("scheduled again = %+v, want it on for its next time", again)
+	}
+	if left := queued(); strings.Contains(left, "next") {
+		t.Errorf("the next jobs stayed in the queue: %s", left)
 	}
 }
 

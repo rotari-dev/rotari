@@ -7,12 +7,15 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/rotari-dev/rotari/internal/model"
 	"github.com/rotari-dev/rotari/internal/periodic"
+	"github.com/rotari-dev/rotari/internal/project"
 	"github.com/rotari-dev/rotari/internal/rounds"
 	"github.com/rotari-dev/rotari/internal/schedulefile"
 	"github.com/rotari-dev/rotari/internal/state"
@@ -215,6 +218,9 @@ type Status struct {
 	// NextRoundAt is when its next round falls due, zero while it is off or
 	// has no jobs.
 	NextRoundAt time.Time `json:"next_round_at,omitzero"`
+	// Pending reports that its jobs, which may be nowhere else, are still to
+	// run once.
+	Pending bool `json:"pending,omitempty"`
 	// Running is why its newest round has not ended.
 	Running string `json:"running,omitempty"`
 }
@@ -258,13 +264,15 @@ func statusOf(found scheduled, now time.Time) Status {
 	if found.runs() {
 		status.NextRoundAt = status.Next(when, now)
 	}
+	status.Pending = found.pending(status.RunID)
 	status.Running = rounds.PreviousActive(found.paths, status.RunID)
 	return status
 }
 
 // Create schedules the queue of the project spec.From: it writes the queue
-// out as the definition of the project spec.Name and leaves it as it is. replace allows changing
-// the schedule of that name, which stays off when it is and spec does not say,
+// out as the definition of the project spec.Name. The queue keeps its jobs,
+// but for a schedule to run once, which takes them as a run does, so that the
+// next ones can be collected there. replace allows changing the schedule of that name, which stays off when it is and spec does not say,
 // unless it is or was one to run once, which is off for having run;
 // one still without jobs from the same project takes them without it. An empty
 // queue makes a schedule without jobs, but takes none from one that has some.
@@ -314,6 +322,10 @@ func Create(baseDir string, spec Spec, replace, dropComments bool) (warnings []s
 		return nil, err
 	}
 	err = edit(paths, func() error {
+		records, err := rounds.Records(paths)
+		if err != nil {
+			return err
+		}
 		existing, err := read(paths)
 		_, stateErr := readState(paths)
 		switch {
@@ -326,6 +338,8 @@ func Create(baseDir string, spec Spec, replace, dropComments bool) (warnings []s
 			return err
 		case len(manifest.Jobs) == 0 && len(existing.jobs.Jobs) > 0:
 			return fmt.Errorf("the queue of project %s is empty, and schedule %s has jobs, which this would remove; add jobs to the queue first, or change only the time on the Scheduled page", spec.From, spec.Name)
+		case !replace && existing.problem == nil && existing.pending(records[spec.Name].RunID):
+			return fmt.Errorf("%w: schedule %s, %d in number", ErrPending, spec.Name, len(existing.jobs.Jobs))
 		case !replace && !(existing.problem == nil && len(existing.jobs.Jobs) == 0 && existing.spec.From == spec.From):
 			return ErrExists
 		case stateErr != nil:
@@ -338,11 +352,27 @@ func Create(baseDir string, spec Spec, replace, dropComments bool) (warnings []s
 		case spec.Enabled == nil && !spec.Once && !existing.spec.Once:
 			spec.Enabled = existing.spec.Enabled
 		}
-		// The state goes first: a schedule to be off never appears on.
-		if err := writeState(paths, spec); err != nil {
-			return err
+		save := func() error {
+			// The state goes first: a schedule to be off never appears on.
+			if err := writeState(paths, spec); err != nil {
+				return err
+			}
+			return writePrivate(paths.ProjectDir, FileName, definition)
 		}
-		return writePrivate(paths.ProjectDir, FileName, definition)
+		if !spec.Once || len(queue.Commands) == 0 {
+			return save()
+		}
+		return project.EditQueue(from, func(current *model.Queue) error {
+			if !reflect.DeepEqual(*current, queue) {
+				return fmt.Errorf("the queue of project %s changed meanwhile; schedule it again", spec.From)
+			}
+			// The jobs are saved before the queue loses them.
+			if err := save(); err != nil {
+				return err
+			}
+			current.Commands = nil
+			return nil
+		})
 	})
 	if err != nil {
 		return nil, err

@@ -1237,7 +1237,8 @@ press **Schedule a queue**, and choose the project:
 - **When:** daily at a time of the machine `rotari web` runs on, every so
   long, such as `6h` (at least `10m`), or once at a time.
 
-The jobs are copied at that moment: what you do with the queue later changes
+The jobs are copied at that moment, and stay in the queue unless the schedule
+runs once: what you do with the queue later changes
 nothing in the schedule. [Schedules](CONCEPTS.md#schedules) shows what is
 copied where. An empty queue can be scheduled too, to set the time first:
 nothing runs until you add jobs to it and schedule it again under the same
@@ -1251,8 +1252,10 @@ replaces them.
 - **Once** runs the jobs the next time it is that time, such as tonight at
   `22:00`, and then turns the schedule off. To collect jobs over the day and
   run them at night, add them to the queue and schedule it once when you are
-  done. The queue keeps its jobs, so clear it with `rotari reset` before you
-  collect the next ones, then schedule it again under the same name.
+  done. The jobs leave the queue, as with `rotari run`, so you can collect the
+  next ones there; after the run, schedule them under the same name. Until it
+  has run, the page asks before you replace or delete the schedule, since its
+  jobs may be in no queue any more.
 - **Every round runs every job.** Nothing is carried from the round before.
 - **A round is skipped** while the one before it is still running, or was
   interrupted and not yet continued or unlocked. The page says so, and the

@@ -385,8 +385,8 @@ follow the bell of the schedule's project (WEB-106).
 their jobs and records, `can_schedule`, and `tasks_on`, the count of tasks of
 every kind that the server runs, and with `from` and `basedir` the directory
 that project's newest run ran in, which the button suggests. With `queues` each state directory also lists the queues that could be scheduled, those of its projects but for a schedule's own and the host probes': the count of jobs, which may be 0, and the one directory those that ran before ran in, or the `problem` of a queue that cannot be read. `POST` changes one schedule: `create` copies
-the queue of `from`, which stays as it is and may be empty, though not over a schedule that has jobs, and answers 409 with
-`X-Rotari-Schedules: exists` unless `replace` is set or the schedule of that name has no jobs yet and is of the same `from`, and refuses a name whose
+the queue of `from`, which keeps its jobs unless `once` is set, when they leave it once saved in the definition, and may be empty, though not over a schedule that has jobs, and answers 409 with
+`X-Rotari-Schedules: exists` unless `replace` is set or the schedule of that name has no jobs yet and is of the same `from`, and with `X-Rotari-Schedules: pending` while the schedule of that name has jobs still to run once, and refuses a name whose
 project exists for something else; `change` sets `enabled`, which leaves the definition's file as it is, or the time, which keeps the file's comments; `delete` removes the definition and its state and keeps the project and its runs; `edit` puts the jobs back in
 the empty queue of `from`. All need job control, and `create` and `edit` the
 terminal too, since a queue holds any command. `create` with `replace` drops

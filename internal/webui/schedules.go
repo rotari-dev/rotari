@@ -226,6 +226,10 @@ func (s site) changeSchedule(writer http.ResponseWriter, request *http.Request) 
 		writer.Header().Set("X-Rotari-Schedules", "own-comments")
 		http.Error(writer, err.Error()+"; save again to drop them", http.StatusConflict)
 		return
+	case errors.Is(err, queueschedule.ErrPending):
+		writer.Header().Set("X-Rotari-Schedules", "pending")
+		http.Error(writer, err.Error(), http.StatusConflict)
+		return
 	case errors.Is(err, queueschedule.ErrExists):
 		writer.Header().Set("X-Rotari-Schedules", "exists")
 		http.Error(writer, err.Error(), http.StatusConflict)

@@ -179,7 +179,9 @@ flowchart TB
 ```
 
 - **Scheduling copies, running takes.** The queue of `exp` keeps its jobs when
-  you schedule it, and loses them when you run it.
+  you schedule it, and loses them when you run it. A schedule that runs
+  [once](RUNNING.md#run-a-queue-on-a-schedule) is the exception: it takes them,
+  as a run does.
 - **The two are then apart.** What you add to the queue of `exp` reaches
   `nightly` only when you schedule it again under that name, which replaces
   the jobs there.

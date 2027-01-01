@@ -163,7 +163,7 @@ var boundaryRules = []boundaryRule{
 	{
 		pkg:       "internal/queueschedule",
 		reason:    "queueschedule writes a queue out as a manifest and imports it for each round through the rotari binary, so every rule of those commands applies, knowing nothing of the CLI or HTTP",
-		allowed:   []string{"internal/fileops", "internal/lease", "internal/model", "internal/periodic", "internal/rounds", "internal/schedulefile", "internal/state", "internal/workflow"},
+		allowed:   []string{"internal/fileops", "internal/lease", "internal/model", "internal/periodic", "internal/project", "internal/rounds", "internal/schedulefile", "internal/state", "internal/workflow"},
 		forbidden: []string{"net/http"},
 	},
 	{

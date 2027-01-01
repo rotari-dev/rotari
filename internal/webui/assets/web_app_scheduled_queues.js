@@ -226,7 +226,7 @@ function queueSchedulesDraw() {
     ? ""
     : scheduledAboutHTML("Queues", [
         "<b>Runs your own jobs again and again.</b> Fill a project's queue as usual, then press <b>Schedule a queue</b> here, or <b>Schedule…</b> above the queue on the project's page. This server then runs those jobs at the time you give, such as an evaluation every night, or once, such as tonight.",
-        "A schedule is a project of its own, with the name you give. It keeps a copy of the queue's jobs and when to run them, in its <code>workflow.yaml</code>, and each round is a run there. What you do with the queue later changes nothing in it until you schedule the queue again under the same name. An empty queue can be scheduled too: nothing runs until you add jobs and schedule it again. A round is left out while the one before it is still running.",
+        "A schedule is a project of its own, with the name you give. It keeps a copy of the queue's jobs and when to run them, in its <code>workflow.yaml</code>, and each round is a run there. What you do with the queue later changes nothing in it until you schedule the queue again under the same name; only a schedule that runs once takes the jobs out of the queue. An empty queue can be scheduled too: nothing runs until you add jobs and schedule it again. A round is left out while the one before it is still running.",
       ]);
   if (queueSchedulesView.error)
     html +=
@@ -296,6 +296,14 @@ async function queueSchedulesPost(change) {
     )
       ? queueSchedulesPost({ ...change, replace: true })
       : null;
+  if (asks === "pending" && !change.replace)
+    return confirm(
+      "Schedule " +
+        change.name +
+        " has not run its jobs yet, and they may be in no queue any more. Replacing it drops them; cancel and choose another name to run both. Drop them?",
+    )
+      ? queueSchedulesPost({ ...change, replace: true })
+      : null;
   throw new Error(error);
 }
 function queueSchedulesBind(page) {
@@ -349,7 +357,11 @@ function queueSchedulesBind(page) {
         !confirm(
           "Delete schedule " +
             name +
-            " and its copy of the jobs? The runs in project " +
+            " and its copy of the jobs? " +
+            (schedule.pending
+              ? "They have not run yet, and may be in no queue any more: Edit jobs puts them back in one. "
+              : "") +
+            "The runs in project " +
             name +
             " stay.",
         )
@@ -526,7 +538,8 @@ async function openScheduleQueueDialog(button) {
     (data.enabled
       ? ""
       : "; this server was started so that it runs no scheduled tasks, and only keeps the schedule") +
-    ", with its own environment for jobs that have none. The queue itself stays as it is.</p>" +
+    ", with its own environment for jobs that have none. " +
+    '<span class="schedule-queue-after"></span></p>' +
     '<div class="probe-hosts-form">' +
     (picks ? scheduleQueuePickHTML(places, basedir) : "") +
     scheduleQueueRowHTML(
@@ -552,6 +565,13 @@ async function openScheduleQueueDialog(button) {
     "</div></form>";
   const form = dialog.querySelector("form");
   const fields = form.elements;
+  const showWhen = () => {
+    scheduledShowWhen(form);
+    form.querySelector(".schedule-queue-after").textContent =
+      fields.when.value === "once"
+        ? "To run once, the jobs leave the queue, which is then free for the next ones."
+        : "The queue itself stays as it is.";
+  };
   // suggest fills the form in for the project chosen.
   const suggest = (directory) => {
     const listed = data.basedirs.find((item) => item.basedir.id === basedir);
@@ -569,7 +589,7 @@ async function openScheduleQueueDialog(button) {
       fields.interval.value = known.interval || "";
       fields.at.value = known.at || "";
     }
-    scheduledShowWhen(form);
+    showWhen();
   };
   const showEmpty = (empty) => {
     form.querySelector(".schedule-queue-empty").hidden = !empty;
@@ -632,7 +652,7 @@ async function openScheduleQueueDialog(button) {
     suggest(button.dataset.directory || data.directory);
     fields.name.focus();
   }
-  form.elements.when.addEventListener("change", () => scheduledShowWhen(form));
+  form.elements.when.addEventListener("change", showWhen);
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
     const failed = dialog.querySelector(".schedule-queue-error");
@@ -667,6 +687,8 @@ async function openScheduleQueueDialog(button) {
               '">Open Scheduled</a>') +
           cancel +
           "</div>";
+      // The queue on the project's page may have lost its jobs.
+      if (answer && !picks) refresh();
       if (answer && picks) {
         queueSchedulesLoad();
         // A round that is due starts at once; show what came of it.

@@ -134,6 +134,12 @@ type scheduled struct {
 // one that is off waits to be turned on.
 func (found scheduled) runs() bool { return found.spec.on() && len(found.jobs.Jobs) > 0 }
 
+// pending reports whether the schedule holds jobs that it took out of a queue
+// and that have not run: one to run once which is on, or off but never ran.
+func (found scheduled) pending(lastRunID string) bool {
+	return found.spec.Once && len(found.jobs.Jobs) > 0 && (found.spec.on() || lastRunID == "")
+}
+
 // Has reports whether the project holds a schedule, readable or not.
 func Has(paths state.ProjectPaths) bool {
 	_, err := os.Lstat(Path(paths))
@@ -241,6 +247,9 @@ var (
 	ErrOwnComments = errors.New(FileName + " holds comments that saving drops")
 	// ErrExists says that a schedule of the name exists already.
 	ErrExists = errors.New("a schedule of this name exists")
+	// ErrPending says that the schedule of the name has jobs still to run
+	// once, which are in no queue, so that replacing it loses them.
+	ErrPending = errors.New("its jobs have not run yet")
 	// ErrUnknown says that there is no schedule of the name.
 	ErrUnknown = errors.New("no such schedule")
 )
