@@ -811,7 +811,8 @@ or a PDF, an image, or a table. Put it there from the command line, Python, or
 MCP ([Documents and links](INSPECT.md#documents-and-links)). The note then has a
 link that opens the document [in a tab](#viewers-and-apps-in-tabs) beside the
 page you are on, with a list of its files, a download link, and a choice of
-earlier revisions. **‹** and the page's name at its top left show the page the
+earlier revisions. The tab is named after the note and the page it is on, such as
+`LR sweep · PROJECT / RUN_ID`. **‹** and the page's name at its top left show the page the
 note is on. When the note changes while its tab is open, the tab says so once you
 are back at it, and a button there shows the note as it is now. The tab's **↗**
 opens it in a browser tab, whose address can be shared with anyone who can sign

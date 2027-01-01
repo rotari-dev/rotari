@@ -30,7 +30,7 @@ await withPage(cdp, base + '/_auth/login?token=' + token + '&next=' + encodeURIC
   const frame = (index) => 'document.querySelectorAll("iframe")[' + index + '].contentWindow';
   const inNote = (id) => frame(1) + '.document.getElementById("' + id + '")';
   const tab = (index) => 'document.querySelectorAll(".views-tab [role=tab]")[' + index + ']';
-  const shows = (index, label) => tab(index) + '.getAttribute("aria-selected") === "true" && document.querySelectorAll(".views-tab").length === 2 && ' + tab(1) + '.textContent === ' + JSON.stringify(label);
+  const shows = (index, title) => tab(index) + '.getAttribute("aria-selected") === "true" && document.querySelectorAll(".views-tab").length === 2 && ' + tab(1) + '.textContent === ' + JSON.stringify(title + ' · p1 / ' + run);
 
   await until('the Notes button', '/[1-9]/.test(document.getElementById("notes-button")?.textContent)');
   await click('document.getElementById("notes-button")');
@@ -63,7 +63,7 @@ await withPage(cdp, base + '/_auth/login?token=' + token + '&next=' + encodeURIC
   await click(tab(1));
   await until('the notice', '!' + inNote('note-newer') + '.hidden && ' + frame(1) + '.kept === 1');
   await click(inNote('note-newer-show'));
-  await until('the note as it is now', shows(1, 'LR sweep, 2') + ' && ' + inNote('note-newer') + '.hidden && ' + inNote('note-title') + '.textContent === "LR sweep, 2"');
+  await until('the note as it is now', shows(1, 'LR sweep, 2') + ' && ' + frame(1) + '.document.title === ' + JSON.stringify('LR sweep, 2 · p1 / ' + run + ' · rotari') + ' && ' + inNote('note-newer') + '.hidden && ' + inNote('note-title') + '.textContent === "LR sweep, 2"');
 }).catch((error) => { failures.push(error.stack || String(error)); });
 await close();
 console.log(JSON.stringify({ failures }));

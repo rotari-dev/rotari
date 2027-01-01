@@ -74,13 +74,7 @@
     return port ? "port " + port : address;
   };
 
-  // notePageOf is the page whose note an address shows (note_page.js), or "".
-  const notePageOf = (address) => {
-    const url = new URL(address);
-    return url.pathname === root + "/note/"
-      ? url.searchParams.get("page") || "/"
-      : "";
-  };
+  const isNotePage = (address) => new URL(address).pathname === root + "/note/";
 
   // A tab: address is what was asked for, href where its page is now, and frame its
   // iframe once it has been shown. opened is when it was opened, from the label of the tab
@@ -102,14 +96,11 @@
       return (tab.title || "rotari").replace(/ · rotari$/, "") || "rotari";
     const launch = launches?.get(launchOf(tab.address));
     if (launch) return launchLabel(launch);
-    const notePage = notePageOf(tab.address);
-    if (notePage) {
-      // The page's title also says where the note is, which would hide its own.
-      const rest = " · " + notePage + " · rotari";
-      return tab.title.endsWith(rest)
-        ? tab.title.slice(0, -rest.length)
+    // A note's page names the note and the page it is on once it has read them.
+    if (isNotePage(tab.address))
+      return isNamed(tab)
+        ? tab.title.replace(/ · rotari$/, "")
         : tab.name || "Note";
-    }
     return (
       (tab.title || "").replace(/^rotari Table viewer · /, "") ||
       tab.name ||
@@ -127,7 +118,7 @@
   const pageShape = (tab) =>
     new URL(tab.address).pathname.startsWith(root + "/tableview/")
       ? "table"
-      : notePageOf(tab.address)
+      : isNotePage(tab.address)
         ? "note"
         : "app";
   const mediaMatches = (link) => !link.media || matchMedia(link.media).matches;
@@ -251,8 +242,9 @@
     note.dataset.tab = selected.id;
   };
 
-  // A rotari page is called just "rotari" until its script names it.
-  const isNamed = (tab) => tab.title !== "" && tab.title !== "rotari";
+  // A rotari page is called just "rotari", and a note's "Note · rotari", until its
+  // script names it.
+  const isNamed = (tab) => !["", "rotari", "Note · rotari"].includes(tab.title);
   const pathOf = (address) => new URL(address).pathname.replace(/\/+$/, "");
   // look reads where a tab's page is and what it is called.
   const look = (tab) => {

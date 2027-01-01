@@ -275,8 +275,19 @@ function listNoteFiles() {
     noteDocument.files.length + " files";
   noteElement("note-files").hidden = noteDocument.files.length < 2;
 }
+/** The page the note is on, as titles name it: a project, or a run after its project. */
+function notePageName() {
+  if (notePage === "/") return "All projects";
+  const [kind, project, view, run, ...rest] = notePage.split("/");
+  if (kind === "project" && project) {
+    if (!view) return project;
+    if (view === "run" && run && !rest.length) return project + " / " + run;
+  }
+  return notePage;
+}
 function showNoteHead(note, revisions, shown) {
-  document.title = (shown.title || "Note") + " · " + notePage + " · rotari";
+  document.title =
+    (shown.title || "Note") + " · " + notePageName() + " · rotari";
   noteElement("note-title").textContent = shown.title || "Note";
   noteElement("note-meta").textContent = new Date(
     shown.at || note.updated_at,

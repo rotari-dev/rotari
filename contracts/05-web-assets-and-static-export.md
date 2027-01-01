@@ -2762,7 +2762,8 @@ its relative links and images, and PDF, images, audio, video, tables, and text. 
 `#`. A link in the frame that leaves the document's pages is opened by the page around it, in a new tab and only on a
 user's click. Every HTML page gets `note_frame.js` before its own scripts, which does that and gives pages a
 `localStorage` and `sessionStorage` that last as long as the page, since a sandboxed page has none. The Notes dialog, its
-revisions, and a run page link a document to that page, which opens as a tab (WEB-98) named after the note's title; there its
+revisions, and a run page link a document to that page, which opens as a tab (WEB-98) named after the note's title and
+the page it is on (`TITLE · PROJECT / RUN_ID`, as the page's own title); there its
 link back to the note's page shows that page in the first tab, and loads it only when that tab is elsewhere. When a page that
 shows the present revision gets the focus, it asks for the note again and says when it has changed, with a button that
 shows it; it does not reload by itself. A static export names a document and says that it is not there. The Web UI adds no
