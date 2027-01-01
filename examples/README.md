@@ -8,9 +8,10 @@ accept no arguments.
 All examples use rotari's normally resolved state directory and select a
 separate project, rather than creating another basedir. Each resets its
 project's next queue before adding jobs, so re-running it starts with a clean
-queue; previous run history remains. `schedule.sh` is the exception: it keeps
-a state directory of its own among its work files and deletes its project when
-run again, so that nothing stays scheduled in yours. Run `rotari show -p PROJECT` to inspect
+queue; previous run history remains. `schedule.sh` also writes a schedule in
+its project, and turns it off when it ends, so no further round starts unless
+you turn it on. It starts `rotari web` for a moment, which also runs whatever
+else you have scheduled that is due. Run `rotari show -p PROJECT` to inspect
 an example later. Work files and exported manifests are kept separately in
 `.rotari-example-work` under the current working directory; remove that
 directory when finished. From the repository root, it is ignored by Git.
