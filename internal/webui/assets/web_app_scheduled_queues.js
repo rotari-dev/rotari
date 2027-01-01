@@ -225,7 +225,7 @@ function queueSchedulesDraw() {
   let html = section
     ? ""
     : scheduledAboutHTML("Queues", [
-        "<b>Runs your own jobs again and again.</b> Fill a project's queue as usual, then press <b>Schedule a queue</b> here, or <b>Schedule…</b> above the queue on the project's page. This server then runs those jobs at the time you give, such as an evaluation every night.",
+        "<b>Runs your own jobs again and again.</b> Fill a project's queue as usual, then press <b>Schedule a queue</b> here, or <b>Schedule…</b> above the queue on the project's page. This server then runs those jobs at the time you give, such as an evaluation every night, or once, such as tonight.",
         "A schedule is a project of its own, with the name you give. It keeps a copy of the queue's jobs and when to run them, in its <code>workflow.yaml</code>, and each round is a run there. What you do with the queue later changes nothing in it until you schedule the queue again under the same name. An empty queue can be scheduled too: nothing runs until you add jobs and schedule it again. A round is left out while the one before it is still running.",
       ]);
   if (queueSchedulesView.error)
@@ -252,6 +252,7 @@ function queueSchedulesDraw() {
         "queue-schedules",
         schedule,
         "e.g. 6h or 1d; at least 10m",
+        true,
       ) +
       '<div class="probe-hosts-form-buttons"><button type="submit">Save</button> <button type="button" class="queue-schedules-cancel">Cancel</button></div></form>';
   } else if (!section && data?.can_edit)
@@ -544,6 +545,7 @@ async function openScheduleQueueDialog(button) {
       "schedule-queue",
       null,
       "e.g. 6h or 1d; at least 10m; the first round starts at once",
+      true,
     ) +
     '</div><p class="usage-notice schedule-queue-empty" hidden>This queue is empty. The schedule is made without jobs, and nothing runs until you add some to the queue and schedule it again under the same name.</p><div class="schedule-queue-error error" role="alert"></div><div class="toolbar"><button type="submit">Schedule</button>' +
     cancel +
@@ -563,7 +565,7 @@ async function openScheduleQueueDialog(button) {
       : "any name you choose, e.g. nightly-eval; the runs go into a project of this name";
     fields.directory.value = known?.directory || directory || "";
     if (known) {
-      fields.when.value = known.at ? "at" : "every";
+      fields.when.value = scheduledWhenKind(known);
       fields.interval.value = known.interval || "";
       fields.at.value = known.at || "";
     }

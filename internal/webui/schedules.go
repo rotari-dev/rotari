@@ -199,7 +199,7 @@ func (s site) changeSchedule(writer http.ResponseWriter, request *http.Request) 
 	var project string
 	switch body.Action {
 	case "create":
-		spec := queueschedule.Spec{Name: body.Name, From: body.From, Directory: body.Directory, Enabled: body.Enabled}
+		spec := queueschedule.Spec{Name: body.Name, From: body.From, Directory: body.Directory, Enabled: body.Enabled, Once: body.Once}
 		for _, value := range []struct {
 			given *string
 			key   *string

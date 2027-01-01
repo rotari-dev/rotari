@@ -181,6 +181,20 @@ func TestSchedulingAQueue(t *testing.T) {
   await submit(form);
   assert.deepEqual(posts.at(-1), { basedir: currentID, name: 'nightly', action: 'change', interval: '6h' });
   assert.equal(document.querySelector('.queue-schedules form'), null);
+  // One that runs once says so, and is edited as such.
+  made.once = true;
+  document.querySelector('.scheduled-refresh').click();
+  await settle();
+  assert.equal(row().cells[3].textContent, 'once at 02:00');
+  row().querySelector('.queue-schedules-edit').click();
+  form = document.querySelector('.queue-schedules form');
+  assert.deepEqual([form.elements.when.value, form.elements.at.hidden, form.elements.interval.hidden], ['once', false, true]);
+  form.elements.at.value = '03:00';
+  await submit(form);
+  assert.deepEqual(posts.at(-1), { basedir: currentID, name: 'nightly', action: 'change', at: '03:00', once: true });
+  delete made.once;
+  document.querySelector('.scheduled-refresh').click();
+  await settle();
 
   row().querySelector('.queue-schedules-jobs').click();
   await settle();

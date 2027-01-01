@@ -265,7 +265,8 @@ jobs:
 - `directory` is the absolute path the jobs run in.
 - `triggers` lists what starts a run. For now it takes one trigger, a
   `schedule` with either `at`, a time of day of the server's host, or
-  `interval`, at least `10m`.
+  `interval`, at least `10m`. `once: true` beside `at` turns the schedule off
+  when it has started one run.
 - `jobs` is as in a manifest, without results of earlier runs. With `jobs: []`
   nothing runs until you add some.
 

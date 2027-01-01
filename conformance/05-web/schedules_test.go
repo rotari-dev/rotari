@@ -30,6 +30,7 @@ type schedulesListing struct {
 			Name        string    `json:"name"`
 			Enabled     bool      `json:"enabled"`
 			At          string    `json:"at"`
+			Once        bool      `json:"once"`
 			Interval    string    `json:"interval"`
 			JobCount    int       `json:"job_count"`
 			RunID       string    `json:"run_id"`
@@ -317,6 +318,47 @@ func TestWebScheduleMadeAgainWaitsForItsTime(t *testing.T) {
 	again := schedulesOf(t, e.HTTPPostJSON(base+"/api/schedules", create))
 	if got := again.BaseDirs[0].Schedules[0]; !got.NextRoundAt.After(time.Now()) || got.RunID != "" {
 		t.Errorf("made again = %+v, want no round before its time", got)
+	}
+}
+
+// A schedule to run once starts one round at its time and turns itself off;
+// scheduling the queue again under its name turns it on for another.
+func TestWebRunsAScheduleOnce(t *testing.T) {
+	covers(t, "WEB-105")
+	e := support.NewEnv(t)
+	e.MustRotari("add", "-p", "exp", "--", "true")
+	base := e.StartWeb("--allow-terminal")
+	create := change(e, "tonight", "create", map[string]any{"from": "exp", "directory": e.Root, "at": time.Now().Add(-time.Minute).Format("15:04"), "once": true})
+	if refused := e.HTTPPostJSON(base+"/api/schedules", change(e, "x", "create", map[string]any{"from": "exp", "directory": e.Root, "interval": "6h", "once": true})); refused.Status == 200 {
+		t.Errorf("once with an interval was accepted: %s", refused.Body)
+	}
+	made := schedulesOf(t, e.HTTPPostJSON(base+"/api/schedules", create)).BaseDirs[0].Schedules[0]
+	if !made.Once || !made.Enabled || !made.NextRoundAt.After(time.Now()) {
+		t.Errorf("made = %+v", made)
+	}
+	// As if it had been made yesterday, its time has come.
+	records := filepath.Join(e.Base, "projects", "tonight", "schedules.json")
+	support.WaitUntil(t, 30*time.Second, func() (bool, string) {
+		_, err := os.Stat(records)
+		return err == nil, "the schedule has no record"
+	})
+	yesterday := time.Now().AddDate(0, 0, -1).Format(time.RFC3339)
+	content := `{"version": 1, "schedules": {"tonight": {"daily_at": "` + made.At + `", "daily_since": "` + yesterday + `"}}}`
+	if err := os.WriteFile(records, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// Any change makes the server look for due rounds.
+	schedulesOf(t, e.HTTPPostJSON(base+"/api/schedules", change(e, "tonight", "change", map[string]any{"enabled": true})))
+	ran := waitForSchedule(t, e, base, "the round", func(listing schedulesListing) bool {
+		got := listing.BaseDirs[0].Schedules[0]
+		return got.RunID != "" && !got.Enabled
+	}).BaseDirs[0].Schedules[0]
+	if !ran.NextRoundAt.IsZero() || !ran.Once {
+		t.Errorf("after its round = %+v", ran)
+	}
+	create["replace"] = true
+	if again := schedulesOf(t, e.HTTPPostJSON(base+"/api/schedules", create)).BaseDirs[0].Schedules[0]; !again.Enabled || !again.NextRoundAt.After(time.Now()) {
+		t.Errorf("scheduled again = %+v, want it on for its next time", again)
 	}
 }
 

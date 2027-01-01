@@ -131,7 +131,7 @@ function scheduledRowHTML(row) {
     (row.onProject ? "" : row.where + "</td><td>") +
     esc(
       task.at
-        ? "daily at " + task.at
+        ? (task.once ? "once at " : "daily at ") + task.at
         : task.interval
           ? "every " + task.interval
           : "-",
@@ -187,8 +187,9 @@ function scheduledRoundState(task) {
   return parts.length ? esc(parts.join("; ")) : "-";
 }
 // scheduledControlsHTML is the When row of a form, whose element IDs start
-// with prefix. hint says what an interval may be.
-function scheduledControlsHTML(prefix, task, hint) {
+// with prefix. hint says what an interval may be, and canOnce that the task
+// may also run a single time.
+function scheduledControlsHTML(prefix, task, hint, canOnce = false) {
   const id = (key) => ' id="' + prefix + "-" + key + '" name="' + key + '"';
   const row = (key, label, control, meaning) =>
     '<div class="probe-hosts-row"><label class="probe-hosts-label" for="' +
@@ -212,8 +213,9 @@ function scheduledControlsHTML(prefix, task, hint) {
         [
           ["every", "every"],
           ["at", "daily at"],
+          ...(canOnce ? [["once", "once at"]] : []),
         ],
-        task?.at ? "at" : "every",
+        scheduledWhenKind(task),
       ) +
       "</select> <input" +
       id("interval") +
@@ -226,22 +228,32 @@ function scheduledControlsHTML(prefix, task, hint) {
       '"></span>',
     "every: from one round's start to the next, " +
       hint +
-      ". daily at: one round a day at that time of the machine rotari web runs on; a time missed while it was stopped is made up for once when it starts",
+      ". daily at: one round a day at that time of the machine rotari web runs on; a time missed while it was stopped is made up for once when it starts" +
+      (canOnce
+        ? ". once at: one round the next time it is that time, and then the schedule turns off"
+        : ""),
   );
+}
+// scheduledWhenKind is the choice of the When row that a task has.
+function scheduledWhenKind(task) {
+  if (task?.once) return "once";
+  return task?.at ? "at" : "every";
 }
 // scheduledShowWhen shows the field of the kind of time chosen.
 function scheduledShowWhen(form) {
-  const daily = form.elements.when.value === "at";
+  const daily = form.elements.when.value !== "every";
   form.elements.interval.hidden = daily;
   form.elements.at.hidden = !daily;
 }
 // scheduledWhen reads the time chosen as a task is written; a time of day
 // must be given, an interval left empty takes the task's default.
 function scheduledWhen(form) {
-  if (form.elements.when.value !== "at")
+  const kind = form.elements.when.value;
+  if (kind === "every")
     return { interval: form.elements.interval.value.trim() };
   if (!form.elements.at.value) throw new Error("Choose the time of day.");
-  return { at: form.elements.at.value };
+  const at = form.elements.at.value;
+  return kind === "once" ? { at, once: true } : { at };
 }
 // scheduledDrawStatus says when the server last looked for due rounds, so a
 // server that was stopped or asleep is noticed.

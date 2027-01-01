@@ -33,10 +33,12 @@ type Trigger struct {
 	Schedule *Schedule `yaml:"schedule,omitempty"`
 }
 
-// Schedule starts runs at a time of day, At, or every Interval.
+// Schedule starts runs at a time of day, At, or every Interval. With Once,
+// which needs At, it turns off when it has started one.
 type Schedule struct {
 	At       string `yaml:"at,omitempty"`
 	Interval string `yaml:"interval,omitempty"`
+	Once     bool   `yaml:"once,omitempty"`
 }
 
 // Manifest is the definition's jobs alone, as import takes them.
@@ -151,6 +153,12 @@ func SetSchedule(data []byte, schedule Schedule) ([]byte, error) {
 	setting.SetString(value)
 	setting.Style = yaml.DoubleQuotedStyle
 	given.Content = given.Content[:2]
+	if schedule.Once {
+		var once, yes yaml.Node
+		once.SetString("once")
+		yes.Kind, yes.Tag, yes.Value = yaml.ScalarNode, "!!bool", "true"
+		given.Content = append(given.Content, &once, &yes)
+	}
 	return encodeYAMLNode(&root)
 }
 

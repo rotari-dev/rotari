@@ -361,7 +361,7 @@ schedule. A project NAME's `workflow.yaml` is its workflow definition:
 `version: 2`, `directory` (the absolute path the jobs run in), `triggers`, and
 `jobs` as in a version 1 manifest, or an empty list, with which no round starts. `triggers` holds exactly one trigger, a
 `schedule` with `at` (`HH:MM`, one round a day at that time of the server's
-host) or `interval` (at least 10m); another kind, a second trigger, the
+host) or `interval` (at least 10m); `once: true` with `at` turns the schedule off when a round has started, and `create` over such a one turns it on; another kind, a second trigger, the
 reserved `workflows`, or an unknown key makes the definition unread, naming it.
 `workflow-state.json` beside it holds `enabled` (default true, also without
 the file) and `from`, the project whose queue it was. Both are read under the
@@ -404,7 +404,8 @@ starting; that of the project it was made from links to it. Implemented in
 covered by `TestWebRunsAScheduledQueue`,
 `TestWebScheduleMadeAgainWaitsForItsTime`,
 `TestWebSchedulesAQueueOnlyWithTheTerminal`,
-`TestWebListsTheQueuesToSchedule`, `TestWebSchedulesAnEmptyQueue`, and
+`TestWebListsTheQueuesToSchedule`, `TestWebSchedulesAnEmptyQueue`,
+`TestWebRunsAScheduleOnce`, and
 `TestWebRunsAWorkflowDefinitionWrittenByHand` in
 [schedules_test.go](../conformance/05-web/schedules_test.go),
 `TestSchedulingAQueue`, `TestSchedulingAQueueFromTheScheduledPage`, `TestProjectPageShowsItsSchedule`, `TestTimeOfDayFallsDue`, and

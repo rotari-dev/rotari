@@ -1234,8 +1234,8 @@ press **Schedule a queue**, and choose the project:
 - **Name:** any name, such as `nightly-eval`. The runs go into a project of
   this name, apart from the one you work in.
 - **Directory:** where the jobs run, as if you typed `rotari run` there.
-- **When:** daily at a time of the machine `rotari web` runs on, or every so
-  long, such as `6h` (at least `10m`).
+- **When:** daily at a time of the machine `rotari web` runs on, every so
+  long, such as `6h` (at least `10m`), or once at a time.
 
 The jobs are copied at that moment: what you do with the queue later changes
 nothing in the schedule. [Schedules](CONCEPTS.md#schedules) shows what is
@@ -1248,6 +1248,11 @@ change the jobs, press **Edit jobs**: they are put back in the
 queue they came from, which must be empty, and **Schedule…** with the same name
 replaces them.
 
+- **Once** runs the jobs the next time it is that time, such as tonight at
+  `22:00`, and then turns the schedule off. To collect jobs over the day and
+  run them at night, add them to the queue and schedule it once when you are
+  done. The queue keeps its jobs, so clear it with `rotari reset` before you
+  collect the next ones, then schedule it again under the same name.
 - **Every round runs every job.** Nothing is carried from the round before.
 - **A round is skipped** while the one before it is still running, or was
   interrupted and not yet continued or unlocked. The page says so, and the
@@ -1276,7 +1281,7 @@ finds it within a minute. It must be yours and writable by no one else:
 version: 2
 directory: /home/me/exp
 triggers:
-  - schedule: {at: "02:00"}      # or {interval: 6h}
+  - schedule: {at: "02:00"}      # or {interval: 6h}, or {at: "02:00", once: true}
 jobs:
   - name: eval
     command: [python, eval.py]

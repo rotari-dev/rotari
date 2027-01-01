@@ -91,6 +91,22 @@ func TestDecodeRefusesADefinition(t *testing.T) {
 	}
 }
 
+// A schedule to run once is written and read as such, and made another.
+func TestSetScheduleOnce(t *testing.T) {
+	once, err := SetSchedule([]byte(nightly), Schedule{At: "03:00", Once: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	definition, err := DecodeDefinition(once)
+	if err != nil || *definition.Triggers[0].Schedule != (Schedule{At: "03:00", Once: true}) || !strings.Contains(string(once), "# quiet hours") {
+		t.Errorf("once = %+v, %v in\n%s", definition, err, once)
+	}
+	daily, err := SetSchedule(once, Schedule{At: "03:00"})
+	if err != nil || strings.Contains(string(daily), "once") {
+		t.Errorf("daily again = %v\n%s", err, daily)
+	}
+}
+
 // Another time changes nothing else, comments included.
 func TestSetSchedule(t *testing.T) {
 	data := []byte(nightly)

@@ -123,6 +123,12 @@ func (kind *Kind) pass(found scheduled, now time.Time) string {
 		runID, warnings, err := kind.start(found)
 		if err == nil {
 			kind.logf("schedule %s of %s started run %s", spec.Name, paths.BaseDir, runID)
+			if spec.Once {
+				off := false
+				if offErr := Update(paths.BaseDir, spec.Name, Change{Enabled: &off}, false); offErr != nil {
+					kind.logf("schedule %s of %s ran once but could not be turned off, so it runs again tomorrow: %v", spec.Name, paths.BaseDir, offErr)
+				}
+			}
 		} else if !errors.As(err, &rounds.NotHere{}) {
 			kind.logf("schedule %s of %s: %v", spec.Name, paths.BaseDir, err)
 		}
@@ -258,7 +264,8 @@ func statusOf(found scheduled, now time.Time) Status {
 
 // Create schedules the queue of the project spec.From: it writes the queue
 // out as the definition of the project spec.Name and leaves it as it is. replace allows changing
-// the schedule of that name, which stays off when it is and spec does not say;
+// the schedule of that name, which stays off when it is and spec does not say,
+// unless it is or was one to run once, which is off for having run;
 // one still without jobs from the same project takes them without it. An empty
 // queue makes a schedule without jobs, but takes none from one that has some.
 // It returns what the user should know.
@@ -289,7 +296,7 @@ func Create(baseDir string, spec Spec, replace, dropComments bool) (warnings []s
 	}
 	definition, err := workflow.EncodeDefinition(workflow.Definition{
 		Version: workflow.DefinitionVersion, Directory: spec.Directory, Jobs: manifest.Jobs,
-		Triggers: []workflow.Trigger{{Schedule: &workflow.Schedule{At: spec.At, Interval: spec.Interval}}},
+		Triggers: []workflow.Trigger{{Schedule: &workflow.Schedule{At: spec.At, Interval: spec.Interval, Once: spec.Once}}},
 	}, header)
 	if err != nil {
 		return nil, err
@@ -328,7 +335,7 @@ func Create(baseDir string, spec Spec, replace, dropComments bool) (warnings []s
 			return existing.problem
 		case !dropComments && schedulefile.OwnComments(existing.data, definition):
 			return ErrOwnComments
-		case spec.Enabled == nil:
+		case spec.Enabled == nil && !spec.Once && !existing.spec.Once:
 			spec.Enabled = existing.spec.Enabled
 		}
 		// The state goes first: a schedule to be off never appears on.
@@ -372,11 +379,12 @@ func unusedProject(paths state.ProjectPaths) error {
 }
 
 // Change is an edit of a schedule: what is nil stays. When Interval or At is
-// given, it replaces both.
+// given, it replaces both, and Once with them.
 type Change struct {
 	Enabled  *bool   `json:"enabled,omitempty"`
 	Interval *string `json:"interval,omitempty"`
 	At       *string `json:"at,omitempty"`
+	Once     bool    `json:"once,omitempty"`
 }
 
 // Update changes the schedule name. Its definition is written only for
@@ -395,8 +403,11 @@ func Update(baseDir, name string, change Change, dropComments bool) error {
 			return found.problem
 		}
 		spec := found.spec
+		if change.Once && change.At == nil {
+			return errors.New("once needs at, the time of day to run at")
+		}
 		if change.Interval != nil || change.At != nil {
-			spec.Interval, spec.At = "", ""
+			spec.Interval, spec.At, spec.Once = "", "", change.Once
 			if change.Interval != nil {
 				spec.Interval = *change.Interval
 			}
@@ -406,8 +417,8 @@ func Update(baseDir, name string, change Change, dropComments bool) error {
 			if err := spec.check(); err != nil {
 				return err
 			}
-			if spec.At != found.spec.At || spec.Interval != found.spec.Interval {
-				data, err := workflow.SetSchedule(found.data, workflow.Schedule{At: spec.At, Interval: spec.Interval})
+			if spec.At != found.spec.At || spec.Interval != found.spec.Interval || spec.Once != found.spec.Once {
+				data, err := workflow.SetSchedule(found.data, workflow.Schedule{At: spec.At, Interval: spec.Interval, Once: spec.Once})
 				if err != nil {
 					return err
 				}

@@ -53,6 +53,8 @@ type Spec struct {
 	Enabled  *bool  `json:"enabled"`
 	Interval string `json:"interval,omitempty"`
 	At       string `json:"at,omitempty"`
+	// Once turns the schedule off when a round has started; it needs At.
+	Once bool `json:"once,omitempty"`
 	// Directory is where the rounds run, as rotari run would be typed there:
 	// a queue does not say where its jobs run.
 	Directory string `json:"directory"`
@@ -65,6 +67,9 @@ func (spec Spec) on() bool { return spec.Enabled == nil || *spec.Enabled }
 func (spec Spec) when() (periodic.When, error) {
 	if spec.At == "" && spec.Interval == "" {
 		return periodic.When{}, errors.New("give interval or at")
+	}
+	if spec.Once && spec.At == "" {
+		return periodic.When{}, errors.New("once needs at, the time of day to run at")
 	}
 	return schedulefile.When(spec.Interval, spec.At, 0, MinInterval)
 }
@@ -161,7 +166,8 @@ func (found *scheduled) readDefinition() error {
 	}
 	trigger := definition.Triggers[0].Schedule
 	found.jobs = definition.Manifest()
-	found.spec.Directory, found.spec.At, found.spec.Interval = definition.Directory, trigger.At, trigger.Interval
+	found.spec.Directory = definition.Directory
+	found.spec.At, found.spec.Interval, found.spec.Once = trigger.At, trigger.Interval, trigger.Once
 	if err := found.spec.check(); err != nil {
 		return fmt.Errorf("%s: %w", Path(found.paths), err)
 	}
