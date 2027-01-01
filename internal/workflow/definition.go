@@ -24,7 +24,8 @@ type Definition struct {
 	Directory string `yaml:"directory"`
 	// Triggers are what starts a run, any one of them.
 	Triggers []Trigger `yaml:"triggers"`
-	Jobs     []Job     `yaml:"jobs"`
+	// Jobs may be empty: nothing runs until some are given.
+	Jobs []Job `yaml:"jobs"`
 }
 
 // Trigger is one way a run starts. Exactly one kind is set.
@@ -52,6 +53,9 @@ func DecodeDefinition(data []byte) (Definition, error) {
 	if !filepath.IsAbs(definition.Directory) {
 		return Definition{}, fmt.Errorf("invalid directory %q: want the absolute path of the directory the jobs run in", definition.Directory)
 	}
+	if len(definition.Jobs) == 0 {
+		return definition, nil
+	}
 	if err := Validate(definition.Manifest()); err != nil {
 		return Definition{}, err
 	}
@@ -70,6 +74,9 @@ func checkDefinitionKeys(root *yaml.Node) error {
 	}
 	if yamlMappingValue(mapping, "workflows") != nil {
 		return errors.New("workflows is reserved: a project has one workflow for now")
+	}
+	if yamlMappingValue(mapping, "jobs") == nil {
+		return errors.New("jobs is missing: give jobs: [] while there are none yet")
 	}
 	triggers := yamlMappingValue(mapping, "triggers")
 	if triggers == nil || triggers.Kind != yaml.SequenceNode || len(triggers.Content) == 0 {

@@ -266,7 +266,8 @@ jobs:
 - `triggers` lists what starts a run. For now it takes one trigger, a
   `schedule` with either `at`, a time of day of the server's host, or
   `interval`, at least `10m`.
-- `jobs` is as in a manifest, without results of earlier runs.
+- `jobs` is as in a manifest, without results of earlier runs. With `jobs: []`
+  nothing runs until you add some.
 
 **Schedule…** above a project's queue writes one for you; see
 [Run a queue on a schedule](RUNNING.md#run-a-queue-on-a-schedule). `rotari

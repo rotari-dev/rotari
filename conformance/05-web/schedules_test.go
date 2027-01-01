@@ -22,10 +22,9 @@ type schedulesListing struct {
 		SchedulerProblem string `json:"scheduler_problem"`
 		Problem          string `json:"problem"`
 		Queues           []struct {
-			Project   string `json:"project"`
-			Jobs      int    `json:"jobs"`
-			Directory string `json:"directory"`
-			Problem   string `json:"problem"`
+			Project string `json:"project"`
+			Jobs    int    `json:"jobs"`
+			Problem string `json:"problem"`
 		} `json:"queues"`
 		Schedules []struct {
 			Name        string    `json:"name"`
@@ -211,35 +210,72 @@ func TestWebSchedulesAQueueOnlyWithTheTerminal(t *testing.T) {
 	}
 }
 
-// The queues that could be scheduled are listed when asked for: the projects
-// with queued jobs, where those ran before or the project last ran, and a
-// queue that cannot be read with why.
+// The queues that could be scheduled are listed when asked for, empty ones
+// too, and one that cannot be read with why; the project of a schedule is not
+// among them.
 func TestWebListsTheQueuesToSchedule(t *testing.T) {
 	covers(t, "WEB-105")
 	e := support.NewEnv(t)
-	for _, project := range []string{"again", "broken", "done"} {
+	for _, project := range []string{"broken", "done", "new", "new"} {
 		e.MustRotari("add", "-p", project, "--", "true")
-		e.MustRotari("run", "-p", project, "--quiet")
 	}
-	e.MustRotari("add", "-p", "again", "--", "true")
-	e.MustRotari("add", "-p", "new", "--", "true")
-	e.MustRotari("add", "-p", "new", "--", "false")
+	e.MustRotari("run", "-p", "done", "--quiet")
 	if err := os.WriteFile(filepath.Join(e.Base, "projects", "broken", "queue.json"), []byte("{"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	base := e.StartWeb("--allow-terminal")
+	schedulesOf(t, e.HTTPPostJSON(base+"/api/schedules", change(e, "nightly", "create", map[string]any{"from": "new", "directory": e.Root, "at": "02:00"})))
 	queues := schedulesOf(t, e.HTTPGet(base+"/api/schedules?queues=1")).BaseDirs[0].Queues
-	if len(queues) != 3 || queues[1].Project != "broken" || queues[1].Problem == "" {
-		t.Fatalf("queues = %+v, want again, broken with its problem, and new", queues)
-	}
-	if got := queues[0]; got.Project != "again" || got.Jobs != 1 || got.Directory != e.Root {
-		t.Errorf("a project that ran = %+v, want one job and the directory %s", got, e.Root)
-	}
-	if got := queues[2]; got.Project != "new" || got.Jobs != 2 || got.Directory != "" {
-		t.Errorf("a project that never ran = %+v, want two jobs and no directory", got)
+	if len(queues) != 3 || queues[0].Project != "broken" || queues[0].Problem == "" ||
+		queues[1].Project != "done" || queues[1].Jobs != 0 || queues[2].Project != "new" || queues[2].Jobs != 2 {
+		t.Errorf("queues = %+v, want broken with its problem, done without jobs, and new with two", queues)
 	}
 	if plain := schedulesOf(t, e.HTTPGet(base+"/api/schedules")).BaseDirs[0].Queues; plain != nil {
 		t.Errorf("queues not asked for = %+v", plain)
+	}
+}
+
+// An empty queue is scheduled without jobs, and no round starts until the
+// queue is scheduled again with some; emptied later, it takes none away.
+func TestWebSchedulesAnEmptyQueue(t *testing.T) {
+	covers(t, "WEB-105")
+	e := support.NewEnv(t)
+	e.MustRotari("add", "-p", "exp", "--", "true")
+	e.MustRotari("reset", "-p", "exp")
+	base := e.StartWeb("--allow-terminal")
+	create := func(from string, more map[string]any) map[string]any {
+		body := change(e, "often", "create", map[string]any{"from": from, "directory": e.Root, "interval": "6h"})
+		for key, value := range more {
+			body[key] = value
+		}
+		return body
+	}
+	if unknown := e.HTTPPostJSON(base+"/api/schedules", create("nosuch", nil)); unknown.Status == 200 {
+		t.Errorf("a project that does not exist was scheduled: %s", unknown.Body)
+	}
+	made := schedulesOf(t, e.HTTPPostJSON(base+"/api/schedules", create("exp", nil)))
+	if got := made.BaseDirs[0].Schedules[0]; made.TasksOn != 0 || got.JobCount != 0 || !got.Enabled || got.Problem != "" || !got.NextRoundAt.IsZero() {
+		t.Errorf("made without jobs = %+v", made)
+	}
+	if refused := e.HTTPPostJSON(base+"/api/schedules", change(e, "often", "edit", nil)); refused.Status == 200 || !strings.Contains(refused.Body, "no jobs yet") {
+		t.Errorf("edit without jobs = %d %s", refused.Status, refused.Body)
+	}
+
+	e.MustRotari("add", "-p", "exp", "--", "true")
+	if got := schedulesOf(t, e.HTTPGet(base+"/api/schedules")).BaseDirs[0].Schedules[0]; got.JobCount != 0 || got.RunID != "" {
+		t.Errorf("a job added to the queue reached the schedule: %+v", got)
+	}
+	schedulesOf(t, e.HTTPPostJSON(base+"/api/schedules", create("exp", nil)))
+	waitForSchedule(t, e, base, "the first round", func(listing schedulesListing) bool {
+		got := listing.BaseDirs[0].Schedules[0]
+		return got.JobCount == 1 && got.RunID != ""
+	})
+	e.MustRotari("reset", "-p", "exp")
+	if refused := e.HTTPPostJSON(base+"/api/schedules", create("exp", map[string]any{"replace": true})); refused.Status == 200 || !strings.Contains(refused.Body, "is empty") {
+		t.Errorf("an empty queue replaced the jobs: %d %s", refused.Status, refused.Body)
+	}
+	if got := schedulesOf(t, e.HTTPGet(base+"/api/schedules")).BaseDirs[0].Schedules[0]; got.JobCount != 1 {
+		t.Errorf("after the refusal = %+v", got)
 	}
 }
 

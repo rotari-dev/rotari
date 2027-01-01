@@ -125,6 +125,16 @@ type scheduled struct {
 	problem error
 }
 
+// runs reports whether rounds start: a schedule without jobs waits for some as
+// one that is off waits to be turned on.
+func (found scheduled) runs() bool { return found.spec.on() && len(found.jobs.Jobs) > 0 }
+
+// Has reports whether the project holds a schedule, readable or not.
+func Has(paths state.ProjectPaths) bool {
+	_, err := os.Lstat(Path(paths))
+	return err == nil
+}
+
 // read reads a project's definition and state. The error satisfies
 // errors.Is(err, os.ErrNotExist) for a project without one; what is wrong
 // with one that exists is its problem.

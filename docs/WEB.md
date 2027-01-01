@@ -336,8 +336,8 @@ the [FAQ](FAQ.md#is-rotari-web-safe-to-expose-beyond-127001).
   [continues interrupted runs](RECOVERING.md#continue-runs-of-a-cluster-automatically).
   Each is on or off, with when it runs, last round, linked, next round, and why
   one was skipped or failed. With job control, turn one on or off, edit, or
-  delete it. **Schedule a queue** picks a state directory and a project with
-  queued jobs to run on a schedule, as **Schedule…** above the queue on that
+  delete it. **Schedule a queue** picks a state directory and a project
+  whose queue to run on a schedule, as **Schedule…** above the queue on that
   project's page does, and the page of the project its rounds run in shows the schedule
   too, with the same buttons. **Add node probe** opens a
   form that picks the state directory to keep the schedule in and the

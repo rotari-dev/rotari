@@ -359,7 +359,7 @@ session, `TestScheduledClustersSection`, `TestPassChecksDueClusters`, and
 **WEB-105** `rotari web` with `--allow-exec` (as WEB-96 says) runs queues on a
 schedule. A project NAME's `workflow.yaml` is its workflow definition:
 `version: 2`, `directory` (the absolute path the jobs run in), `triggers`, and
-`jobs` as in a version 1 manifest. `triggers` holds exactly one trigger, a
+`jobs` as in a version 1 manifest, or an empty list, with which no round starts. `triggers` holds exactly one trigger, a
 `schedule` with `at` (`HH:MM`, one round a day at that time of the server's
 host) or `interval` (at least 10m); another kind, a second trigger, the
 reserved `workflows`, or an unknown key makes the definition unread, naming it.
@@ -384,9 +384,9 @@ follow the bell of the schedule's project (WEB-106).
 `GET /api/schedules` answers every registered state directory's schedules with
 their jobs and records, `can_schedule`, and `tasks_on`, the count of tasks of
 every kind that the server runs, and with `from` and `basedir` the directory
-that project's newest run ran in, which the button suggests. With `queues` each state directory also lists its projects with queued jobs: their count, and the one directory those jobs ran in before, else that of the newest run; a queue that cannot be read is listed with its `problem`. `POST` changes one schedule: `create` copies
-the queue of `from`, which stays as it is, and answers 409 with
-`X-Rotari-Schedules: exists` unless `replace` is set, and refuses a name whose
+that project's newest run ran in, which the button suggests. With `queues` each state directory also lists the queues that could be scheduled, those of its projects but for a schedule's own and the host probes': the count of jobs, which may be 0, and the one directory those that ran before ran in, or the `problem` of a queue that cannot be read. `POST` changes one schedule: `create` copies
+the queue of `from`, which stays as it is and may be empty, though not over a schedule that has jobs, and answers 409 with
+`X-Rotari-Schedules: exists` unless `replace` is set or the schedule of that name has no jobs yet and is of the same `from`, and refuses a name whose
 project exists for something else; `change` sets `enabled`, which leaves the definition's file as it is, or the time, which keeps the file's comments; `delete` removes the definition and its state and keeps the project and its runs; `edit` puts the jobs back in
 the empty queue of `from`. All need job control, and `create` and `edit` the
 terminal too, since a queue holds any command. `create` with `replace` drops
@@ -404,7 +404,7 @@ starting; that of the project it was made from links to it. Implemented in
 covered by `TestWebRunsAScheduledQueue`,
 `TestWebScheduleMadeAgainWaitsForItsTime`,
 `TestWebSchedulesAQueueOnlyWithTheTerminal`,
-`TestWebListsTheQueuesToSchedule`, and
+`TestWebListsTheQueuesToSchedule`, `TestWebSchedulesAnEmptyQueue`, and
 `TestWebRunsAWorkflowDefinitionWrittenByHand` in
 [schedules_test.go](../conformance/05-web/schedules_test.go),
 `TestSchedulingAQueue`, `TestSchedulingAQueueFromTheScheduledPage`, `TestProjectPageShowsItsSchedule`, `TestTimeOfDayFallsDue`, and

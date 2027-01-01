@@ -4073,9 +4073,11 @@ function renderQueueCommands(queue) {
     (commands.length === 1 ? " job" : " jobs") +
     "</span>" +
     (commands.length ? menu : "") +
-    (commands.length && hostsHasServer()
+    (hostsHasServer()
       ? '<button type="button" class="schedule-queue" data-project="' +
         esc(queue.project_name) +
+        '" data-jobs="' +
+        commands.length +
         '" data-directory="' +
         esc(directories.length === 1 ? directories[0] : "") +
         '" data-action="openScheduleQueueDialog" title="Run these jobs every night, or every few hours">Schedule…</button>'

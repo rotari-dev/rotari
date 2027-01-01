@@ -64,7 +64,7 @@ function queueScheduleRow(data, listed, schedule, index) {
     bell: projectBellHTML(listed.basedir.id, schedule.name),
     detail:
       "<details><summary>" +
-      schedule.job_count +
+      (schedule.job_count || "no") +
       (schedule.job_count === 1 ? " job" : " jobs") +
       (schedule.from ? " of project " + esc(schedule.from) : "") +
       "</summary>" +
@@ -78,12 +78,29 @@ function queueScheduleRow(data, listed, schedule, index) {
     last: scheduledRunHTML(listed, schedule.name, schedule),
     state: schedule.problem
       ? esc(schedule.problem)
-      : scheduledRoundState(schedule),
+      : schedule.job_count
+        ? scheduledRoundState(schedule)
+        : "no jobs yet: " +
+          (schedule.from
+            ? 'add some to the queue of <a class="link" href="' +
+              esc(
+                basedirURL(
+                  listed.basedir.id,
+                  "/project/" + encodeURIComponent(schedule.from),
+                ),
+              ) +
+              '">' +
+              esc(schedule.from) +
+              "</a> and press Schedule… there again"
+            : "add some to " + esc(schedule.path)),
     actions: data.can_edit
       ? (schedule.problem
           ? ""
           : '<button type="button" class="queue-schedules-edit">Edit</button> ') +
-        (data.can_schedule && schedule.from && !schedule.problem
+        (data.can_schedule &&
+        schedule.from &&
+        schedule.job_count &&
+        !schedule.problem
           ? '<button type="button" class="queue-schedules-jobs" title="Put the jobs back in the queue of project ' +
             esc(schedule.from) +
             ' to change them">Edit jobs</button> '
@@ -209,7 +226,7 @@ function queueSchedulesDraw() {
     ? ""
     : scheduledAboutHTML("Queues", [
         "<b>Runs your own jobs again and again.</b> Fill a project's queue as usual, then press <b>Schedule a queue</b> here, or <b>Schedule…</b> above the queue on the project's page. This server then runs those jobs at the time you give, such as an evaluation every night.",
-        "The jobs are copied when you schedule them, so what you do with the queue later changes nothing here. Each round is an ordinary run in a project named as the schedule. A round is left out while the one before it is still running. The jobs and the time are in that project's <code>workflow.yaml</code>, which you can also write by hand.",
+        "A schedule is a project of its own, with the name you give. It keeps a copy of the queue's jobs and when to run them, in its <code>workflow.yaml</code>, and each round is a run there. What you do with the queue later changes nothing in it until you schedule the queue again under the same name. An empty queue can be scheduled too: nothing runs until you add jobs and schedule it again. A round is left out while the one before it is still running.",
       ]);
   if (queueSchedulesView.error)
     html +=
@@ -441,7 +458,7 @@ function scheduleQueuePickHTML(places, chosen) {
           ) +
           "</select>",
       ),
-      "those with jobs in a project's queue",
+      "where the project is, and the schedule is kept",
     ) +
     scheduleQueueRowHTML(
       "project",
@@ -493,7 +510,7 @@ async function openScheduleQueueDialog(button) {
   const places = (data?.basedirs || []).filter((item) => item.queues?.length);
   if (!problem && picks && !places.length)
     problem =
-      "No project has jobs in its queue. Add some first, such as with rotari add.";
+      "There is no project whose queue could be scheduled. Make one first, such as with rotari add.";
   if (problem) {
     dialog.innerHTML =
       '<p class="schedule-queue-problem">' + esc(problem) + "</p>" + cancel;
@@ -528,7 +545,7 @@ async function openScheduleQueueDialog(button) {
       null,
       "e.g. 6h or 1d; at least 10m; the first round starts at once",
     ) +
-    '</div><div class="schedule-queue-error error" role="alert"></div><div class="toolbar"><button type="submit">Schedule</button>' +
+    '</div><p class="usage-notice schedule-queue-empty" hidden>This queue is empty. The schedule is made without jobs, and nothing runs until you add some to the queue and schedule it again under the same name.</p><div class="schedule-queue-error error" role="alert"></div><div class="toolbar"><button type="submit">Schedule</button>' +
     cancel +
     "</div></form>";
   const form = dialog.querySelector("form");
@@ -552,10 +569,27 @@ async function openScheduleQueueDialog(button) {
     }
     scheduledShowWhen(form);
   };
-  const pickProject = () => {
+  const showEmpty = (empty) => {
+    form.querySelector(".schedule-queue-empty").hidden = !empty;
+  };
+  const pickProject = async () => {
     const { queues } = places.find((item) => item.basedir.id === basedir);
     project = fields.project.value;
-    suggest(queues.find((queue) => queue.project === project)?.directory);
+    const queue = queues.find((item) => item.project === project);
+    showEmpty(queue && !queue.jobs);
+    suggest(queue?.directory);
+    if (!queue || fields.directory.value) return;
+    // Nothing says where the jobs ran: suggest where the project last did.
+    const asked = [basedir, project].join("/");
+    try {
+      const { directory } = await queueSchedulesFetch(
+        "?" + new URLSearchParams({ basedir, from: project }),
+      );
+      if (asked === [basedir, project].join("/") && !fields.directory.value)
+        fields.directory.value = directory || "";
+    } catch (failure) {
+      form.querySelector(".schedule-queue-error").textContent = failure.message;
+    }
   };
   const pickBasedir = () => {
     basedir = fields.basedir.value;
@@ -567,12 +601,12 @@ async function openScheduleQueueDialog(button) {
           queue.project,
           queue.project +
             " (" +
-            queue.jobs +
+            (queue.jobs || "no") +
             (queue.jobs === 1 ? " job)" : " jobs)"),
         ]),
     );
     form.querySelector(".schedule-queue-project-hint").textContent = [
-      "those with jobs in their queue",
+      "whose queue to copy",
       ...queues
         .filter((queue) => queue.problem)
         .map(
@@ -592,6 +626,7 @@ async function openScheduleQueueDialog(button) {
     fields.project.addEventListener("change", pickProject);
     fields.project.focus();
   } else {
+    showEmpty(button.dataset.jobs === "0");
     suggest(button.dataset.directory || data.directory);
     fields.name.focus();
   }

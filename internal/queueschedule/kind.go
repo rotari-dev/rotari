@@ -57,7 +57,7 @@ func (kind *Kind) On(baseDir string) int {
 	}
 	on := 0
 	for _, found := range all {
-		if found.problem == nil && found.spec.on() {
+		if found.problem == nil && found.runs() {
 			on++
 		}
 	}
@@ -119,7 +119,7 @@ func (kind *Kind) pass(found scheduled, now time.Time) string {
 	if err != nil {
 		return err.Error()
 	}
-	return rounds.Pass(paths, lockPath(paths), []rounds.Task{{Name: spec.Name, On: spec.on(), When: when, Start: func() (string, error) {
+	return rounds.Pass(paths, lockPath(paths), []rounds.Task{{Name: spec.Name, On: found.runs(), When: when, Start: func() (string, error) {
 		runID, warnings, err := kind.start(found)
 		if err == nil {
 			kind.logf("schedule %s of %s started run %s", spec.Name, paths.BaseDir, runID)
@@ -206,7 +206,8 @@ type Status struct {
 	// Problem is why its definition, state, or records cannot be read; it
 	// does not run then.
 	Problem string `json:"problem,omitempty"`
-	// NextRoundAt is when its next round falls due, zero while it is off.
+	// NextRoundAt is when its next round falls due, zero while it is off or
+	// has no jobs.
 	NextRoundAt time.Time `json:"next_round_at,omitzero"`
 	// Running is why its newest round has not ended.
 	Running string `json:"running,omitempty"`
@@ -248,7 +249,7 @@ func statusOf(found scheduled, now time.Time) Status {
 		status.Problem = err.Error()
 		return status
 	}
-	if status.Enabled {
+	if found.runs() {
 		status.NextRoundAt = status.Next(when, now)
 	}
 	status.Running = rounds.PreviousActive(found.paths, status.RunID)
@@ -257,7 +258,9 @@ func statusOf(found scheduled, now time.Time) Status {
 
 // Create schedules the queue of the project spec.From: it writes the queue
 // out as the definition of the project spec.Name and leaves it as it is. replace allows changing
-// the schedule of that name, which stays off when it is and spec does not say.
+// the schedule of that name, which stays off when it is and spec does not say;
+// one still without jobs from the same project takes them without it. An empty
+// queue makes a schedule without jobs, but takes none from one that has some.
 // It returns what the user should know.
 func Create(baseDir string, spec Spec, replace, dropComments bool) (warnings []string, err error) {
 	if err := spec.validate(); err != nil {
@@ -276,12 +279,13 @@ func Create(baseDir string, spec Spec, replace, dropComments bool) (warnings []s
 	if err != nil {
 		return nil, err
 	}
-	if len(queue.Commands) == 0 {
-		return nil, fmt.Errorf("the queue of project %s is empty", spec.From)
-	}
-	manifest, err := workflow.FromQueue(workflow.FlattenQueueDefaults(queue))
-	if err != nil {
-		return nil, err
+	var manifest workflow.Manifest
+	if len(queue.Commands) > 0 {
+		if manifest, err = workflow.FromQueue(workflow.FlattenQueueDefaults(queue)); err != nil {
+			return nil, err
+		}
+	} else if _, err := os.Stat(from.ProjectDir); err != nil {
+		return nil, fmt.Errorf("cannot schedule the queue of project %s: %w", spec.From, err)
 	}
 	definition, err := workflow.EncodeDefinition(workflow.Definition{
 		Version: workflow.DefinitionVersion, Directory: spec.Directory, Jobs: manifest.Jobs,
@@ -313,7 +317,9 @@ func Create(baseDir string, spec Spec, replace, dropComments bool) (warnings []s
 			}
 		case err != nil:
 			return err
-		case !replace:
+		case len(manifest.Jobs) == 0 && len(existing.jobs.Jobs) > 0:
+			return fmt.Errorf("the queue of project %s is empty, and schedule %s has jobs, which this would remove; add jobs to the queue first, or change only the time on the Scheduled page", spec.From, spec.Name)
+		case !replace && !(existing.problem == nil && len(existing.jobs.Jobs) == 0 && existing.spec.From == spec.From):
 			return ErrExists
 		case stateErr != nil:
 			// Whether it was off is not to be guessed.
@@ -448,6 +454,9 @@ func ToQueue(baseDir, name, rotariPath string) (projectName string, err error) {
 	}
 	if found.problem != nil {
 		return "", found.problem
+	}
+	if len(found.jobs.Jobs) == 0 {
+		return "", fmt.Errorf("schedule %s has no jobs yet", name)
 	}
 	projectName = found.spec.From
 	if projectName == "" {

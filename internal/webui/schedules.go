@@ -38,18 +38,17 @@ type webSchedulesBaseDir struct {
 	queueschedule.Overview
 	// SchedulerProblem is why the last pass could not decide or start rounds.
 	SchedulerProblem string `json:"scheduler_problem,omitempty"`
-	// Queues are the projects whose queues could be scheduled, listed only
-	// when asked for.
+	// Queues are the queues that could be scheduled, listed only when asked
+	// for.
 	Queues []webSchedulableQueue `json:"queues,omitempty"`
 }
 
-// webSchedulableQueue is a project with jobs in its queue, or one whose queue
-// cannot be read and so may have some.
+// webSchedulableQueue is the queue of a project, which may be empty.
 type webSchedulableQueue struct {
 	Project string `json:"project"`
 	Jobs    int    `json:"jobs"`
-	// Directory is where the jobs were last run or, unless they all come from
-	// one directory, where the project's newest run ran; "" when neither says.
+	// Directory is the one directory where the jobs that ran before did, ""
+	// when there is none. Where the project last ran is asked for by project.
 	Directory string `json:"directory,omitempty"`
 	Problem   string `json:"problem,omitempty"`
 }
@@ -114,8 +113,8 @@ func (s site) handleSchedules(allowControl bool) http.HandlerFunc {
 	}
 }
 
-// schedulableQueues lists baseDir's projects that have queued jobs, in the
-// order of their names.
+// schedulableQueues lists the queues of baseDir's projects, in the order of
+// their names, but for the projects that a schedule or the host probes run in.
 func (s site) schedulableQueues(baseDir string) ([]webSchedulableQueue, error) {
 	names, err := state.ProjectNamesOrNone(baseDir)
 	if err != nil {
@@ -127,21 +126,15 @@ func (s site) schedulableQueues(baseDir string) ([]webSchedulableQueue, error) {
 		if err != nil {
 			return nil, err
 		}
+		if name == model.ProbeHostsProject || queueschedule.Has(paths) {
+			continue
+		}
 		queue, err := state.LoadQueue(paths.QueueFile)
 		if err != nil {
 			queues = append(queues, webSchedulableQueue{Project: name, Problem: err.Error()})
 			continue
 		}
-		if len(queue.Commands) == 0 {
-			continue
-		}
-		directory := queueDirectory(queue)
-		if directory == "" {
-			// It is only a suggestion: with a run that cannot be read, the
-			// form asks for the directory.
-			directory, _ = s.lastDirectory(baseDir, name)
-		}
-		queues = append(queues, webSchedulableQueue{Project: name, Jobs: len(queue.Commands), Directory: directory})
+		queues = append(queues, webSchedulableQueue{Project: name, Jobs: len(queue.Commands), Directory: queueDirectory(queue)})
 	}
 	return queues, nil
 }

@@ -50,16 +50,16 @@ func TestSchedulesAreMadeFromAQueueAndEdited(t *testing.T) {
 	queueOf(t, baseDir, "exp")
 	nightly := Spec{Name: "nightly", Directory: baseDir, At: "02:00", From: "exp"}
 	for want, spec := range map[string]Spec{
-		"give interval or at":         {Name: "x", Directory: baseDir, From: "exp"},
-		"not both":                    {Name: "x", Directory: baseDir, From: "exp", At: "02:00", Interval: "6h"},
-		"at least 10m":                {Name: "x", Directory: baseDir, From: "exp", Interval: "1m"},
-		"invalid name":                {Name: "../x", Directory: baseDir, From: "exp", At: "02:00"},
-		"reserved":                    {Name: "latest", Directory: baseDir, From: "exp", At: "02:00"},
-		"scheduled host probes":       {Name: "probe-hosts", Directory: baseDir, From: "exp", At: "02:00"},
-		"choose another name":         {Name: "exp", Directory: baseDir, From: "exp", At: "02:00"},
-		"queue of project other is e": {Name: "x", Directory: baseDir, From: "other", At: "02:00"},
-		"want the absolute path":      {Name: "x", Directory: "work", From: "exp", At: "02:00"},
-		"invalid directory: stat":     {Name: "x", Directory: baseDir + "/gone", From: "exp", At: "02:00"},
+		"give interval or at":          {Name: "x", Directory: baseDir, From: "exp"},
+		"not both":                     {Name: "x", Directory: baseDir, From: "exp", At: "02:00", Interval: "6h"},
+		"at least 10m":                 {Name: "x", Directory: baseDir, From: "exp", Interval: "1m"},
+		"invalid name":                 {Name: "../x", Directory: baseDir, From: "exp", At: "02:00"},
+		"reserved":                     {Name: "latest", Directory: baseDir, From: "exp", At: "02:00"},
+		"scheduled host probes":        {Name: "probe-hosts", Directory: baseDir, From: "exp", At: "02:00"},
+		"choose another name":          {Name: "exp", Directory: baseDir, From: "exp", At: "02:00"},
+		"cannot schedule the queue of": {Name: "x", Directory: baseDir, From: "other", At: "02:00"},
+		"want the absolute path":       {Name: "x", Directory: "work", From: "exp", At: "02:00"},
+		"invalid directory: stat":      {Name: "x", Directory: baseDir + "/gone", From: "exp", At: "02:00"},
 	} {
 		if _, err := Create(baseDir, spec, false, false); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("Create(%+v) = %v, want %q", spec, err, want)

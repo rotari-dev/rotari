@@ -1238,7 +1238,10 @@ press **Schedule a queue**, and choose the project:
   long, such as `6h` (at least `10m`).
 
 The jobs are copied at that moment: what you do with the queue later changes
-nothing in the schedule. The **Scheduled** page lists it with its last and next
+nothing in the schedule. [Schedules](CONCEPTS.md#schedules) shows what is
+copied where. An empty queue can be scheduled too, to set the time first:
+nothing runs until you add jobs to it and schedule it again under the same
+name. The **Scheduled** page lists it with its last and next
 round, and turns it on or off, changes its time, or deletes it, which keeps the
 runs. The page of the schedule's project shows the same above its queue. To
 change the jobs, press **Edit jobs**: they are put back in the

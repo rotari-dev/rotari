@@ -57,7 +57,7 @@ func TestDecodeDefinition(t *testing.T) {
 		"workflows is reserved":          {"jobs:", "workflows: {}\njobs:"},
 		"field extra not found":          {"jobs:", "extra: 1\njobs:"},
 		"absolute path":                  {"/work", "work"},
-		"no jobs":                        {nightly[strings.Index(nightly, "jobs:"):], "jobs: []\n"},
+		"jobs is missing":                {nightly[strings.Index(nightly, "jobs:"):], ""},
 	} {
 		changed := strings.Replace(nightly, change[0], change[1], 1)
 		if changed == nightly {
@@ -66,6 +66,10 @@ func TestDecodeDefinition(t *testing.T) {
 		if _, err := DecodeDefinition([]byte(changed)); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("DecodeDefinition = %v, want %q", err, want)
 		}
+	}
+	waiting, err := DecodeDefinition([]byte(nightly[:strings.Index(nightly, "jobs:")] + "jobs: []\n"))
+	if err != nil || len(waiting.Jobs) != 0 {
+		t.Errorf("a definition without jobs yet = %+v, %v", waiting, err)
 	}
 	for _, empty := range []string{"", "[]", "text"} {
 		if _, err := DecodeDefinition([]byte(empty)); err == nil {
