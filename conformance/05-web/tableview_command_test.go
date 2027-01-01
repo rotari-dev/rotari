@@ -1,6 +1,7 @@
 package web
 
 import (
+	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -129,7 +130,8 @@ func TestTableViewCommandServesOnePath(t *testing.T) {
 func TestTableViewCommandReadsAnUnregisteredFormat(t *testing.T) {
 	covers(t, "WEB-19", "WEB-20")
 	e := support.NewEnv(t)
-	for name, content := range map[string]string{"scores.log": "{\"a\":\"x,y\"}\n", "list.csv": "a\n1\n"} {
+	for name, content := range map[string]string{"scores.log": "{\"a\":\"x,y\"}\n", "list.csv": "a\n1\n",
+		"plot.bin": "\x89PNG\r\n\x1a\n", "data.bin": "PK\x03\x04\x00"} {
 		if err := os.WriteFile(filepath.Join(e.Root, name), []byte(content), 0o644); err != nil {
 			t.Fatal(err)
 		}
@@ -155,10 +157,40 @@ func TestTableViewCommandReadsAnUnregisteredFormat(t *testing.T) {
 		{url.Values{"child": {"scores.log"}, "format": {"xlsx"}}, 400, "format must be delimited or jsonl"},
 		{url.Values{"child": {"scores.log"}, "format": {"jsonl"}, "sep": {","}}, 400, "sep does not apply"},
 		{url.Values{"child": {"list.csv"}, "format": {"jsonl"}}, 400, "format applies only to a file of an unregistered format"},
+		{url.Values{"child": {"plot.bin"}, "format": {"delimited"}, "sep": {","}}, 400, "is a binary file"},
+		{url.Values{"child": {"data.bin"}, "format": {"jsonl"}}, 400, "is a binary file"},
 		{url.Values{"format": {"jsonl"}}, 400, "format does not apply to a directory"},
 	} {
 		if r := get("rows", test.query); r.Status != test.status || !strings.Contains(r.Body, test.want) {
 			t.Errorf("rows %v = (%d, %s), want %d with %s", test.query, r.Status, r.Body, test.status, test.want)
+		}
+	}
+	// The contents suggest a format, and only a request chooses one.
+	if r := get("info", url.Values{"child": {"plot.bin"}}); !strings.Contains(r.Body, `"detected":"png"`) || !strings.Contains(r.Body, `"binary":true`) {
+		t.Errorf("PNG info = (%d, %s)", r.Status, r.Body)
+	}
+	if r := get("info", url.Values{"child": {"data.bin"}}); strings.Contains(r.Body, "detected") || !strings.Contains(r.Body, `"binary":true`) {
+		t.Errorf("binary info = (%d, %s)", r.Status, r.Body)
+	}
+	for _, test := range []struct {
+		query       url.Values
+		status      int
+		contentType string
+	}{
+		{url.Values{"ref": {"plot.bin"}, "format": {"png"}}, 200, "image/png"},
+		{url.Values{"ref": {"plot.bin"}, "format": {"wav"}}, 200, "audio/wav"},
+		{url.Values{"ref": {"plot.bin"}}, 400, ""},
+		{url.Values{"ref": {"plot.bin"}, "format": {"html"}}, 400, ""},
+		{url.Values{"ref": {"list.csv"}, "format": {"png"}}, 400, ""},
+		{url.Values{"ref": {"../plot.bin"}, "format": {"png"}}, 403, ""},
+	} {
+		response, err := http.Get(base + "/api/media?" + test.query.Encode())
+		if err != nil {
+			t.Fatal(err)
+		}
+		response.Body.Close()
+		if response.StatusCode != test.status || test.contentType != "" && response.Header.Get("Content-Type") != test.contentType {
+			t.Errorf("media %v = (%d, %v), want %d %s", test.query, response.StatusCode, response.Header, test.status, test.contentType)
 		}
 	}
 }

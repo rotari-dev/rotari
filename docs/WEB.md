@@ -928,8 +928,10 @@ pane too. To try it, open the **Table viewer** tab of the
 [web demo](https://rotari-dev.github.io/rotari/_views/#page=../&open=../tableview/0/&name=Table%20viewer&open=../apps/0/&name=TensorBoard&show=page).
 
 - **Other files**, such as `.log` or one without an extension, open with a note
-  that the format is not registered. Choose one under **Open as**: delimited
-  text, JSON Lines, plain text, or Markdown. You can change it at any time.
+  that the format is not registered. Choose one under **Open as**: a table, a
+  document, an image, audio, video, or a source language. When the contents look
+  like a PNG or a WAV, for example, a button offers that. You can change the
+  format at any time.
 - **Filters** must all match. The regex ones use
   [Go's syntax](https://pkg.go.dev/regexp/syntax), without lookaround or
   backreferences, and see the stored value: a duration shown as `1:30` is `90`.

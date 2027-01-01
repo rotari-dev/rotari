@@ -2887,3 +2887,64 @@ func TestTableViewAsksForAnUnregisteredFormatInBrowser(t *testing.T) {
 		t.Errorf("the page read rows %d times without a format", reads.Load())
 	}
 }
+
+// A file of an unregistered format opens as any format the viewer shows; what its
+// contents look like is offered, not opened.
+func TestTableViewOpensUnregisteredMediaInBrowser(t *testing.T) {
+	directory := t.TempDir()
+	sound, err := os.ReadFile(filepath.Join("..", "tableview", "testdata", "media", "pcm16.wav"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	write(t, filepath.Join(directory, "take1"), string(sound))
+	write(t, filepath.Join(directory, "tool.in"), "import os\n")
+	write(t, filepath.Join(directory, "data.bin"), "PK\x03\x04\x00")
+	handler, err := TableViewHandler(directory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := httptest.NewServer(handler)
+	defer server.Close()
+	helpers := `
+  const bar = document.getElementById('tv-unregistered');
+  const select = () => bar.querySelector('select');
+  const choose = value => { select().value = value; select().dispatchEvent(new window.Event('change')); };
+  const tabs = () => document.querySelectorAll('.tv-tab-view').length;
+  await until('format bar', () => !bar.hidden);
+`
+	runTableViewPage(t, server.URL+"/?child=take1", helpers+`
+  const offer = () => bar.querySelector('button');
+  if (!bar.textContent.includes('look like WAV') || offer()?.textContent !== 'Open as WAV') fail('suggestion', bar.textContent);
+  if (tabs() || select().value !== '') fail('opened without a choice');
+  offer().click();
+  await until('player', () => document.querySelector('.tv-audio'));
+  if (!document.querySelector('.tv-audio').src.includes('format=wav')) fail('source', document.querySelector('.tv-audio').src);
+  if (!document.querySelector('.tv-media-properties').textContent.includes('kHz')) fail('properties', document.querySelector('.tv-media-properties').textContent);
+  if (offer() || select().value !== 'wav' || fragment().get('format') !== 'wav') fail('chosen', bar.innerHTML.slice(0, 500));
+  // Another format replaces it, and says when the browser cannot read it.
+  choose('png');
+  await until('image', () => document.querySelector('.tv-image'));
+  if (tabs() !== 1 || !document.querySelector('.tv-image').src.includes('format=png')) fail('image', tabs());
+  document.querySelector('.tv-image').dispatchEvent(new window.Event('error'));
+  if (!document.querySelector('.tv-tab-view [role="alert"]')?.textContent.includes('cannot be shown as PNG')) fail('refusal');
+  // A binary file is refused as a table.
+  choose('delimited');
+  await until('refusal', () => document.getElementById('tv-error').textContent.includes('is a binary file'));
+  if (tabs() || cells().length) fail('rows of a binary file');
+`)
+	runTableViewPage(t, server.URL+"/?child=tool.in", helpers+`
+  if (bar.querySelector('button') || bar.textContent.includes('binary')) fail('suggestion for text', bar.textContent);
+  // Every language offered is one the highlighter has.
+  const languages = [...bar.querySelector('optgroup[label="Source and config"]').children].map(option => option.value);
+  const missing = languages.filter(language => !window.scriptLanguage(language));
+  if (languages.length < 20 || missing.length) fail('languages', languages.length + ' ' + missing);
+  choose('python');
+  await until('highlighted', () => document.querySelector('.tv-highlighted .hljs-keyword')?.textContent === 'import');
+  choose('text');
+  await until('plain', () => document.querySelector('.tv-text')?.textContent === 'import os\n' && !document.querySelector('.tv-highlighted'));
+  if (tabs() !== 1) fail('tabs', tabs());
+`)
+	runTableViewPage(t, server.URL+"/?child=data.bin", helpers+`
+  if (!bar.textContent.includes('binary, not text') || bar.querySelector('button')) fail('binary', bar.textContent);
+`)
+}

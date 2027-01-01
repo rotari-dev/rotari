@@ -189,7 +189,7 @@ func (view tableView) handler() http.Handler {
 			writeArtifactError(writer, err)
 			return
 		}
-		serveTableViewMedia(writer, request, source, query.Get("base"), query.Get("ref"))
+		serveTableViewMedia(writer, request, source, query)
 	})
 	mux.HandleFunc("GET /api/download", func(writer http.ResponseWriter, request *http.Request) {
 		query := request.URL.Query()
@@ -265,8 +265,14 @@ type tableViewInfo struct {
 	Size       int64    `json:"size"`
 	Download   string   `json:"download,omitempty"`
 	// Separator is the one a file's extension suggests.
-	Separator string           `json:"separator,omitempty"`
-	Bases     []tableview.Base `json:"bases"`
+	Separator string `json:"separator,omitempty"`
+	// Detected, Properties, and Binary are what the contents of a file of an
+	// unregistered format say: a media format with its properties, and that the
+	// file is not text.
+	Detected   string                `json:"detected,omitempty"`
+	Properties *tableview.Properties `json:"properties,omitempty"`
+	Binary     bool                  `json:"binary,omitempty"`
+	Bases      []tableview.Base      `json:"bases"`
 	// Static, set only in a static snapshot, says what the page cannot
 	// change there.
 	Static string `json:"static,omitempty"`
@@ -294,8 +300,14 @@ func tableViewInfoOf(source tableViewSource) (tableViewInfo, error) {
 	} else if strings.EqualFold(filepath.Ext(source.target.Path), ".jsonl") {
 		view.Format = "jsonl"
 	} else if !tableview.IsRegistered(filepath.Base(source.target.Path)) {
-		// The page asks for the format instead of guessing one. The preview
-		// names the file for a choice that shows it as text.
+		// The page asks for the format, suggesting what the contents say, instead
+		// of guessing one. The preview names the file for a choice that shows it
+		// in a pane.
+		contents, err := source.target.Detect()
+		if err != nil {
+			return tableViewInfo{}, err
+		}
+		view.Detected, view.Properties, view.Binary = contents.Format, contents.Properties, contents.Binary
 		view.Format, view.PreviewRef = formatUnregistered, filepath.Base(source.target.Path)
 		view.Separator = suggestedSeparator(source.target.Path)
 	} else {
@@ -379,6 +391,15 @@ func openTableView(source tableViewSource, query url.Values) (*tableview.Table, 
 			return nil, fmt.Errorf("format must be delimited or jsonl")
 		}
 	}
+	if !tableview.IsRegistered(filepath.Base(source.target.Path)) {
+		contents, err := source.target.Detect()
+		if err != nil {
+			return nil, err
+		}
+		if contents.Binary {
+			return nil, fmt.Errorf("%s is a binary file; it has no table rows", source.name)
+		}
+	}
 	if jsonLines {
 		if query.Has("sep") {
 			return nil, fmt.Errorf("sep does not apply to a JSON Lines file")
@@ -405,9 +426,11 @@ func openTableView(source tableViewSource, query url.Values) (*tableview.Table, 
 
 // serveTableViewMedia streams the image, audio, video, or PDF file a cell
 // names, inline and with range requests so media can seek, with the same
-// headers as an artifact's content.
-func serveTableViewMedia(writer http.ResponseWriter, request *http.Request, source tableViewSource, base, ref string) {
-	path, err := source.target.ResolveMedia(source.directory, base, ref)
+// headers as an artifact's content. format names the media format to serve a file
+// of an unregistered format as.
+func serveTableViewMedia(writer http.ResponseWriter, request *http.Request, source tableViewSource, query url.Values) {
+	ref := query.Get("ref")
+	path, contentType, err := resolveTableViewMedia(source, query)
 	if err != nil {
 		writeArtifactError(writer, err)
 		return
@@ -419,8 +442,30 @@ func serveTableViewMedia(writer http.ResponseWriter, request *http.Request, sour
 	}
 	defer file.Close()
 	noStore(writer)
-	writer.Header().Set(headerContentType, tableview.MediaTypes[strings.ToLower(filepath.Ext(path))])
+	writer.Header().Set(headerContentType, contentType)
 	http.ServeContent(writer, request, "", info.ModTime(), file)
+}
+
+// resolveTableViewMedia is the path of the media file a request names, and the
+// content type its name or, for an unregistered format, the request gives it.
+func resolveTableViewMedia(source tableViewSource, query url.Values) (string, string, error) {
+	base, ref := query.Get("base"), query.Get("ref")
+	if !query.Has("format") {
+		path, err := source.target.ResolveMedia(source.directory, base, ref)
+		return path, tableview.MediaTypes[strings.ToLower(filepath.Ext(path))], err
+	}
+	path, err := source.target.ResolvePath(source.directory, base, ref)
+	if err != nil {
+		return "", "", err
+	}
+	if tableview.IsRegistered(filepath.Base(path)) {
+		return "", "", fmt.Errorf("format applies only to a file of an unregistered format; the name of %s says how to open it", ref)
+	}
+	contentType, ok := tableview.MediaFormatType(query.Get("format"))
+	if !ok {
+		return "", "", fmt.Errorf("format must be an image, audio, video, or PDF format, such as png or wav")
+	}
+	return path, contentType, nil
 }
 
 // serveTableViewDownload saves any file a cell names, as /api/text can read one.

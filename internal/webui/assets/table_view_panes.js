@@ -246,7 +246,8 @@ function openMediaRow(list) {
 // gridLayout lays panes out in reading order: one row of up to three, or
 // rows of about as many panes as there are rows.
 function gridLayout(list) {
-  const across = list.length <= 3 ? list.length : Math.ceil(Math.sqrt(list.length));
+  const across =
+    list.length <= 3 ? list.length : Math.ceil(Math.sqrt(list.length));
   const line = (members) =>
     members.length === 1
       ? members[0]
@@ -1241,6 +1242,7 @@ class TabView {
     if (media.kind === "image") {
       this.image = new ImageZoom(this.url, media.ref);
       this.root.append(this.image.root);
+      this.image.image.addEventListener("error", () => this.refuseFormat());
       return;
     }
     if (media.kind === "pdf") {
@@ -1283,7 +1285,9 @@ class TabView {
     const plotControls = [this.waveButton, this.specButton, this.channelChoice];
     // A video's plot buttons sit at the top right, in its title line.
     if (media.kind === "video")
-      title.append(el("span", { className: "tv-plot-buttons" }, ...plotControls));
+      title.append(
+        el("span", { className: "tv-plot-buttons" }, ...plotControls),
+      );
     this.root.append(
       el(
         "div",
@@ -1297,6 +1301,7 @@ class TabView {
       this.spec.box,
       this.axis,
     );
+    this.player.addEventListener("error", () => this.refuseFormat());
     // A context the browser started suspended resumes when playback does.
     this.player.addEventListener("play", () => {
       if (this.routing && playbackContext.state === "suspended")
@@ -1316,6 +1321,20 @@ class TabView {
     }
   }
 
+  // refuseFormat says that the browser could not read the file in the format
+  // chosen for it, which its contents need not be in.
+  refuseFormat() {
+    if (!this.media.chosen || this.refused) return;
+    this.refused = el(
+      "p",
+      { className: "tv-row-notice", role: "alert" },
+      "This file cannot be shown as " +
+        formatNamed(this.media.chosen).label +
+        ". Choose another format under Open as.",
+    );
+    this.root.append(this.refused);
+  }
+
   // showText shows a file a page at a time with its line numbers, rendering
   // Markdown, CSV and TSV as a table, and highlighting source by its
   // extension.
@@ -1326,7 +1345,7 @@ class TabView {
     const delimiter = markdown ? "" : delimiterOf(this.media.ref);
     const language =
       !delimiter && typeof scriptLanguage === "function"
-        ? scriptLanguage(this.media.ref)
+        ? scriptLanguage(this.media.language ?? this.media.ref)
         : "";
     const pre = el("pre", { className: "tv-text" });
     const numbers = el("pre", {
@@ -1616,8 +1635,8 @@ class TabView {
     // video's keeps its height, as its player already fills the pane.
     this.wave.box.style.flex =
       shown.spec || this.media.kind === "video"
-      ? "0 0 " + (pane.waveHeight || this.waveDefault()) + "px"
-      : "1 1 " + this.waveDefault() + "px";
+        ? "0 0 " + (pane.waveHeight || this.waveDefault()) + "px"
+        : "1 1 " + this.waveDefault() + "px";
     this.axis.hidden = !shown.wave && !shown.spec;
     this.player.classList.toggle("tv-plots-on", shown.wave || shown.spec);
     if ((shown.wave || shown.spec) && !this.audioData && !this.loading)

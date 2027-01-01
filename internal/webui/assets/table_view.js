@@ -16,14 +16,98 @@ const separatorChoices = [
   { label: "Pipe |", value: "|" },
   { label: "Space", value: " " },
 ];
-// What a file whose name has no registered format can be opened as: a table the
-// server reads (/api/rows takes the value as format), or a document.
-const fileFormats = [
-  { label: "Delimited text (CSV, TSV, …)", value: "delimited" },
-  { label: "JSON Lines", value: "jsonl" },
-  { label: "Plain text", value: "text", document: true },
-  { label: "Markdown", value: "markdown", document: true },
+// What a file whose name has no registered format can be opened as, by group: a
+// table the server reads (/api/rows takes the value as format), or, with a kind,
+// a document a pane shows. /api/media takes the value of a media format, and the
+// syntax highlighter that of a language.
+const fileFormatGroups = [
+  {
+    label: "Tables",
+    formats: [
+      ["delimited", "Delimited text (CSV, TSV, …)"],
+      ["jsonl", "JSON Lines"],
+    ],
+  },
+  { label: "Documents", kind: "text", formats: [["text", "Plain text"]] },
+  { label: "Documents", kind: "markdown", formats: [["markdown", "Markdown"]] },
+  { label: "Documents", kind: "pdf", media: true, formats: [["pdf", "PDF"]] },
+  {
+    label: "Images",
+    kind: "image",
+    media: true,
+    formats: [
+      ["png", "PNG"],
+      ["jpeg", "JPEG"],
+      ["gif", "GIF"],
+      ["svg", "SVG"],
+    ],
+  },
+  {
+    label: "Audio",
+    kind: "audio",
+    media: true,
+    formats: [
+      ["wav", "WAV"],
+      ["mp3", "MP3"],
+      ["flac", "FLAC"],
+      ["ogg", "Ogg (Vorbis, Opus)"],
+      ["m4a", "M4A"],
+    ],
+  },
+  {
+    label: "Video",
+    kind: "video",
+    media: true,
+    formats: [
+      ["mp4", "MP4"],
+      ["webm", "WebM"],
+      ["mov", "MOV"],
+    ],
+  },
+  {
+    label: "Source and config",
+    kind: "text",
+    language: true,
+    formats: [
+      ["bash", "Shell"],
+      ["c", "C"],
+      ["cpp", "C++"],
+      ["csharp", "C#"],
+      ["css", "CSS"],
+      ["diff", "Diff"],
+      ["go", "Go"],
+      ["xml", "HTML / XML"],
+      ["ini", "INI"],
+      ["java", "Java"],
+      ["javascript", "JavaScript"],
+      ["json", "JSON"],
+      ["kotlin", "Kotlin"],
+      ["lua", "Lua"],
+      ["makefile", "Makefile"],
+      ["perl", "Perl"],
+      ["php", "PHP"],
+      ["python", "Python"],
+      ["r", "R"],
+      ["ruby", "Ruby"],
+      ["rust", "Rust"],
+      ["sql", "SQL"],
+      ["swift", "Swift"],
+      ["toml", "TOML"],
+      ["typescript", "TypeScript"],
+      ["yaml", "YAML"],
+    ],
+  },
 ];
+const fileFormats = fileFormatGroups.flatMap((group) =>
+  group.formats.map(([value, label]) => ({
+    value,
+    label,
+    group: group.label,
+    kind: group.kind,
+    media: group.media,
+    language: group.language ? value : "",
+  })),
+);
 const pageSizes = [50, 100, 200, 500];
 // The filter operators, as the server names them (internal/tableview).
 const filterOperators = [
@@ -219,8 +303,7 @@ function readView() {
   Object.assign(view, JSON.parse(defaultView));
   const fragment = new URLSearchParams(location.hash.slice(1));
   const format = fragment.get("format");
-  if (fileFormats.some((choice) => choice.value === format))
-    view.format = format;
+  if (formatNamed(format)) view.format = format;
   if (fragment.has("sep")) view.sep = fragment.get("sep");
   if (fragment.get("listing") === "stems") view.listing = "stems";
   if (fragment.has("pattern")) view.pattern = fragment.get("pattern");
@@ -266,6 +349,11 @@ function readView() {
   }
 }
 
+// formatNamed is the format a file can be opened as that has a value.
+function formatNamed(value) {
+  return fileFormats.find((choice) => choice.value === value);
+}
+
 // unregistered tells a file whose name does not say how to open it.
 function unregistered() {
   return info.format === "unregistered";
@@ -281,8 +369,8 @@ function writeView() {
   const fragment = new URLSearchParams();
   if (unregistered()) {
     if (view.format) fragment.set("format", view.format);
-    const choice = fileFormats.find((choice) => choice.value === view.format);
-    if (!choice || choice.document) {
+    const choice = formatNamed(view.format);
+    if (!choice || choice.kind) {
       history.replaceState(null, "", "#" + fragment);
       return;
     }
@@ -739,7 +827,8 @@ function renderToolbar() {
 }
 
 // renderUnregistered says that the file's format is not registered, and offers
-// the formats to open it as, for as long as the file is shown.
+// the formats to open it as, for as long as the file is shown. What its contents
+// look like is only suggested.
 function renderUnregistered() {
   const bar = document.getElementById("tv-unregistered");
   bar.hidden = !unregistered();
@@ -760,14 +849,23 @@ function renderUnregistered() {
       { value: "", disabled: true, selected: !view.format },
       "Choose a format…",
     ),
-    fileFormats.map((choice) =>
+    [...new Set(fileFormats.map((choice) => choice.group))].map((group) =>
       el(
-        "option",
-        { value: choice.value, selected: choice.value === view.format },
-        choice.label,
+        "optgroup",
+        { label: group },
+        fileFormats
+          .filter((choice) => choice.group === group)
+          .map((choice) =>
+            el(
+              "option",
+              { value: choice.value, selected: choice.value === view.format },
+              choice.label,
+            ),
+          ),
       ),
     ),
   );
+  const detected = formatNamed(info.detected);
   setChildren(
     bar,
     el(
@@ -776,8 +874,20 @@ function renderUnregistered() {
       dot > 0 && dot < name.length - 1
         ? "The format " + name.slice(dot) + " is not registered."
         : "This file's name has no registered format.",
+      detected
+        ? " Its contents look like " + detected.label + "."
+        : info.binary
+          ? " Its contents are binary, not text."
+          : "",
     ),
     el("label", {}, el("span", {}, "Open as"), select),
+    detected && view.format !== detected.value
+      ? el(
+          "button",
+          { type: "button", onclick: () => chooseFormat(detected.value) },
+          "Open as " + detected.label,
+        )
+      : null,
   );
 }
 
@@ -796,7 +906,7 @@ function chooseFormat(format) {
   loadSequence++;
   rows = null;
   description = null;
-  closeDocument();
+  closeDocument(format);
   showError("");
   return showSource();
 }
@@ -815,13 +925,30 @@ function documentMedia(kind) {
   };
 }
 
+// chosenMedia is the file itself as documentMedia gives it, in a format chosen
+// for it: chosen is the format's value, format what /api/media serves it as,
+// and language how its text is highlighted.
+function chosenMedia(choice) {
+  return Object.assign(documentMedia(choice.kind), {
+    chosen: choice.value,
+    format: choice.media ? choice.value : undefined,
+    language: choice.language,
+    properties:
+      choice.value === info.detected && info.properties
+        ? info.properties
+        : { format: choice.label, size: info.size },
+  });
+}
+
 // closeDocument closes the tabs that show the file itself in a format other
-// than kind, or in any without one.
-function closeDocument(kind) {
-  const media = placeMedia(documentMedia(kind));
+// than the one chosen, or in any without one.
+function closeDocument(chosen) {
+  const media = placeMedia(documentMedia(""));
   allPanes().forEach((pane) =>
     pane.tabs
-      .filter((tab) => sameMedia(tab.media, media) && tab.media.kind !== kind)
+      .filter(
+        (tab) => sameMedia(tab.media, media) && tab.media.chosen !== chosen,
+      )
       .forEach((tab) => closeTab(pane, tab.id)),
   );
 }
@@ -2102,7 +2229,7 @@ function mediaURL(media) {
   if (media.url) return media.url;
   return apiURL(
     "api/media",
-    { ref: media.ref, base: media.base || undefined },
+    { ref: media.ref, base: media.base || undefined, format: media.format },
     media.source,
   );
 }
@@ -2501,14 +2628,14 @@ async function loadSource() {
 async function showSource() {
   renderUnregistered();
   if (unregistered()) {
-    const choice = fileFormats.find((choice) => choice.value === view.format);
-    if (!choice || choice.document) {
+    const choice = formatNamed(view.format);
+    if (!choice || choice.kind) {
       document.querySelector(".tv-table-area").hidden = true;
       renderSummary();
       writeView();
       if (choice) {
         closeDocument(choice.value);
-        openMedia(documentMedia(choice.value));
+        openMedia(chosenMedia(choice));
       }
       return;
     }

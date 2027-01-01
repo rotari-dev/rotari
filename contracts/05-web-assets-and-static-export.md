@@ -1764,17 +1764,27 @@ images and video; size; and a bitrate, the format's own for PCM WAV and
 constant-bitrate MP3 and otherwise size over duration), or with why it is
 not shown: outside the roots, through an escaping symlink, or missing.
 `/tableview/api/media?ref=&base=` serves that file under the same roots and
-refusals, and nothing that is not an image, audio, video, or PDF file.
+refusals, and nothing that is not named as an image, audio, video, or PDF file
+unless `format` says what to serve a file of an unregistered format as (below).
 A file whose name has no registered format, one none of the table, document, and
 media patterns matches in any letter case, is not read until its reader chooses
 a format. `/tableview/api/info` gives its `format` as `unregistered`, and the
-page says so and offers **Open as**: delimited text, JSON Lines, plain text, or
-Markdown. The choice can be changed while the file is shown, each change closing
+page says so and offers **Open as**, grouped: delimited text, JSON Lines, plain
+text, Markdown, PDF, each image, audio, and video format the viewer shows, and
+each source or config language it highlights. The first 64 KiB of the contents
+only suggest a choice and never make one: `info` names the media format whose
+signature they have as `detected`, with its `properties`, and sets `binary` for
+one that is not text or for a NUL byte, and the page offers the detected format
+beside the list. A format the browser cannot read the file in says so. The choice can be changed while the file is shown, each change closing
 what the last one opened and starting the filters, sort, and columns over, and
 the URL fragment keeps it. `/tableview/api/rows`, `api/describe`, and
 `api/export` take it as `format`, `delimited` (the default, with the `sep` and
 `header` above) or `jsonl`; any other value is refused, and so is `format` for a
-directory or a file of a registered format.
+directory or a file of a registered format, and a binary file has no rows.
+`/tableview/api/media` takes `format` for such a file as one of `png`, `jpeg`,
+`gif`, `svg`, `wav`, `mp3`, `flac`, `ogg`, `m4a`, `mp4`, `webm`, `mov`, and `pdf`,
+serving it with that format's content type under the same roots and headers; the
+contents never choose the type.
 A directory is read as a table instead, through the same roots without
 following directory symlinks and reading at most 100,000 entries. Initially
 only its immediate children are read. Repeated `expanded` parameters name
@@ -1883,7 +1893,7 @@ the page checked by `TestTableViewPagesInBrowser` and
 `TestTableViewExpandsDirectoriesInBrowser`, `TestTableViewGroupsStemsInBrowser`, `TestTableViewOpensFilesInPanesInBrowser`,
 `TestTableViewMovesTabsAndLinksPanesInBrowser`,
 `TestTableViewOpensTableFilesInBrowser`, `TestTableViewMovesBetweenDirectoriesInBrowser`,
-`TestTableViewShowsTextFilesInBrowser`, `TestTableViewAsksForAnUnregisteredFormatInBrowser`,
+`TestTableViewShowsTextFilesInBrowser`, `TestTableViewAsksForAnUnregisteredFormatInBrowser`, `TestTableViewOpensUnregisteredMediaInBrowser`,
 `TestTableViewChoosesAChannelInBrowser`, `TestChannelSamplesMixesChannels`,
 `TestTableViewPlotsComputeOnceInBrowser`, and `TestSpectrogramFindsATone`, and the row's link by
 `TestLaunchWithOpensTheTableViewerInBrowser` in
