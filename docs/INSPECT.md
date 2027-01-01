@@ -1311,7 +1311,39 @@ page of the state directory has it. Updating a note keeps what it said before
 as an earlier revision; removing one takes it off its page for good, though
 the text stays in the file it was kept in. A run's notes are in the run's
 directory and go with it; all others are in the state directory's
-`notes.jsonl`. Notes hold up to 4000 characters of Markdown.
+`notes.jsonl`. A note's text holds up to 4000 characters of Markdown.
+
+#### Documents and links
+
+For more than that, copy a document into the note with `--from`: a file, or a
+directory of pages that link to each other. The text may then be left out, or
+say in a line what the document shows.
+
+```sh
+rotari notes add --page RUN_ID --title "Report" --from report.html
+rotari notes add -p sweep --title "LR sweep" --from results/ "0.1 wins"
+rotari notes update ID --from results/       # a new revision
+rotari notes add -p sweep --url https://wandb.ai/me/sweep
+```
+
+A directory opens at its `index.html` or `index.md`. Pages name each other and
+their images by relative paths. The output of MkDocs, Sphinx, Quarto, and
+`jupyter nbconvert --to html` works as it is. A single file can also be a PDF,
+an image, a CSV or TSV table, or text.
+
+The note keeps a copy, so it still shows what you concluded after the files
+change or go, and each revision keeps its own. A document has at most 2000
+files and 50 MiB. Link to larger data, or leave it as an
+[artifact](WEB.md#artifacts). Hidden files are left out, and a symbolic link in
+the directory is an error. `rotari notes show ID` prints the directory the copy
+is in.
+
+`add` and `update` warn of what will not show: a file that a page names and the
+document lacks, and anything a page loads from the network, which
+[the Web UI does not let it](WEB.md#documents-in-notes). For Plotly, for
+example, write the figure with `include_plotlyjs=True`, not `"cdn"`.
+
+`--url` links the note to a page elsewhere instead.
 
 In the Web UI, **Notes** in the top bar counts the notes on the page you are
 on and opens them, to read, add, edit, or remove, with their earlier

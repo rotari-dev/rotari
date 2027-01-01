@@ -8,7 +8,8 @@ import (
 
 // Note is free text in Markdown that an agent or a person left on a page of
 // the Web UI: on a run, why it was made or what it showed. A note on one job
-// attempt is on its run's page and names the attempt.
+// attempt is on its run's page and names the attempt. It may also hold a
+// document, or a link to a page elsewhere, and then needs no text.
 type Note struct {
 	ID string `json:"id"`
 	// Page is the page's key (internal/pagekey); empty where the reader knows
@@ -18,8 +19,11 @@ type Note struct {
 	AttemptID string `json:"attempt_id,omitempty"`
 	Title     string `json:"title,omitempty"`
 	Text      string `json:"text"`
-	CreatedAt string `json:"created_at"`
-	UpdatedAt string `json:"updated_at"`
+	// At most one of Document and URL is set.
+	Document  NoteDocument `json:"document,omitzero"`
+	URL       string       `json:"url,omitempty"`
+	CreatedAt string       `json:"created_at"`
+	UpdatedAt string       `json:"updated_at"`
 	// Revision counts the note's contents so far, from 1.
 	Revision int `json:"revision"`
 }
@@ -30,21 +34,36 @@ type Note struct {
 type NoteRecord struct {
 	At string `json:"at"`
 	// ID is empty in lines written before notes had one.
-	ID        string `json:"id,omitempty"`
-	Page      string `json:"page,omitempty"`
-	JobID     string `json:"job_id,omitempty"`
-	AttemptID string `json:"attempt_id,omitempty"`
-	Title     string `json:"title,omitempty"`
-	Text      string `json:"text"`
-	Removed   bool   `json:"removed,omitempty"`
+	ID        string       `json:"id,omitempty"`
+	Page      string       `json:"page,omitempty"`
+	JobID     string       `json:"job_id,omitempty"`
+	AttemptID string       `json:"attempt_id,omitempty"`
+	Title     string       `json:"title,omitempty"`
+	Text      string       `json:"text"`
+	Document  NoteDocument `json:"document,omitzero"`
+	URL       string       `json:"url,omitempty"`
+	Removed   bool         `json:"removed,omitempty"`
 }
 
 // NoteRevision is one content a note has had.
 type NoteRevision struct {
-	Revision int    `json:"revision"`
-	At       string `json:"at"`
-	Title    string `json:"title,omitempty"`
-	Text     string `json:"text"`
+	Revision int          `json:"revision"`
+	At       string       `json:"at"`
+	Title    string       `json:"title,omitempty"`
+	Text     string       `json:"text"`
+	Document NoteDocument `json:"document,omitzero"`
+	URL      string       `json:"url,omitempty"`
+}
+
+// NoteDocument is a file, or a directory of files, copied into a note. The
+// files are kept beside the notes file under Digest, which their paths and
+// contents decide, so they never change.
+type NoteDocument struct {
+	Digest string `json:"digest"`
+	// Entry is the file to open first, by its slash-separated path.
+	Entry string `json:"entry"`
+	Files int    `json:"files"`
+	Bytes int64  `json:"bytes"`
 }
 
 const (
@@ -57,10 +76,17 @@ const (
 // NoteText trims a note and checks that it is neither empty nor longer than
 // MaxNoteLength.
 func NoteText(text string) (string, error) {
-	trimmed := strings.TrimSpace(text)
-	if trimmed == "" {
+	trimmed, err := NoteSummary(text)
+	if err == nil && trimmed == "" {
 		return "", fmt.Errorf("a note must not be empty")
 	}
+	return trimmed, err
+}
+
+// NoteSummary is NoteText for a note with a document or a link, whose text
+// may be empty.
+func NoteSummary(text string) (string, error) {
+	trimmed := strings.TrimSpace(text)
 	if !utf8.ValidString(trimmed) {
 		return "", fmt.Errorf("a note must be valid UTF-8")
 	}
@@ -100,12 +126,13 @@ func FoldNotes(records []NoteRecord) []Note {
 			index[record.ID] = len(notes)
 			notes = append(notes, Note{
 				ID: record.ID, Page: record.Page, JobID: record.JobID, AttemptID: record.AttemptID,
-				Title: record.Title, Text: record.Text, CreatedAt: record.At, UpdatedAt: record.At, Revision: 1,
+				Title: record.Title, Text: record.Text, Document: record.Document, URL: record.URL, CreatedAt: record.At, UpdatedAt: record.At, Revision: 1,
 			})
 			continue
 		}
 		note := &notes[at]
 		note.Title, note.Text, note.UpdatedAt = record.Title, record.Text, record.At
+		note.Document, note.URL = record.Document, record.URL
 		note.Revision++
 	}
 	kept := notes[:0]
@@ -122,7 +149,7 @@ func NoteRevisions(records []NoteRecord, id string) []NoteRevision {
 	var revisions []NoteRevision
 	for _, record := range records {
 		if record.ID == id && !record.Removed {
-			revisions = append(revisions, NoteRevision{Revision: len(revisions) + 1, At: record.At, Title: record.Title, Text: record.Text})
+			revisions = append(revisions, NoteRevision{Revision: len(revisions) + 1, At: record.At, Title: record.Title, Text: record.Text, Document: record.Document, URL: record.URL})
 		}
 	}
 	return revisions
@@ -140,12 +167,39 @@ func RunNotesFor(notes []Note, jobID string) []Note {
 	return selected
 }
 
-// FullText is the note's title, if it has one, above its text.
+// FullText is what the note has of its title, text, link, and document, in
+// that order, each on its own lines.
 func (note Note) FullText() string {
-	if note.Title == "" {
-		return note.Text
+	var parts []string
+	for _, part := range []string{note.Title, note.Text, note.URL, note.Document.String()} {
+		if part != "" {
+			parts = append(parts, part)
+		}
 	}
-	return note.Title + "\n" + note.Text
+	return strings.Join(parts, "\n")
+}
+
+// String describes the document in a line; it is empty for none.
+func (document NoteDocument) String() string {
+	if document.Digest == "" {
+		return ""
+	}
+	files := "1 file"
+	if document.Files != 1 {
+		files = fmt.Sprintf("%d files", document.Files)
+	}
+	return fmt.Sprintf("Document: %s (%s, %s)", document.Entry, files, FormatNoteBytes(document.Bytes))
+}
+
+// FormatNoteBytes is a document's size for display.
+func FormatNoteBytes(size int64) string {
+	switch {
+	case size >= 1<<20:
+		return fmt.Sprintf("%.1f MiB", float64(size)/(1<<20))
+	case size >= 1<<10:
+		return fmt.Sprintf("%.1f KiB", float64(size)/(1<<10))
+	}
+	return fmt.Sprintf("%d B", size)
 }
 
 // FormatRunNote describes a note for display: when it was written, the job

@@ -2692,6 +2692,43 @@ static export has no Notes button; its run pages show their run's notes. Impleme
 [web_app_notes.js](../internal/webui/assets/web_app_notes.js); covered by
 [conformance/05-web/notes_test.go](../conformance/05-web/notes_test.go) and the tests of those packages.
 
+**WEB-115** A note (WEB-114) may hold a document or a link instead of text, or beside it. `rotari notes add` and `update`
+take `--from PATH` or `--url URL`, not both, and each takes the place of the other; `TEXT` may then be left out. A link is
+an absolute `http` or `https` address without a user name or password.
+
+`--from` copies a regular file, or a directory entered at `index.html`, `index.htm`, or `index.md`, the first it has. Files
+and directories whose names start with `.` are left out. A symbolic link or special file in the directory, a directory
+without an entry, more than 2000 files, and more than 50 MiB are errors, and no note is saved. The copy is in
+`note-documents/DIGEST/` beside the notes file that records it, where the digest comes from the paths and bytes of its
+files, so it never changes: each revision keeps its own document, the same document is kept once, and updating a note to
+the document it has adds no revision. Nothing removes a copy but deleting its run or basedir. The note's `document` has
+`digest`, `entry`, `files`, and `bytes`. `notes show` prints the copy's directory (`directory` in JSON). `add` and `update`
+warn, on stderr and as `warnings` in JSON, of files that a page names and the document lacks, of addresses from the top of
+the site, of what a page loads from the network, and of hidden files left out; the search is textual and may miss some.
+A run's recovery evidence (SAFE-16) does not count documents.
+
+`GET /api/note-document?page=KEY&id=ID`, with `revision` for an earlier one, answers `{"entry", "bytes", "files", "base"}`.
+`base` is `/_note_files/TICKET/`, under which each file has the address of its path. The ticket opens that document only,
+for `GET` and `HEAD`, without a sign-in, for at most 12 hours, until the server stops or a user signs out; it is needed
+because a browser sends the sign-in cookie with none of the requests of a sandboxed page. Every file is answered with
+`Referrer-Policy: no-referrer`, `nosniff`, and a policy that runs its scripts in a sandbox with an origin of their own, so
+they reach neither rotari's pages nor its API, and that loads nothing from another origin. A PDF has a policy without the
+sandbox, in which browsers show none, that allows no script. A path that leaves the document, also through a symbolic link
+put in place of its directory, is not served.
+
+`/note/?page=KEY&id=ID` shows a note with its document: HTML in the sandboxed frame, Markdown rendered as WEB-28 says with
+its relative links and images, and PDF, images, audio, video, tables, and text. The file on screen is in the address after
+`#`. A link in the frame that leaves the document's pages is opened by the page around it, in a new tab and only on a
+user's click. Every HTML page gets `note_frame.js` before its own scripts, which does that and gives pages a
+`localStorage` and `sessionStorage` that last as long as the page, since a sandboxed page has none. The Notes dialog, its
+revisions, and a run page link a document to that page; a static export names it and says that it is not there. The Web UI
+adds no document. Implemented in [internal/notes/document.go](../internal/notes/document.go),
+[internal/notes/references.go](../internal/notes/references.go),
+[internal/webui/note_documents.go](../internal/webui/note_documents.go),
+[note_page.js](../internal/webui/assets/note_page.js), and [note_frame.js](../internal/webui/assets/note_frame.js); covered
+by [conformance/05-web/note_documents_test.go](../conformance/05-web/note_documents_test.go) and the tests of those
+packages.
+
 **WEB-72** A save with `seen` marks every stored ID in `seen` omitted from `notes` as deleted on that page. A later save with
 `seen` cannot restore a deleted ID, even if an older browser still sends the note; the server's answer omits it, and
 the open page removes it after that successful answer. A save without `seen` still replaces the page, and records

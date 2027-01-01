@@ -69,6 +69,23 @@ func TestMCPAgentNotesOnARunAndAnAttempt(t *testing.T) {
 		t.Fatalf("note on the attempt: %q %+v", message, onAttempt)
 	}
 	ref := baseDirRef(t, session, "p1")
+	var pages struct {
+		changed
+		Warnings []string `json:"warnings"`
+	}
+	document := []map[string]any{{"path": "index.md", "text": "# Sweep\n[a](a.html) ![b](b.png)"}, {"path": "a.html", "text": "<p>a"}}
+	if message := session.call("rotari_notes_add", map[string]any{"basedir_ref": ref, "files": document}, &pages); message != "" || len(pages.Warnings) != 1 || !strings.Contains(pages.Warnings[0], "b.png") {
+		t.Fatalf("note with files: %q %+v", message, pages)
+	}
+	if shown := e.MustRotari("notes", "show", pages.Note.ID).Stdout; !strings.Contains(shown, "Document: index.md (2 files") {
+		t.Errorf("notes show of a document:\n%s", shown)
+	}
+	if message := session.call("rotari_notes_update", map[string]any{"basedir_ref": ref, "id": pages.Note.ID, "files": []map[string]any{{"path": "../index.md", "text": "x"}}}, nil); message == "" {
+		t.Error("a file outside its document was accepted")
+	}
+	if message := session.call("rotari_notes_remove", map[string]any{"basedir_ref": ref, "id": pages.Note.ID}, nil); message != "" {
+		t.Fatal(message)
+	}
 	if message := session.call("rotari_notes_add", map[string]any{"basedir_ref": ref, "project": "p1", "text": "overview"}, &onPage); message != "" || onPage.Page != "project/p1" {
 		t.Fatalf("note on the project's page: %q %+v", message, onPage)
 	}

@@ -29,7 +29,9 @@ type notesAddToolInput struct {
 	pageNotesPlace
 	Project string `json:"project,omitempty" jsonschema:"put the note on this project's page when page is not given; without both, on /"`
 	Title   string `json:"title,omitempty" jsonschema:"the note's title, one line"`
-	Text    string `json:"text" jsonschema:"the note in Markdown, kept as given (newlines too); at most 4000 characters"`
+	From    string `json:"from,omitempty" jsonschema:"a file (Markdown, HTML, PDF, an image, a table), or a directory with an index.html or index.md, to copy into the note, as a path on the MCP server host; the Web UI opens it"`
+	URL     string `json:"url,omitempty" jsonschema:"an http(s) page elsewhere that the note links to; not with from"`
+	Text    string `json:"text,omitempty" jsonschema:"the note in Markdown, kept as given (newlines too); at most 4000 characters; needed without from and url"`
 }
 
 type stickiesAddToolInput struct {
@@ -50,6 +52,8 @@ type notesUpdateToolInput struct {
 	pageNoteID
 	Title *string `json:"title,omitempty" jsonschema:"the new title, or empty to remove it; without it the title stays"`
 	Text  *string `json:"text,omitempty" jsonschema:"the new text, replacing the old; without it the text stays"`
+	From  string  `json:"from,omitempty" jsonschema:"a file (Markdown, HTML, PDF, an image, a table), or a directory with an index.html or index.md, to copy into the note in place of its document or link, as a path on the MCP server host; the Web UI opens it"`
+	URL   string  `json:"url,omitempty" jsonschema:"an http(s) page elsewhere that the note links to; not with from"`
 }
 
 type pageNoteTextToolInput struct {
@@ -112,28 +116,40 @@ func addPageNoteCLITools(server *mcpsdk.Server, lookup func(string) (CLICommand,
 	}
 
 	addCLITool(server, "notes_list", "List the notes on Web UI pages, runs, and job attempts, as rotari notes list does, most recently updated first, with their IDs. Changes nothing.", pageNotesListToolInput{}, list("notes"))
-	addCLITool(server, "notes_add", "Add a note in Markdown to a Web UI page, a run, or one job attempt, as rotari notes add does: what a result showed, or why a run was made. show and lineage list a run's. Returns the note with its ID. If the outcome is unknown, check notes_list before calling again, or the note is added twice.", notesAddToolInput{}, func(ctx context.Context, input notesAddToolInput) cliCallOutput {
-		if strings.TrimSpace(input.Text) == "" {
+	addCLITool(server, "notes_add", "Add a note to a Web UI page, a run, or one job attempt, as rotari notes add does: what a result showed, or why a run was made, in Markdown, or a page of results or a directory of them (from), which the user opens in the Web UI. The answer's warnings say what of it will not show there. show and lineage list a run's. Returns the note with its ID. If the outcome is unknown, check notes_list before calling again, or the note is added twice.", notesAddToolInput{}, func(ctx context.Context, input notesAddToolInput) cliCallOutput {
+		if input.From != "" && input.URL != "" {
+			return cliInputError("from cannot be combined with url")
+		}
+		if strings.TrimSpace(input.Text) == "" && input.From == "" && input.URL == "" {
 			return cliInputError("text must not be empty")
 		}
 		return call(ctx, "notes", "add", input.pageNotesPlace, func(args *cliArguments) {
 			args.Value("project-name", input.Project)
 			args.Value("title", input.Title)
-			args.Positional(input.Text)
+			args.Value("from", input.From)
+			args.Value("url", input.URL)
+			if input.Text != "" {
+				args.Positional(input.Text)
+			}
 		})
 	})
-	addCLITool(server, "notes_update", "Replace the text, the title, or both of a note, found by its ID, as rotari notes update does. What it said before is kept as an earlier revision.", notesUpdateToolInput{}, func(ctx context.Context, input notesUpdateToolInput) cliCallOutput {
+	addCLITool(server, "notes_update", "Replace the text, the title, the document, or the link of a note, found by its ID, as rotari notes update does. What it said before is kept as an earlier revision.", notesUpdateToolInput{}, func(ctx context.Context, input notesUpdateToolInput) cliCallOutput {
 		if input.ID == "" {
 			return cliInputError("id is required; notes_list shows the notes and their IDs")
 		}
-		if input.Title == nil && input.Text == nil {
-			return cliInputError("give a new title or text")
+		if input.From != "" && input.URL != "" {
+			return cliInputError("from cannot be combined with url")
 		}
-		if input.Text != nil && strings.TrimSpace(*input.Text) == "" {
+		if input.Title == nil && input.Text == nil && input.From == "" && input.URL == "" {
+			return cliInputError("give a new title, text, from, or url")
+		}
+		if input.Text != nil && strings.TrimSpace(*input.Text) == "" && input.From == "" && input.URL == "" {
 			return cliInputError("text must not be empty")
 		}
 		return call(ctx, "notes", "update", input.pageNotesPlace, func(args *cliArguments) {
 			args.Given("title", input.Title)
+			args.Value("from", input.From)
+			args.Value("url", input.URL)
 			words := []string{input.ID}
 			if input.Text != nil {
 				words = append(words, *input.Text)

@@ -21,6 +21,10 @@ import (
 // appending.
 const NotesFileName = "notes.jsonl"
 
+// NoteDocumentsDirName is the directory beside a notes file that holds its
+// documents, each in a directory named by model.NoteDocument.Digest.
+const NoteDocumentsDirName = "note-documents"
+
 // AppendNoteRecord adds record to the notes file in dir. Each is written with
 // one append, so records added at the same time do not interleave.
 func AppendNoteRecord(dir string, record model.NoteRecord) error {

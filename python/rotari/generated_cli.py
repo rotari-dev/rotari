@@ -2740,6 +2740,29 @@ CLI_SCHEMA: dict[str, Any] = {
                 },
                 {
                     "command_line_only": True,
+                    "description": "with add and update, copy in a file, such as "
+                    "a report in Markdown, HTML, or PDF, or a "
+                    "directory of pages entered at index.html or "
+                    "index.md, with the images and other files "
+                    "they name; the Web UI opens the copy, which "
+                    "later changes to PATH do not reach. Hidden "
+                    "files are left out, and at most 2000 files "
+                    "and 50 MiB are taken. TEXT may then be left "
+                    "out",
+                    "name": "from",
+                    "value_name": "PATH",
+                },
+                {
+                    "command_line_only": True,
+                    "description": "with add and update, link the note to a page "
+                    "elsewhere, such as a tracker's (http or "
+                    "https); cannot be combined with --from. TEXT "
+                    "may then be left out",
+                    "name": "url",
+                    "value_name": "URL",
+                },
+                {
+                    "command_line_only": True,
                     "description": "with show, print what the note said at "
                     "revision N, counted from 1, instead of now",
                     "name": "revision",
@@ -2779,19 +2802,22 @@ CLI_SCHEMA: dict[str, Any] = {
                     "name": "list",
                 },
                 {
-                    "description": "print the note with ID; --json adds "
+                    "description": "print the note with ID, and where the "
+                    "files of its document are; --json adds "
                     "every earlier revision",
                     "name": "show",
                 },
                 {
-                    "description": "put a note with TEXT on a page, a run, "
-                    "or an attempt",
+                    "description": "put a note with TEXT, a document "
+                    "(--from), or a link (--url) on a page, "
+                    "a run, or an attempt",
                     "name": "add",
                 },
                 {
-                    "description": "replace the text, the title, or both "
-                    "of the note with ID; what it said "
-                    "stays readable with show --revision",
+                    "description": "replace the text, the title, the "
+                    "document, or the link of the note with "
+                    "ID; what it said stays readable with "
+                    "show --revision",
                     "name": "update",
                 },
                 {

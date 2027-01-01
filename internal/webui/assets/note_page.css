@@ -1,0 +1,180 @@
+/* The page of one note (note_page.js). Colours come from web_tokens.css. */
+* {
+  box-sizing: border-box;
+}
+html,
+body {
+  height: 100%;
+}
+body {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 14px;
+}
+[hidden] {
+  display: none !important;
+}
+a {
+  color: var(--link);
+}
+a:hover {
+  color: var(--link-hover);
+}
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+.note-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+}
+.note-header h1 {
+  margin: 0;
+  font-size: 16px;
+  overflow-wrap: anywhere;
+}
+.note-back {
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.note-meta {
+  flex: 1;
+  color: var(--text-2);
+  font-size: 12px;
+}
+.note-header select {
+  font: inherit;
+  color: inherit;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  padding: 2px 6px;
+}
+.note-files {
+  position: relative;
+}
+.note-files summary {
+  cursor: pointer;
+}
+.note-files nav {
+  position: absolute;
+  z-index: 1;
+  right: 0;
+  display: flex;
+  flex-direction: column;
+  width: max-content;
+  max-width: min(480px, 90vw);
+  max-height: 70vh;
+  overflow: auto;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  box-shadow: var(--shadow-pop);
+}
+.note-files nav a {
+  padding: 4px 8px;
+  border-radius: 6px;
+  color: var(--text);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.note-files nav a:hover,
+.note-files nav a[aria-current] {
+  background: var(--surface-2);
+}
+.note-problem {
+  margin: 12px 16px;
+  color: var(--sticky-error);
+  overflow-wrap: anywhere;
+}
+.note-summary {
+  flex: none;
+  max-height: 30vh;
+  overflow: auto;
+  padding: 4px 16px;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.note-only-text .note-summary {
+  max-height: none;
+  border: 0;
+}
+.note-main {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+.note-main > iframe,
+.note-pdf > iframe {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+.note-pdf {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+.note-pdf > iframe {
+  flex: 1;
+}
+.note-pdf p {
+  margin: 6px 16px;
+}
+.note-main > article {
+  padding: 8px 24px 40px;
+  overflow-wrap: anywhere;
+}
+.note-body,
+.note-only-text .note-summary {
+  width: 100%;
+  max-width: 900px;
+  margin: 0 auto;
+  line-height: 1.65;
+}
+.note-main figure {
+  margin: 16px;
+}
+.note-main :is(img, video) {
+  max-width: 100%;
+  height: auto;
+}
+.note-main pre,
+.note-summary pre {
+  overflow: auto;
+  padding: 10px;
+  border-radius: 6px;
+  background: var(--code-bg);
+}
+.note-main code,
+.note-summary code {
+  font-family: var(--font-mono);
+}
+.markdown-table {
+  overflow-x: auto;
+}
+table {
+  border-collapse: collapse;
+}
+:is(th, td) {
+  padding: 4px 10px;
+  border: 1px solid var(--line);
+  text-align: left;
+}
+blockquote {
+  margin: 0.6em 0;
+  padding-left: 1em;
+  border-left: 3px solid var(--line);
+  color: var(--text-2);
+}

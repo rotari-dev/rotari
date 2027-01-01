@@ -52,6 +52,9 @@ type AuthOptions struct {
 	OnSignOut []func()
 	// Ports signs a browser in to a relayed port; nil without a terminal.
 	Ports *PortRelay
+	// NoteFiles lets a request with a document's ticket through to that
+	// document's files; nil where none are served.
+	NoteFiles *NoteFiles
 }
 
 type sessionDecision string
@@ -138,6 +141,10 @@ func WithAuthToken(next http.Handler, token string, options AuthOptions) http.Ha
 	return http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		if request.URL.Path == webLoginPath {
 			handleWebLogin(writer, request, token, sessions, options.Recorder)
+			return
+		}
+		if options.NoteFiles.admits(request) {
+			next.ServeHTTP(writer, request)
 			return
 		}
 

@@ -77,6 +77,9 @@ type Options struct {
 	// Ports opens ports from the terminal panel; set with Terminal. Its Handler
 	// goes around the server's.
 	Ports *PortRelay
+	// NoteFiles holds the tickets that open notes' documents; the live server
+	// makes its own when nil.
+	NoteFiles *NoteFiles
 	// Scheduler is set when rotari web runs with --allow-exec: it does the
 	// periodic work, the scheduled queues and host probes of the listed state directories
 	// and the checks of Clusters.
@@ -162,6 +165,9 @@ func (s site) environments() []web.EnvironmentDefinition {
 func newSite(options Options) site {
 	if options.WorkspaceDir == "" {
 		options.WorkspaceDir, _ = os.Getwd()
+	}
+	if options.NoteFiles == nil {
+		options.NoteFiles = NewNoteFiles()
 	}
 	registered := &registeredBaseDirs{dirs: options.BaseDirs, reload: options.ReloadBaseDirs}
 	return site{Options: options, registered: registered, shellTableViews: newShellTableViews(), usageCache: newUsageCache(), runLinks: newRunLinksCache(), sourceGraphs: newSourceCache[web.SourceGraph](), sourceLinks: newSourceCache[web.SourceLinks](), startedAt: time.Now()}

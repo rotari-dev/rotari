@@ -113,6 +113,11 @@ func recoveryRevision(paths state.ProjectPaths, runID string) (string, error) {
 			if err != nil {
 				return err
 			}
+			if entry.IsDir() && rel == state.NoteDocumentsDirName {
+				// Documents of the run's notes say nothing of its execution, and
+				// one may be added at any time.
+				return filepath.SkipDir
+			}
 			if entry.IsDir() {
 				_, _ = hash.Write([]byte("dir:" + filepath.ToSlash(rel) + "\n"))
 				return nil

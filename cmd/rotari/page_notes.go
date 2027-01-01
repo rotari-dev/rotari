@@ -265,6 +265,10 @@ type pageNoteJSON struct {
 	Note    any    `json:"note"`
 	// Revisions is set by notes show.
 	Revisions any `json:"revisions,omitempty"`
+	// Directory is where the files of the document that notes show prints are.
+	Directory string `json:"directory,omitempty"`
+	// Warnings is set by notes add and update: what of a document will not show.
+	Warnings []string `json:"warnings,omitempty"`
 	// Notified is set by stickies add: whether --notify added the inbox entry.
 	Notified *bool `json:"notified,omitempty"`
 }

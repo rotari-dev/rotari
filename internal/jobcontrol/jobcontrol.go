@@ -92,7 +92,7 @@ func (controller Controller) prepareControlTargets(runDir string, jobIDs []strin
 			return nil, err
 		}
 		for _, entry := range entries {
-			if entry.IsDir() {
+			if state.IsJobDirEntry(entry) {
 				targetIDs = append(targetIDs, entry.Name())
 			}
 		}

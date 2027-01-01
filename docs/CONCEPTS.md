@@ -41,6 +41,7 @@ that has started:
         ├── context.json       # execution context and config snapshot paths
         ├── sources.json       # git or jj revision the executed jobs ran from
         ├── notes.jsonl        # notes on the run and its jobs, appended only
+        ├── note-documents/    # documents copied into those notes
         ├── heartbeat.json     # rewritten every 30 s by the run's coordinator while it is active
         ├── cancels.jsonl      # each cancel request: who asked, which jobs, what happened, appended only
         ├── stale_lock_removed.json  # which command removed the lock of a run whose coordinator looked dead

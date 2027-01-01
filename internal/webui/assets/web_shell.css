@@ -3028,6 +3028,16 @@ html.terminal-open .output-panel.terminal-launch {
   border: 1px solid var(--line);
   text-align: left;
 }
+.note-attachment {
+  overflow-wrap: anywhere;
+}
+.note-document {
+  font-weight: 600;
+}
+.note-document-size {
+  color: var(--text-2);
+  font-size: 12px;
+}
 .note-form {
   display: flex;
   flex-direction: column;

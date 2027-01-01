@@ -605,9 +605,9 @@ Usage: `rotari notes [TEXT | ID [TEXT]]`
 | Subcommand | Description |
 | --- | --- |
 | `list` | list the notes of every page, or of one page, read-only |
-| `show` | print the note with ID; --json adds every earlier revision |
-| `add` | put a note with TEXT on a page, a run, or an attempt |
-| `update` | replace the text, the title, or both of the note with ID; what it said stays readable with show --revision |
+| `show` | print the note with ID, and where the files of its document are; --json adds every earlier revision |
+| `add` | put a note with TEXT, a document (--from), or a link (--url) on a page, a run, or an attempt |
+| `update` | replace the text, the title, the document, or the link of the note with ID; what it said stays readable with show --revision |
 | `append` | add TEXT on a new line to the note with ID |
 | `remove` | take the note with ID off its page; its record stays in the notes file |
 
@@ -618,6 +618,8 @@ Usage: `rotari notes [TEXT | ID [TEXT]]`
 | `-p` / `--project-name` | `NAME` | `ROTARI_PROJECT_NAME` | with add, put the note on the project's page, project/NAME, when --page is not given |
 | `--page` | `PAGE` | `CLI only` | the Web UI page, such as /, project/NAME, or project/NAME/run/RUN_ID, or a run ID, or an attempt ID for the notes on that attempt: with list, only its notes; with add, where the note goes (without it, the project's page when a project name is given, or else /); with the others, look for the note only there (needed when its ID is on more than one page) |
 | `--title` | `TITLE` | `CLI only` | with add and update, the note's title, one line; empty for none |
+| `--from` | `PATH` | `CLI only` | with add and update, copy in a file, such as a report in Markdown, HTML, or PDF, or a directory of pages entered at index.html or index.md, with the images and other files they name; the Web UI opens the copy, which later changes to PATH do not reach. Hidden files are left out, and at most 2000 files and 50 MiB are taken. TEXT may then be left out |
+| `--url` | `URL` | `CLI only` | with add and update, link the note to a page elsewhere, such as a tracker's (http or https); cannot be combined with --from. TEXT may then be left out |
 | `--revision` | `N` | `CLI only` | with show, print what the note said at revision N, counted from 1, instead of now |
 | `--search` | `TEXT` | `CLI only` | with list, only the notes whose title or text contains every word of TEXT, ignoring case |
 | `--all-basedirs` | `` | `CLI only` | with list, the notes of every known state directory (the registered ones and the default one), each under its path; cannot be combined with --basedir |

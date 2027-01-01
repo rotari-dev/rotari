@@ -755,7 +755,7 @@ func TestCLIPageNoteToolsRunTheirSubcommand(t *testing.T) {
 		{"notes_add", map[string]any{"page": "run-1", "text": " \n"}, nil, false, "text must not be empty"},
 		{"notes_update", map[string]any{"id": "-i", "text": text}, []string{"notes", "update", "--json", "--", "-i", text}, true, ""},
 		{"notes_update", map[string]any{"id": "n1", "title": ""}, []string{"notes", "update", "--json", "--title=", "--", "n1"}, true, ""},
-		{"notes_update", map[string]any{"id": "n1"}, nil, false, "give a new title or text"},
+		{"notes_update", map[string]any{"id": "n1"}, nil, false, "give a new title, text, from, or url"},
 		{"notes_update", map[string]any{"id": "n1", "title": "t", "text": " "}, nil, false, "text must not be empty"},
 		{"notes_update", map[string]any{"id": "", "text": "x"}, nil, false, "id is required; notes_list shows the notes and their IDs"},
 		{"notes_append", map[string]any{"id": "-i", "text": text}, []string{"notes", "append", "--json", "--", "-i", text}, true, ""},

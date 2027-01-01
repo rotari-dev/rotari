@@ -3763,6 +3763,7 @@ function runNotesHTML(run) {
           '</div><div class="run-note-body">' +
           (note.title ? "<h3>" + esc(note.title) + "</h3>" : "") +
           renderMarkdown(note.text) +
+          noteAttachmentHTML(note, notesPageKey()) +
           "</div></div>",
       )
       .join("") +

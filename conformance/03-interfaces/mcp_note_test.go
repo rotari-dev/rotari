@@ -2,6 +2,8 @@ package interfaces
 
 import (
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -76,6 +78,17 @@ func TestMCPCLINotesOnARunAnAttemptAndAPage(t *testing.T) {
 	if got := call("notes_update", map[string]any{"id": onProject.Result.Note.ID, "text": "two runs"}); got.Result.Note.Text != "two runs" || got.Result.Note.Revision != 2 {
 		t.Errorf("notes_update = %+v", got)
 	}
+	if err := os.WriteFile(filepath.Join(workdir, "report.html"), []byte("<p>report"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := call("notes_update", map[string]any{"id": onProject.Result.Note.ID, "from": "report.html"}); got.Result.Note.Revision != 3 || got.Result.Note.Text != "two runs" {
+		t.Errorf("notes_update with from = %+v", got)
+	}
+	linked := call("notes_add", map[string]any{"url": "https://example.com/run"})
+	if shown := e.MustRotari("notes", "show", linked.Result.Note.ID).Stdout; !strings.Contains(shown, "https://example.com/run") {
+		t.Errorf("notes show of a link:\n%s", shown)
+	}
+	call("notes_remove", map[string]any{"id": linked.Result.Note.ID})
 	code, stdout, stderr = mcpCLICall(t, e, workdir, "notes_list", map[string]any{"search": "TWO runs"}, "--json")
 	if code != 0 || !strings.Contains(stdout, onProject.Result.Note.ID) || strings.Contains(stdout, onRun.Result.Note.ID) {
 		t.Errorf("notes_list: exit %d stdout=%q stderr=%q", code, stdout, stderr)

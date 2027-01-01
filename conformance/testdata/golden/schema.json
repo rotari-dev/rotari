@@ -1586,6 +1586,14 @@
           "value_name": "TITLE"
         },
         {
+          "name": "from",
+          "value_name": "PATH"
+        },
+        {
+          "name": "url",
+          "value_name": "URL"
+        },
+        {
           "name": "revision",
           "value_name": "N"
         },

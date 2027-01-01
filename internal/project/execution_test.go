@@ -188,6 +188,41 @@ func TestRecoveryRevisionIncludesCarriedOriginEvidence(t *testing.T) {
 	}
 }
 
+// A document added to a run's notes changes neither the evidence of its
+// execution nor whether it can be repaired.
+func TestRecoveryIgnoresNoteDocuments(t *testing.T) {
+	paths := repairFixture(t)
+	before, err := recoveryRevision(paths, repairRunID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	runDir := filepath.Join(paths.RunsDir, repairRunID)
+	if err := state.WriteJSON(filepath.Join(runDir, state.NoteDocumentsDirName, "0123", "sub", "job.json"), map[string]any{"pid": 1}); err != nil {
+		t.Fatal(err)
+	}
+	after, err := recoveryRevision(paths, repairRunID)
+	if err != nil || before != after {
+		t.Errorf("recovery revision = %q, %v, want %q", after, err, before)
+	}
+	inventory := &repairInventory{paths: paths, store: state.NewStore(0o755, 0o644)}
+	entries, err := os.ReadDir(runDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	jobs := map[string]bool{}
+	for _, entry := range entries {
+		if state.IsJobDirEntry(entry) {
+			jobs[entry.Name()] = true
+		}
+	}
+	if jobs[state.NoteDocumentsDirName] {
+		t.Error("the documents are listed as a job")
+	}
+	if err := inventory.validateDirectories(repairRunID, jobs); err != nil {
+		t.Errorf("repair refuses the run: %v", err)
+	}
+}
+
 func TestRecoveryRevisionIncludesCoordinatorOwnership(t *testing.T) {
 	paths := repairFixture(t)
 	runDir := filepath.Join(paths.RunsDir, repairRunID)

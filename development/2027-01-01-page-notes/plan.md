@@ -1,8 +1,8 @@
 # Plan: Notes on every page, as pages an agent writes
 
 Created: 2027-01-01
-Status: active. Phase 1 is implemented.
-Remaining: phases 2 to 4.
+Status: active. Phases 1 and 2 are implemented.
+Remaining: phases 3 and 4.
 
 Related: [sticky notes](../2026-11-18-sticky-notes/plan.md),
 [experiment reports](../2026-12-11-experiment-reports/plan.md),
@@ -76,7 +76,26 @@ Phase 1, 2027-01-01. Contracts: RUN-16, WEB-114, WEB-71, MCP-18, MCP-19, MCP-22,
 - Found on the way: a page's stickies are not found by the browser when its name is not ASCII
   ([ISSUES.md](../ISSUES.md)).
 
+Phase 2, 2027-01-02. Contract: WEB-115.
+
+- **The frame's requests carry no session cookie.** Tried in Chrome and Firefox with a `SameSite=Strict` cookie: the
+  frame's own page came with it, and its images, styles, fonts, modules, and `fetch` without it. So files have
+  addresses with a ticket, as this plan expected. Safari was not tried.
+- **Nothing is loaded from the network.** Plots that take their library from a CDN then show nothing, so `add` and
+  `update` warn of it. An allowed origin would let a page written by an agent send out what it holds.
+- **`localStorage` throws in such a frame**, which stops the scripts of MkDocs Material, so pages get one in memory.
+- A document is named by a digest of its files. Nothing removes an old one, as no revision is ever removed.
+- The documents of a run are in its directory beside those of its jobs, so every place that lists jobs by directory
+  goes through `state.IsJobDirEntry`. Without it, `unlock` refused to repair a run that had a document.
+- The agent MCP profile takes files by their text, not by a path, since it shows and takes no path of the host.
+- Tables are shown by the note's page itself, not by the Table viewer, which opens artifacts.
+- The Web UI edits a note's title and text and adds no document.
+
 ## Not planned
+
+- Documents in a static export, which names them. A published report would need its files copied and the sandbox
+  set by the page alone.
+- Search inside documents.
 
 - Notes in a static export, other than a run's, which it already holds.
 - An inbox message with a note (`stickies add --notify` has one). Reconsider with phase 2.

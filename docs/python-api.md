@@ -466,8 +466,8 @@ Run failed and unfinished jobs; with --job-id, run those jobs; jobs that depend 
 ```python
 Rotari.notes(*, page: rotari.client.Run | str | None = None, search: str | None = None, all_basedirs: bool = False, config: str | None = None) -> dict[str, object]
 Rotari.show_note(note_id: str, *, page: rotari.client.Run | str | None = None, config: str | None = None) -> dict[str, object]
-Rotari.add_note(text: str, *, page: rotari.client.Run | str | None = None, title: str | None = None, config: str | None = None) -> dict[str, object]
-Rotari.update_note(note_id: str, text: str | None = None, *, title: str | None = None, page: rotari.client.Run | str | None = None, config: str | None = None) -> dict[str, object]
+Rotari.add_note(text: str | None = None, *, page: rotari.client.Run | str | None = None, title: str | None = None, document: str | os.PathLike[str] | None = None, url: str | None = None, config: str | None = None) -> dict[str, object]
+Rotari.update_note(note_id: str, text: str | None = None, *, title: str | None = None, document: str | os.PathLike[str] | None = None, url: str | None = None, page: rotari.client.Run | str | None = None, config: str | None = None) -> dict[str, object]
 Rotari.append_note(note_id: str, text: str, *, page: rotari.client.Run | str | None = None, config: str | None = None) -> dict[str, object]
 Rotari.remove_note(note_id: str, *, page: rotari.client.Run | str | None = None, config: str | None = None) -> dict[str, object]
 ```
@@ -479,6 +479,8 @@ Keep notes in Markdown on Web UI pages, runs, and job attempts: why a run was ma
 | `config` | `str` | config file to use |
 | `page` | `str` | the Web UI page, such as /, project/NAME, or project/NAME/run/RUN_ID, or a run ID, or an attempt ID for the notes on that attempt: with list, only its notes; with add, where the note goes (without it, the project's page when a project name is given, or else /); with the others, look for the note only there (needed when its ID is on more than one page) |
 | `title` | `str` | with add and update, the note's title, one line; empty for none |
+| `from` | `str` | with add and update, copy in a file, such as a report in Markdown, HTML, or PDF, or a directory of pages entered at index.html or index.md, with the images and other files they name; the Web UI opens the copy, which later changes to PATH do not reach. Hidden files are left out, and at most 2000 files and 50 MiB are taken. TEXT may then be left out |
+| `url` | `str` | with add and update, link the note to a page elsewhere, such as a tracker's (http or https); cannot be combined with --from. TEXT may then be left out |
 | `revision` | `str` | with show, print what the note said at revision N, counted from 1, instead of now |
 | `search` | `str` | with list, only the notes whose title or text contains every word of TEXT, ignoring case |
 | `all_basedirs` | `bool` | with list, the notes of every known state directory (the registered ones and the default one), each under its path; cannot be combined with --basedir |

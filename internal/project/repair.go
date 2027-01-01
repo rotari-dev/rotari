@@ -216,6 +216,10 @@ func (inventory *repairInventory) validateDirectories(runID string, expanded map
 		if (!entry.IsDir() && entry.Type()&os.ModeSymlink == 0) || expanded[entry.Name()] {
 			continue
 		}
+		if entry.Name() == state.NoteDocumentsDirName && entry.IsDir() {
+			// Documents of the run's notes are not executions either.
+			continue
+		}
 		if entry.Name() == "configs" && entry.IsDir() {
 			context, err := state.LoadContext(inventory.store, filepath.Join(inventory.paths.RunsDir, runID))
 			if err != nil {

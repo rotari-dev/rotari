@@ -363,6 +363,7 @@ func notesWithoutPaths(notes []model.Note) []model.Note {
 	shown := make([]model.Note, len(notes))
 	for index, note := range notes {
 		note.Title, note.Text = report.RedactPatterns(note.Title), report.RedactPatterns(note.Text)
+		note.URL, note.Document.Entry = report.RedactPatterns(note.URL), report.RedactPatterns(note.Document.Entry)
 		shown[index] = note
 	}
 	return shown

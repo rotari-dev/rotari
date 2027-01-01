@@ -503,13 +503,15 @@ func serveWeb(flags webCommandFlags, baseDir string, options webui.Options) int 
 		defer stop()
 		scheduler = started
 	}
+	noteFiles := webui.NewNoteFiles()
+	registries[0].NoteFiles = noteFiles
 	handler := webui.Handler(registries[0], registries[1:]...)
 	if flags.authToken != "" {
-		var onSignOut []func()
+		onSignOut := []func(){noteFiles.SignOut}
 		if options.Terminal != nil {
 			onSignOut = append(onSignOut, options.Terminal.EndAll, options.Ports.SignOut)
 		}
-		handler = webui.WithAuthToken(handler, flags.authToken, webui.AuthOptions{Recorder: webLog, OnSignOut: onSignOut, Ports: options.Ports})
+		handler = webui.WithAuthToken(handler, flags.authToken, webui.AuthOptions{Recorder: webLog, OnSignOut: onSignOut, Ports: options.Ports, NoteFiles: noteFiles})
 	}
 	// Every state-changing request, whatever the flags; launching and the
 	// terminal check every request.

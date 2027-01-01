@@ -4,6 +4,11 @@
 // Every piece of text is escaped first, and a link keeps only an http(s)
 // target, so text written by a job or an agent cannot add markup or script.
 // Syntax it does not cover stays visible as text.
+//
+// The Markdown of a note's document also names files beside it. Its page gives
+// links, whose image(target) and page(target) answer the address of a relative
+// target, or "" for one that is not in the document; images and relative links
+// stay text without it.
 const markdownPreviewByteLimit = 2 * 1024 * 1024;
 
 function escapeMarkdownText(value) {
@@ -16,13 +21,13 @@ function escapeMarkdownText(value) {
   );
 }
 
-function renderMarkdown(source) {
+function renderMarkdown(source, links) {
   const lines = String(source || "")
     .replace(/\r\n?/g, "\n")
     .split("\n");
-  return renderMarkdownBlocks(lines);
+  return renderMarkdownBlocks(lines, links);
 }
-function renderMarkdownBlocks(lines) {
+function renderMarkdownBlocks(lines, links) {
   const html = [];
   let index = 0;
   const isTableDivider = (line) =>
@@ -60,7 +65,7 @@ function renderMarkdownBlocks(lines) {
         "<h" +
           level +
           ">" +
-          renderMarkdownInline(heading[2]) +
+          renderMarkdownInline(heading[2], links) +
           "</h" +
           level +
           ">",
@@ -85,7 +90,7 @@ function renderMarkdownBlocks(lines) {
       html.push(
         '<div class="markdown-table"><table><thead><tr>' +
           header
-            .map((cell) => "<th>" + renderMarkdownInline(cell) + "</th>")
+            .map((cell) => "<th>" + renderMarkdownInline(cell, links) + "</th>")
             .join("") +
           "</tr></thead><tbody>" +
           rows
@@ -96,7 +101,7 @@ function renderMarkdownBlocks(lines) {
                   .map(
                     (_, column) =>
                       "<td>" +
-                      renderMarkdownInline(row[column] || "") +
+                      renderMarkdownInline(row[column] || "", links) +
                       "</td>",
                   )
                   .join("") +
@@ -112,7 +117,7 @@ function renderMarkdownBlocks(lines) {
       while (index < lines.length && /^\s*>/.test(lines[index]))
         quoted.push(lines[index++].replace(/^\s*>\s?/, ""));
       html.push(
-        "<blockquote>" + renderMarkdownBlocks(quoted) + "</blockquote>",
+        "<blockquote>" + renderMarkdownBlocks(quoted, links) + "</blockquote>",
       );
       continue;
     }
@@ -148,8 +153,8 @@ function renderMarkdownBlocks(lines) {
             .map((body) => {
               const inner =
                 body.length === 1
-                  ? renderMarkdownInline(body[0])
-                  : renderMarkdownBlocks(body).replace(
+                  ? renderMarkdownInline(body[0], links)
+                  : renderMarkdownBlocks(body, links).replace(
                       /^<p>([\s\S]*?)<\/p>/,
                       "$1",
                     );
@@ -175,7 +180,9 @@ function renderMarkdownBlocks(lines) {
     )
       paragraph.push(lines[index++].trim());
     if (!paragraph.length) paragraph.push(lines[index++].trim());
-    html.push("<p>" + renderMarkdownInline(paragraph.join("\n")) + "</p>");
+    html.push(
+      "<p>" + renderMarkdownInline(paragraph.join("\n"), links) + "</p>",
+    );
   }
   return html.join("\n");
 }
@@ -196,7 +203,7 @@ function splitMarkdownRow(line) {
   cells.push(cell.trim());
   return cells;
 }
-function renderMarkdownInline(text) {
+function renderMarkdownInline(text, links) {
   let html = "";
   let index = 0;
   while (index < text.length) {
@@ -219,20 +226,46 @@ function renderMarkdownInline(text) {
         '<a href="' +
         escapeMarkdownText(link[2]) +
         '" target="_blank" rel="noopener noreferrer">' +
-        renderMarkdownInline(link[1]) +
+        renderMarkdownInline(link[1], links) +
         "</a>";
       index += link[0].length;
       continue;
     }
+    const beside =
+      links &&
+      text
+        .slice(index)
+        .match(
+          /^(!?)\[([^\]]*)\]\(\s*(?:<([^<>\n]+)>|([^\s()<>]+))(?:\s+"[^"]*")?\s*\)/,
+        );
+    if (beside) {
+      const target = beside[3] || beside[4];
+      const address = beside[1] ? links.image(target) : links.page(target);
+      if (address) {
+        html += beside[1]
+          ? '<img src="' +
+            escapeMarkdownText(address) +
+            '" alt="' +
+            escapeMarkdownText(beside[2]) +
+            '">'
+          : '<a href="' +
+            escapeMarkdownText(address) +
+            '">' +
+            renderMarkdownInline(beside[2], links) +
+            "</a>";
+        index += beside[0].length;
+        continue;
+      }
+    }
     const strong = text.slice(index).match(/^(\*\*|__)(?=\S)([\s\S]*?\S)\1/);
     if (strong) {
-      html += "<strong>" + renderMarkdownInline(strong[2]) + "</strong>";
+      html += "<strong>" + renderMarkdownInline(strong[2], links) + "</strong>";
       index += strong[0].length;
       continue;
     }
     const emphasis = text.slice(index).match(/^\*(?=\S)([^*]*?\S)\*/);
     if (emphasis) {
-      html += "<em>" + renderMarkdownInline(emphasis[1]) + "</em>";
+      html += "<em>" + renderMarkdownInline(emphasis[1], links) + "</em>";
       index += emphasis[0].length;
       continue;
     }

@@ -4,7 +4,7 @@
 // page's notes opens a file of each run, so that waits until the user asks.
 const notesRefreshMs = 10000;
 let notesPage = "";
-/** @type {{id: string, page?: string, job_id?: string, attempt_id?: string, title?: string, text: string, created_at: string, updated_at: string, revision: number}[]} */
+/** @type {{id: string, page?: string, job_id?: string, attempt_id?: string, title?: string, text: string, url?: string, document?: {entry: string, files: number, bytes: number}, created_at: string, updated_at: string, revision: number}[]} */
 let pageNotes = [];
 // The form that is open, "" for a new note or a note's ID; while one is, the
 // list is not drawn again, which would drop what was typed.
@@ -23,6 +23,45 @@ function notesPageKey() {
 }
 function notesPagePath(page) {
   return page.split("/").map(encodeURIComponent).join("/");
+}
+// noteAttachmentHTML links a note to its document's page (/note/) or to the page
+// elsewhere that it holds. A static export has no documents to open.
+function noteAttachmentHTML(note, page, revision) {
+  if (note.url)
+    return (
+      '<p class="note-attachment"><a href="' +
+      escapeMarkdownText(note.url) +
+      '" target="_blank" rel="noopener noreferrer">' +
+      escapeMarkdownText(note.url) +
+      "</a></p>"
+    );
+  if (!note.document) return "";
+  const files =
+    note.document.files === 1 ? "1 file" : note.document.files + " files";
+  const meta =
+    ' <span class="note-document-size">' +
+    files +
+    ", " +
+    formatBytes(note.document.bytes) +
+    "</span>";
+  if (typeof rewriteStaticLinks === "function")
+    return (
+      '<p class="note-attachment">' +
+      escapeMarkdownText(note.document.entry) +
+      meta +
+      " · not in this export</p>"
+    );
+  const query = new URLSearchParams({ page, id: note.id });
+  if (revision) query.set("revision", String(revision));
+  return (
+    '<p class="note-attachment"><a class="note-document" href="' +
+    escapeMarkdownText(appURL("/note/?" + query)) +
+    '">Open ' +
+    escapeMarkdownText(note.document.entry) +
+    "</a>" +
+    meta +
+    "</p>"
+  );
 }
 function showNotesProblem(message) {
   const problem = document.getElementById("notes-problem");
@@ -105,7 +144,8 @@ function noteForm(note) {
   text.value = note?.text || "";
   text.maxLength = 4000;
   text.rows = 10;
-  text.required = true;
+  // A document or a link needs no text beside it.
+  text.required = !note?.document && !note?.url;
   text.placeholder = "Markdown";
   text.setAttribute("aria-label", "Note in Markdown");
   const save = notesElement("button", "", "Save");
@@ -167,7 +207,13 @@ async function showNoteRevisions(note, card) {
     );
     if (revision.title) item.append(notesElement("h3", "", revision.title));
     const body = notesElement("div", "note-body");
-    body.innerHTML = renderMarkdown(revision.text);
+    body.innerHTML =
+      renderMarkdown(revision.text) +
+      noteAttachmentHTML(
+        { ...revision, id: note.id },
+        notesPage,
+        revision.revision,
+      );
     item.append(body);
     list.append(item);
   }
@@ -198,7 +244,8 @@ function noteCard(note) {
   card.append(head);
   if (note.title) card.append(notesElement("h2", "", note.title));
   const body = notesElement("div", "note-body");
-  body.innerHTML = renderMarkdown(note.text);
+  body.innerHTML =
+    renderMarkdown(note.text) + noteAttachmentHTML(note, notesPage);
   card.append(body);
   return card;
 }
@@ -234,7 +281,15 @@ async function renderOtherNotes() {
     row.href = stickyPageURL(stickyHomeBasedirID(), notesPagePath(entry.page));
     const first = entry.notes[0];
     row.append(
-      notesElement("span", "", first.title || stickySnippet(first.text)),
+      notesElement(
+        "span",
+        "",
+        first.title ||
+          stickySnippet(first.text) ||
+          first.url ||
+          first.document?.entry ||
+          "",
+      ),
       notesElement(
         "span",
         "notes-page",

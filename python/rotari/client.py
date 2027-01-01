@@ -207,6 +207,12 @@ def _install_cli_signatures() -> None:
         method.__signature__ = signature.replace(parameters=parameters)
 
 
+def _note_attachment(
+    document: str | os.PathLike[str] | None, url: str | None
+) -> dict[str, object]:
+    return {"from": None if document is None else os.fspath(document), "url": url}
+
+
 def _installed_executable(env: Mapping[str, str] | None) -> str:
     """Return ``rotari``, or its path in this package if PATH does not have it.
 
@@ -475,10 +481,19 @@ class Run(CommandResult):
         pages = self._project().notes(page=self, search=search)["pages"]
         return pages[0]["notes"] if pages else []
 
-    def add_note(self, text: str, *, title: str | None = None) -> dict[str, object]:
-        """Add a Markdown note to the run."""
+    def add_note(
+        self,
+        text: str | None = None,
+        *,
+        title: str | None = None,
+        document: str | os.PathLike[str] | None = None,
+        url: str | None = None,
+    ) -> dict[str, object]:
+        """Add a note to the run, as ``Project.add_note`` does."""
 
-        return self._project().add_note(text, page=self, title=title)
+        return self._project().add_note(
+            text, page=self, title=title, document=document, url=url
+        )
 
     def _project(self) -> Rotari:
         if self._client is None:
@@ -1066,16 +1081,32 @@ class Rotari:
 
     def add_note(
         self,
-        text: str,
+        text: str | None = None,
         *,
         page: Run | str | None = None,
         title: str | None = None,
+        document: str | os.PathLike[str] | None = None,
+        url: str | None = None,
         config: str | None = None,
     ) -> dict[str, object]:
-        """Add a Markdown note, by default to the project's page."""
+        """Add a Markdown note, by default to the project's page.
 
+        ``document`` is a file, or a directory with an ``index.html`` or
+        ``index.md``, to copy into the note; ``url`` links it to a page
+        elsewhere. Either may stand without ``text``. The result's ``warnings``
+        says what of a document will not show.
+        """
+
+        if text is None and document is None and url is None:
+            raise ValueError("text, document, or url is required")
         return self._page_note(
-            "notes", "add", text, page=page, title=title, config=config
+            "notes",
+            "add",
+            *(() if text is None else (text,)),
+            page=page,
+            title=title,
+            config=config,
+            **_note_attachment(document, url),
         )
 
     def update_note(
@@ -1084,16 +1115,24 @@ class Rotari:
         text: str | None = None,
         *,
         title: str | None = None,
+        document: str | os.PathLike[str] | None = None,
+        url: str | None = None,
         page: Run | str | None = None,
         config: str | None = None,
     ) -> dict[str, object]:
-        """Replace a note's text, title, or both; the old revision is kept."""
+        """Replace what is given of a note; the old revision is kept."""
 
-        if text is None and title is None:
-            raise ValueError("text or title is required")
+        if text is None and title is None and document is None and url is None:
+            raise ValueError("text, title, document, or url is required")
         words = (note_id,) if text is None else (note_id, text)
         return self._page_note(
-            "notes", "update", *words, page=page, title=title, config=config
+            "notes",
+            "update",
+            *words,
+            page=page,
+            title=title,
+            config=config,
+            **_note_attachment(document, url),
         )
 
     def append_note(

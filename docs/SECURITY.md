@@ -168,6 +168,15 @@ recorded paths can be named does not change, and a static export never
 follows them. SVG files are shown only as images, so
 their scripts do not run.
 
+A document in a note ([Documents in notes](WEB.md#documents-in-notes)) is shown to
+everyone who can open the Web UI, whatever directory it was copied from. Its HTML
+may run scripts, in a sandbox with an origin of its own: they cannot read the
+Web UI, use its session, or call its API, and the page's policy lets them load
+and send nothing over the network. A browser sends no session cookie from such a
+page, so its files have addresses that hold a random ticket. Whoever has such an
+address can read that one document without signing in, for at most 12 hours,
+until the server stops or someone signs out.
+
 A static export contains only paths unless it is made with
 `--static-artifact-contents`, which copies files into the export. Anyone who
 can read the export, such as a published site, can then read those files. The

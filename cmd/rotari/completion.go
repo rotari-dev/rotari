@@ -275,15 +275,14 @@ func addQueueJobIDs(values map[string]struct{}, queuePath string) {
 	}
 }
 
-// addRunJobIDs adds the job directories of a run, skipping the run's config
-// snapshot directory.
+// addRunJobIDs adds the job directories of a run.
 func addRunJobIDs(values map[string]struct{}, runDir string) {
 	entries, err := os.ReadDir(runDir)
 	if err != nil {
 		return
 	}
 	for _, entry := range entries {
-		if entry.IsDir() && entry.Name() != "configs" {
+		if state.IsJobDirEntry(entry) {
 			values[entry.Name()] = struct{}{}
 		}
 	}

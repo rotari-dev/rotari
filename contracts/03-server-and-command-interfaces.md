@@ -1859,9 +1859,11 @@ as the CLI and hold no rules of their own.
   subcommand (RUN-16, WEB-114) with `--json`, so the result holds the note IDs
   that the tools that change a note take. `page` names a page, a run ID, or an
   attempt ID, as `--page` does. IDs and text are positional values after `--`
-  (MCP-15), and the text is one value, kept with its newlines. `notes_update`
-  takes `title`, `text`, or both; an empty `title` removes the title, and a
-  call with neither is refused. Blank text and an empty `id` are refused before
+  (MCP-15), and the text is one value, kept with its newlines. `notes_add`
+  and `notes_update` also take `from` or `url` (WEB-115), with which
+  `notes_add` needs no text. `notes_update` takes any of `title`, `text`, and
+  one of those; an empty `title` removes the title, and a call with none is
+  refused. A note of nothing but blank text and an empty `id` are refused before
   the CLI runs. Like the CLI, the tools have no dry run and no `if_revision`: a
   note changes no result. A write whose response is lost after dispatch reports
   `outcome: unknown` and says to check `notes_list`, since calling again could
@@ -1938,7 +1940,9 @@ as the CLI and hold no rules of their own.
   unless `page` is given. Listing covers every registered state directory
   unless one is named. A note changes no result or project revision, so there
   is no preview and no `if_revision`, unlike the profile's other writes
-  (MCP-1). A note is stored as given; every answer redacts paths and hostnames
+  (MCP-1). `files` gives a note a document (WEB-115) by the relative path and
+  the text of each file, since the profile takes no path of the host, and `url`
+  a link. A note is stored as given; every answer redacts paths and hostnames
   in its text, and errors name no state directory (MCP-3). A refused call
   writes nothing. Calling again after a lost response can add the note twice,
   so check `rotari_notes_list` first. Implemented in

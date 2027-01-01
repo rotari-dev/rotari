@@ -172,8 +172,8 @@ host. Every call needs `cwd`, an absolute directory on that host.
 | `cancel` | `run_id`; optionally `job_ids`, `job_names`, or `stage` |
 | `unlock` | `run_id`, `assume_stopped`, `dry_run` |
 | `notes_list` | `page`, `search`, `all_basedirs`: the notes on Web UI pages, runs, and job attempts with their IDs, as `rotari notes list --json` gives them |
-| `notes_add` | `text`, and `page` (a page, a run ID, or an attempt ID) or `project`, `title`: adds a note in Markdown and returns it with its ID; a lost response may have added it, so check `notes_list` before calling again |
-| `notes_update` | `id`, and `text`, `title`, or both, optionally `page`: replaces them; what the note said before is kept |
+| `notes_add` | `text`, `from` (a file or a directory of pages on the MCP server host to copy in), or `url`, and `page` (a page, a run ID, or an attempt ID) or `project`, `title`: adds a note and returns it with its ID, and with `warnings` of what of a document will not show; a lost response may have added it, so check `notes_list` before calling again |
+| `notes_update` | `id`, and any of `text`, `title`, and `from` or `url`, optionally `page`: replaces them; what the note said before is kept |
 | `notes_append` | `id`, `text`, optionally `page`: adds a line to a note |
 | `notes_remove` | `id`, optionally `page`: takes a note off its page |
 | `stickies_list` | `page`, `search`, `all_basedirs`: the sticky notes on Web UI pages with their IDs, as `rotari stickies list --json` gives them |
@@ -308,8 +308,8 @@ importing a manifest and starting a run are in
 | `rotari_stickies_append` | `basedir_ref`, `id`, `text`, optional `page` | adds a line to the note with that ID, on the page given or the one that holds it | `rotari stickies append` |
 | `rotari_stickies_remove` | `basedir_ref`, `id`, optional `page` | deletes the note and returns it | `rotari stickies remove` |
 | `rotari_notes_list` | optional `basedir_ref`, `page`, and `search` | the notes on Web UI pages, runs, and job attempts, with their IDs, most recently updated first, for every registered state directory or the one named; paths and hostnames in the text are redacted | `rotari notes list` |
-| `rotari_notes_add` | `text`, and `page` (a run ID or attempt ID, which needs no `basedir_ref`, or a page) or `basedir_ref` and `project`, optional `title` | adds a note in Markdown, kept as given, and returns it with its ID; a note changes no result, so it needs no preview, and `rotari_run_summary` and `rotari_compare_runs` return a run's; a lost response may have added it, so check `rotari_notes_list` before calling again | `rotari notes add` |
-| `rotari_notes_update` | `id`, `text`, `title`, or both, and `basedir_ref` or `page` | replaces them; what the note said before is kept as an earlier revision | `rotari notes update` |
+| `rotari_notes_add` | `text`, `files` (a document given by its text files, each a `path` and `text`), or `url`, and `page` (a run ID or attempt ID, which needs no `basedir_ref`, or a page) or `basedir_ref` and `project`, optional `title` | adds a note in Markdown, kept as given, and returns it with its ID; a note changes no result, so it needs no preview, and `rotari_run_summary` and `rotari_compare_runs` return a run's; a lost response may have added it, so check `rotari_notes_list` before calling again | `rotari notes add` |
+| `rotari_notes_update` | `id`, any of `text`, `title`, and `files` or `url`, and `basedir_ref` or `page` | replaces them; what the note said before is kept as an earlier revision | `rotari notes update` |
 | `rotari_notes_append` | `id`, `text`, and `basedir_ref` or `page` | adds a line to the note | `rotari notes append` |
 | `rotari_notes_remove` | `id`, and `basedir_ref` or `page` | takes the note off its page and returns it | `rotari notes remove` |
 

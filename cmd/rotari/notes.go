@@ -1,7 +1,10 @@
 package main
 
 import (
+	"errors"
+	"flag"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -66,6 +69,40 @@ func noteSubject(note model.Note) string {
 	return "page " + note.Page
 }
 
+// noteAttachment reads the options that give a note a document or a link, and
+// warns of what of the document will not show.
+func noteAttachment(flags *flag.FlagSet, from, link string) (*notes.Source, *string, []string, error) {
+	hasFrom, hasLink := cliOptionSet(flags, "from"), cliOptionSet(flags, "url")
+	switch {
+	case hasFrom && hasLink:
+		return nil, nil, nil, errors.New("--from cannot be combined with --url")
+	case hasLink:
+		if link == "" {
+			return nil, nil, nil, errors.New("--url must not be empty")
+		}
+		return nil, &link, nil, nil
+	case !hasFrom:
+		return nil, nil, nil, nil
+	case from == "":
+		return nil, nil, nil, errors.New("--from must not be empty")
+	}
+	source, err := notes.ReadSource(from)
+	if err != nil {
+		return nil, nil, nil, fmt.Errorf("--from: %w", err)
+	}
+	warnings, err := source.Warnings()
+	if err != nil {
+		return nil, nil, nil, fmt.Errorf("--from: %w", err)
+	}
+	return source, nil, warnings, nil
+}
+
+func printNoteWarnings(warnings []string) {
+	for _, warning := range warnings {
+		printWarningf("warning: %s", warning)
+	}
+}
+
 func cmdNotesShow(args []string) int {
 	flags := writtenNotes.flags()
 	revision := cliInt(flags.FlagSet, "revision", 0)
@@ -81,15 +118,24 @@ func cmdNotesShow(args []string) int {
 			}
 			chosen := revisions[*revision-1]
 			shown.Title, shown.Text, shown.UpdatedAt, shown.Revision = chosen.Title, chosen.Text, chosen.At, chosen.Revision
+			shown.Document, shown.URL = chosen.Document, chosen.URL
 		}
 		message := fmt.Sprintf("%s\n%s", cyan("=== "+note.Page+" ==="), noteHeading(shown))
 		if len(revisions) > 1 {
 			message += fmt.Sprintf("  (revision %d of %d)", shown.Revision, len(revisions))
 		}
-		if shown.Title != "" {
-			message += "\n\n" + shown.Title
+		output := pageNoteJSON{Note: shown, Revisions: revisions}
+		parts := []string{message, shown.Title, shown.Text, shown.URL}
+		if shown.Document.Digest != "" {
+			document, err := notes.OpenDocument(target.baseDir, target.page, id, shown.Revision)
+			if err != nil {
+				return pageNoteJSON{}, "", err
+			}
+			output.Directory = document.Dir()
+			parts = append(parts, shown.Document.String()+"\nDirectory: "+output.Directory)
 		}
-		return pageNoteJSON{Note: shown, Revisions: revisions}, message + "\n\n" + shown.Text, nil
+		parts = slices.DeleteFunc(parts, func(part string) bool { return part == "" })
+		return output, strings.Join(parts, "\n\n"), nil
 	})
 }
 
@@ -97,11 +143,12 @@ func cmdNotesAdd(args []string) int {
 	flags := writtenNotes.flags()
 	projectName := cliString(flags.FlagSet, "project-name", "")
 	title := cliString(flags.FlagSet, "title", "")
+	from, link := cliString(flags.FlagSet, "from", ""), cliString(flags.FlagSet, "url", "")
 	if err := cliParse(flags.FlagSet, args); err != nil {
 		return 1
 	}
-	if flags.NArg() == 0 {
-		printError("usage: rotari notes add [options] TEXT")
+	if flags.NArg() == 0 && !cliOptionSet(flags.FlagSet, "from") && !cliOptionSet(flags.FlagSet, "url") {
+		printError("usage: rotari notes add [options] TEXT, or with --from PATH or --url URL, [TEXT]")
 		return 1
 	}
 	target, err := flags.resolvePage(*projectName)
@@ -109,15 +156,24 @@ func cmdNotesAdd(args []string) int {
 		printError(err)
 		return 1
 	}
-	note, err := notes.Add(target.baseDir, target.page, notes.Draft{
-		AttemptID: target.attemptID, Title: *title, Text: strings.Join(flags.Args(), " "),
-	}, time.Now())
+	draft := notes.Draft{AttemptID: target.attemptID, Title: *title, Text: strings.Join(flags.Args(), " ")}
+	source, url, warnings, err := noteAttachment(flags.FlagSet, *from, *link)
 	if err != nil {
 		printError(err)
 		return 1
 	}
+	draft.Document = source
+	if url != nil {
+		draft.URL = *url
+	}
+	note, err := notes.Add(target.baseDir, target.page, draft, time.Now())
+	if err != nil {
+		printError(err)
+		return 1
+	}
+	printNoteWarnings(warnings)
 	if *flags.json {
-		return printIndentedJSON(pageNoteJSON{BaseDir: target.baseDir, Page: target.page, Note: note})
+		return printIndentedJSON(pageNoteJSON{BaseDir: target.baseDir, Page: target.page, Note: note, Warnings: warnings})
 	}
 	fmt.Printf("Added note %s to %s.\n", note.ID, noteSubject(note))
 	return 0
@@ -126,7 +182,8 @@ func cmdNotesAdd(args []string) int {
 func cmdNotesUpdate(args []string) int {
 	flags := writtenNotes.flags()
 	title := cliString(flags.FlagSet, "title", "")
-	return writtenNotes.changeNote(flags, args, "update [--title TITLE] [options] ID [TEXT]", 0, -1, func(target notePage, id, text string) (pageNoteJSON, string, error) {
+	from, link := cliString(flags.FlagSet, "from", ""), cliString(flags.FlagSet, "url", "")
+	return writtenNotes.changeNote(flags, args, "update [--title TITLE] [--from PATH | --url URL] [options] ID [TEXT]", 0, -1, func(target notePage, id, text string) (pageNoteJSON, string, error) {
 		var change notes.Change
 		if cliOptionSet(flags.FlagSet, "title") {
 			change.Title = title
@@ -134,8 +191,16 @@ func cmdNotesUpdate(args []string) int {
 		if flags.NArg() > 1 {
 			change.Text = &text
 		}
+		source, url, warnings, err := noteAttachment(flags.FlagSet, *from, *link)
+		if err != nil {
+			return pageNoteJSON{}, "", err
+		}
+		change.Document, change.URL = source, url
 		note, err := notes.Update(target.baseDir, target.page, id, change, time.Now())
-		return pageNoteJSON{Note: note}, fmt.Sprintf("Updated note %s on %s (revision %d).", id, noteSubject(note), note.Revision), err
+		if err == nil {
+			printNoteWarnings(warnings)
+		}
+		return pageNoteJSON{Note: note, Warnings: warnings}, fmt.Sprintf("Updated note %s on %s (revision %d).", id, noteSubject(note), note.Revision), err
 	})
 }
 

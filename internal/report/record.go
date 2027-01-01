@@ -38,7 +38,9 @@ func writeReportNotes(builder *strings.Builder, heading string, notes []model.No
 		if note.Title != "" {
 			label += " " + note.Title
 		}
-		fmt.Fprintf(builder, "\n**%s**\n\n%s\n", label, strings.TrimSpace(note.Text))
+		body := note
+		body.Title = ""
+		fmt.Fprintf(builder, "\n**%s**\n\n%s\n", label, strings.TrimSpace(body.FullText()))
 	}
 }
 

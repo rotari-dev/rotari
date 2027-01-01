@@ -318,6 +318,7 @@ func (s site) handler() http.Handler {
 		child.baseHandler().ServeHTTP(writer, clone)
 	})
 	mux.HandleFunc(launchProxyPrefix, s.serveLaunchProxy)
+	mux.HandleFunc(noteFilesPrefix, s.serveNoteFile)
 	mux.HandleFunc(terminalPrefix, s.serveTerminal)
 	mux.HandleFunc(viewTabsPrefix, s.serveViewTabs)
 	mux.HandleFunc(serverShutdownPath, s.serveShutdown)
@@ -573,6 +574,7 @@ func (s site) baseHandler() http.Handler {
 	mux.HandleFunc("/api/history-search-options", s.handleHistorySearchOptions)
 	mux.HandleFunc("/api/history-search-diagnoses", s.handleHistorySearchDiagnoses)
 	mux.HandleFunc("/api/notes", s.handleNotes(baseDir, allowControl))
+	s.registerNotePageRoutes(mux)
 	mux.HandleFunc("/api/stickies", func(writer http.ResponseWriter, request *http.Request) {
 		switch request.Method {
 		case http.MethodGet:

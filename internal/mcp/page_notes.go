@@ -67,7 +67,42 @@ type NotesAddInput struct {
 	pageTarget
 	Project string `json:"project,omitempty" jsonschema:"put the note on this project's page when page is not given; without both, on /"`
 	Title   string `json:"title,omitempty" jsonschema:"the note's title, one line"`
-	Text    string `json:"text" jsonschema:"the note in Markdown, kept as given (newlines too); at most 4000 characters"`
+	Text    string `json:"text,omitempty" jsonschema:"the note in Markdown, kept as given (newlines too); at most 4000 characters; needed without files and url"`
+	noteAttachment
+}
+
+// noteAttachment gives a note a document by its content, since this profile
+// neither shows nor takes paths of the host, or a link.
+type noteAttachment struct {
+	Files []NoteFile `json:"files,omitempty" jsonschema:"a document of text files that the Web UI opens as pages: one file, or several with an index.html or index.md. HTML may hold scripts, but loads nothing from the network"`
+	URL   string     `json:"url,omitempty" jsonschema:"an http(s) page elsewhere that the note links to; not with files"`
+}
+
+// NoteFile is a file of a note's document.
+type NoteFile struct {
+	Path string `json:"path" jsonschema:"the file's relative path, such as index.html or runs/one.md; pages link to each other by it"`
+	Text string `json:"text" jsonschema:"the file's content"`
+}
+
+// source returns the document of files, if there are any, and what of it will
+// not show.
+func (attachment noteAttachment) source() (*notes.Source, []string, error) {
+	if len(attachment.Files) == 0 {
+		return nil, nil, nil
+	}
+	if attachment.URL != "" {
+		return nil, nil, errors.New("files cannot be combined with url")
+	}
+	files := make([]notes.File, len(attachment.Files))
+	for index, file := range attachment.Files {
+		files[index] = notes.File{Path: file.Path, Text: file.Text}
+	}
+	source, err := notes.SourceOf(files)
+	if err != nil {
+		return nil, nil, err
+	}
+	warnings, err := source.Warnings()
+	return source, warnings, err
 }
 
 type StickiesAddInput struct {
@@ -88,6 +123,7 @@ type NotesUpdateInput struct {
 	noteID
 	Title *string `json:"title,omitempty" jsonschema:"the new title, or empty to remove it; without it the title stays"`
 	Text  *string `json:"text,omitempty" jsonschema:"the new text, replacing the old; without it the text stays"`
+	noteAttachment
 }
 
 type StickiesUpdateInput struct {
@@ -111,6 +147,8 @@ type PageNoteOutput[N any] struct {
 	Page       string `json:"page"`
 	Note       N      `json:"note"`
 	Notified   bool   `json:"notified,omitempty"`
+	// Warnings says what of a note's document will not show.
+	Warnings []string `json:"warnings,omitempty"`
 }
 
 func stickyNoteShown(note stickies.Note) StickyNote {
@@ -337,11 +375,15 @@ func addNote(masterDir string, input NotesAddInput) (PageNoteOutput[model.Note],
 	if err != nil {
 		return PageNoteOutput[model.Note]{}, err
 	}
-	note, err := notes.Add(located.baseDir, located.page, notes.Draft{AttemptID: located.attemptID, Title: input.Title, Text: input.Text}, time.Now())
+	source, warnings, err := input.source()
+	if err != nil {
+		return PageNoteOutput[model.Note]{}, err
+	}
+	note, err := notes.Add(located.baseDir, located.page, notes.Draft{AttemptID: located.attemptID, Title: input.Title, Text: input.Text, Document: source, URL: input.URL}, time.Now())
 	if err != nil {
 		return PageNoteOutput[model.Note]{}, located.hide(err)
 	}
-	return PageNoteOutput[model.Note]{BaseDirRef: basedirregistry.Ref(located.baseDir), Page: located.page, Note: noteShown(note)}, nil
+	return PageNoteOutput[model.Note]{BaseDirRef: basedirregistry.Ref(located.baseDir), Page: located.page, Note: noteShown(note), Warnings: warnings}, nil
 }
 
 func addSticky(masterDir string, input StickiesAddInput) (PageNoteOutput[StickyNote], error) {
@@ -386,16 +428,26 @@ func addPageNoteTools(server *mcpsdk.Server, masterDir string) {
 		func(_ context.Context, input PageNotesListInput) (PageNotesListOutput[model.Note], error) {
 			return noteKind.list(masterDir, input)
 		})
-	addTool(server, masterDir, tool("rotari_notes_add", "Add a note in Markdown to a Web UI page, a run, or one job attempt, as rotari notes add does: what a result showed, or why a run was made. Notes change no result or project revision, so there is no preview; rotari_run_summary and rotari_compare_runs return a run's. Returns the note with its ID. If the outcome is unknown, check rotari_notes_list before calling again, or the note is added twice.", additive),
+	addTool(server, masterDir, tool("rotari_notes_add", "Add a note to a Web UI page, a run, or one job attempt, as rotari notes add does: what a result showed, or why a run was made, in Markdown, or pages of results (files) that the user opens in the Web UI. Notes change no result or project revision, so there is no preview; rotari_run_summary and rotari_compare_runs return a run's. Returns the note with its ID. If the outcome is unknown, check rotari_notes_list before calling again, or the note is added twice.", additive),
 		func(_ context.Context, input NotesAddInput) (PageNoteOutput[model.Note], error) {
 			return addNote(masterDir, input)
 		})
-	addTool(server, masterDir, tool("rotari_notes_update", "Replace the text, the title, or both of a note, found by its ID, as rotari notes update does. What it said before is kept as an earlier revision. Listed text has paths redacted, so write the text anew rather than sending it back; rotari_notes_append keeps it.", additive),
+	addTool(server, masterDir, tool("rotari_notes_update", "Replace the text, the title, the document (files), or the link of a note, found by its ID, as rotari notes update does. What it said before is kept as an earlier revision. Listed text has paths redacted, so write the text anew rather than sending it back; rotari_notes_append keeps it.", additive),
 		func(_ context.Context, input NotesUpdateInput) (PageNoteOutput[model.Note], error) {
-			return noteKind.change(masterDir, input.noteID, func(at locatedPage) (model.Note, error) {
-				note, err := notes.Update(at.baseDir, at.page, input.ID, notes.Change{Title: input.Title, Text: input.Text}, time.Now())
+			source, warnings, err := input.source()
+			if err != nil {
+				return PageNoteOutput[model.Note]{}, err
+			}
+			change := notes.Change{Title: input.Title, Text: input.Text, Document: source}
+			if input.URL != "" {
+				change.URL = &input.URL
+			}
+			output, err := noteKind.change(masterDir, input.noteID, func(at locatedPage) (model.Note, error) {
+				note, err := notes.Update(at.baseDir, at.page, input.ID, change, time.Now())
 				return noteShown(note), err
 			})
+			output.Warnings = warnings
+			return output, err
 		})
 	addTool(server, masterDir, tool("rotari_notes_append", "Add text on a new line to a note, found by its ID, as rotari notes append does. If the outcome is unknown, check rotari_notes_list before calling again, or the line is added twice.", additive),
 		func(_ context.Context, input PageNoteAppendInput) (PageNoteOutput[model.Note], error) {

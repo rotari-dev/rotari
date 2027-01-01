@@ -682,6 +682,18 @@ project.show_note(note_id)["revisions"]
 project.remove_note(note_id)
 ```
 
+`document=` copies a file, or a directory with an `index.html` or `index.md`,
+into a note, and `url=` links it to a page elsewhere, in `add_note` and
+`update_note`; the text may then be left out. `warnings` in the result says what
+of the document will not show
+([Documents and links](INSPECT.md#documents-and-links)):
+
+```python
+figure.write_html("sweep.html", include_plotlyjs=True)
+saved = run.add_note(title="LR sweep", document="sweep.html")
+print(saved.get("warnings", []))
+```
+
 | Notes | Sticky notes | |
 | --- | --- | --- |
 | `notes()` | `stickies()` | every page's notes, or `page=`'s, with their IDs |

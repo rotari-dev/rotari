@@ -18,6 +18,7 @@ func Handler(options Options, additional ...Options) http.Handler {
 	for _, other := range additional {
 		s := newSite(other)
 		s.shellTableViews = root.shellTableViews
+		s.NoteFiles = root.NoteFiles
 		s.startedAt = root.startedAt
 		id := basedirregistry.Ref(other.MasterDir)
 		s.masterPrefix = id + "."

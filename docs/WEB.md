@@ -804,6 +804,22 @@ the same subcommands (`list`, `show`, `add`, `update`, `append`, `remove`) and
 the same `--page`: see [Notes on any page](INSPECT.md#notes-on-any-page).
 Agents use the matching [MCP tools](MCP.md).
 
+### Documents in notes
+
+A note can hold a document: a page in Markdown or HTML, a directory of pages,
+or a PDF, an image, or a table. Put it there from the command line, Python, or
+MCP ([Documents and links](INSPECT.md#documents-and-links)). The note then has a
+link that opens the document on a page of its own, with a list of its files, a
+download link, and a choice of earlier revisions. The address of that page can
+be shared with anyone who can sign in, and keeps the file you are on.
+
+HTML may run its own scripts, such as an interactive plot, but apart from
+rotari: it cannot read the Web UI, call its API, or load or send anything over
+the network. Put the scripts, styles, and fonts it needs in the document. Links
+to other sites open in a new tab.
+
+A static export names a note's document but does not hold it.
+
 ## Artifacts
 
 <iframe src="https://www.youtube-nocookie.com/embed/XlSJfi8HCCM" title="See what your runs wrote" style="width: 100%; aspect-ratio: 16 / 9; border: 0" allow="encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe>

@@ -112,6 +112,13 @@ func ValidateRunDirectory(runsDir, runID string, requireCommands bool) (string, 
 	return runDir, nil
 }
 
+// IsJobDirEntry reports whether an entry of a run directory is a job's: a
+// directory other than those that hold the run's config snapshots and the
+// documents of its notes.
+func IsJobDirEntry(entry os.DirEntry) bool {
+	return entry.IsDir() && entry.Name() != "configs" && entry.Name() != NoteDocumentsDirName
+}
+
 // LatestAttemptDirs returns, sorted, the latest attempt directory of each job
 // of runDir that has a command snapshot: JOB/attempts/ATTEMPT, or JOB itself
 // in a run written before attempts had directories of their own.
@@ -122,7 +129,7 @@ func LatestAttemptDirs(runDir string) ([]string, error) {
 	}
 	attemptDirs := make([]string, 0)
 	for _, entry := range entries {
-		if !entry.IsDir() || !IsValidPathElement(entry.Name()) {
+		if !IsJobDirEntry(entry) || !IsValidPathElement(entry.Name()) {
 			continue
 		}
 		attemptDir, err := LatestAttemptJobDir(runDir, entry.Name())

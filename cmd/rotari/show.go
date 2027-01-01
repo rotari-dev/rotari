@@ -1154,7 +1154,7 @@ func showRun(paths state.ProjectPaths, runID string, filter showJobFilter, wide 
 			return 1
 		}
 		for _, entry := range entries {
-			if entry.IsDir() {
+			if state.IsJobDirEntry(entry) {
 				jobIDs = append(jobIDs, entry.Name())
 			}
 		}
@@ -1721,7 +1721,7 @@ func runJobSpecs(runDir string, queue model.Queue, queueErr error) (map[string]m
 	read := make([]jobFiles, len(entries))
 	state.ReadEach(len(entries), func(index int) {
 		entry := entries[index]
-		if !entry.IsDir() {
+		if !state.IsJobDirEntry(entry) {
 			return
 		}
 		attemptID, jobDir, err := state.LatestAttempt(runDir, entry.Name())
@@ -2308,7 +2308,7 @@ func showRunLogs(writer io.Writer, paths state.ProjectPaths, runID string, faile
 
 	executed := make(map[string]bool, len(entries))
 	for _, entry := range entries {
-		if entry.IsDir() {
+		if state.IsJobDirEntry(entry) {
 			executed[entry.Name()] = true
 		}
 	}
@@ -2318,7 +2318,7 @@ func showRunLogs(writer io.Writer, paths state.ProjectPaths, runID string, faile
 	if queueErr != nil || len(queue.Commands) == 0 {
 		// Without the run's definitions, list the directories it executed.
 		for _, entry := range entries {
-			if entry.IsDir() {
+			if state.IsJobDirEntry(entry) {
 				printExecutedJobLogs(writer, runDir, entry.Name(), jobSpecs[entry.Name()], failedOnly, tail, selectedStreams...)
 			}
 		}

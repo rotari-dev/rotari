@@ -605,8 +605,19 @@ def test_real_cli_queue_edits_and_stickies(tmp_path):
     shown = client.show_note(note_id)
     assert shown["note"]["text"] == "--literal **text**\n-second line"
     assert [item["revision"] for item in shown["revisions"]] == [1, 2, 3]
-    with pytest.raises(ValueError, match="text or title"):
+    with pytest.raises(ValueError, match="text, title, document, or url"):
         client.update_note(note_id)
+    with pytest.raises(ValueError, match="text, document, or url"):
+        client.add_note()
+    report = tmp_path / "report"
+    report.mkdir()
+    (report / "index.md").write_text("![plot](plot.png)")
+    with_pages = client.update_note(note_id, document=report)
+    assert with_pages["note"]["document"]["entry"] == "index.md"
+    assert "plot.png" in with_pages["warnings"][0]
+    linked = client.update_note(note_id, url="https://example.com/run")
+    assert linked["note"]["url"] == "https://example.com/run"
+    assert "document" not in linked["note"]
     on_run = first.add_note("why", title="On the run")
     assert on_run["page"] == f"project/demo/run/{first.id}"
     assert first.notes() == [on_run["note"]]
