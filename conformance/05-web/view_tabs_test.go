@@ -259,8 +259,12 @@ await withPage(cdp, base + '/_auth/login?next=' + encodeURIComponent(runPath), {
     await until('a given page closed', 'document.querySelectorAll(".views-tab").length === ' + (left > 1 ? left + 1 : 2));
   }
   await click('document.getElementById("views-more")');
-  await until('the closed tabs', '!document.getElementById("views-menu").hidden && document.querySelector(".views-menu-clear")');
-  await click('document.querySelector(".views-menu-clear")');
+  // The table closed before them stays listed, for the menu of closed tabs below.
+  await until('the closed tabs', '!document.getElementById("views-menu").hidden && document.querySelectorAll(".views-menu-forget").length === 5');
+  for (let left = 4; left >= 1; left--) {
+    await click('document.querySelector(".views-menu-forget")');
+    await until('a given page removed', 'document.querySelectorAll(".views-menu-forget").length === ' + left);
+  }
   await click('document.getElementById("views-more")');
 
   // A right click gives the actions of that tab, whichever is shown.

@@ -90,7 +90,7 @@ JSDOM.fromFile(path, {
 	}
 
 	project := render(filepath.Join("project", "first", "index.html"))
-	if want := []string{"Run", "Status", "Client", "Exit", "Started", "Finished", "Actions"}; len(project.Headers) < len(want) || !reflect.DeepEqual(project.Headers[len(project.Headers)-len(want):], want) {
+	if want := []string{"Run", "Status", "Source", "Client", "Exit", "Started", "Finished", "Actions"}; len(project.Headers) < len(want) || !reflect.DeepEqual(project.Headers[len(project.Headers)-len(want):], want) {
 		t.Errorf("exported project run columns = %q, want them to end with %q", project.Headers, want)
 	}
 	if project.LatestBadges != 1 {
