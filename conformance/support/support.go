@@ -1040,8 +1040,15 @@ func WaitForInterrupted(t *testing.T, e *Env, project string) {
 // that it stopped; removing its instance directory is the last thing it does.
 func WaitForSupervisors(t *testing.T, baseDir string) {
 	t.Helper()
+	WaitForProjectSupervisors(t, baseDir, "*")
+}
+
+// WaitForProjectSupervisors is WaitForSupervisors for one project, while runs of
+// others go on.
+func WaitForProjectSupervisors(t *testing.T, baseDir, project string) {
+	t.Helper()
 	WaitUntil(t, 15*time.Second, func() (bool, string) {
-		left, err := filepath.Glob(filepath.Join(baseDir, "projects", "*", "supervisors", "*"))
+		left, err := filepath.Glob(filepath.Join(baseDir, "projects", project, "supervisors", "*"))
 		if err != nil {
 			t.Fatal(err)
 		}

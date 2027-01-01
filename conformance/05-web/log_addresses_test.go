@@ -41,7 +41,11 @@ func startAddressJob(t *testing.T, e *support.Env, project, host string) address
 	job.job = support.AddedJobID(t, e.MustRotari("add", "-p", project, "--job-name", "notebook", "--", "sh", "-c", `while [ ! -e "$0" ]; do sleep 0.1; done`, job.stop))
 	e.MustRotari("run", "-p", project, "--async", "--quiet")
 	job.run = e.LastRunID(project)
-	t.Cleanup(func() { job.end(t) })
+	t.Cleanup(func() {
+		job.end(t)
+		// Or the run still writes while the test's directory is removed.
+		support.WaitForProjectSupervisors(t, e.Base, project)
+	})
 	pattern := filepath.Join(e.Base, "projects", project, "runs", job.run, job.job, "attempts", "*", "status.json")
 	for deadline := time.Now().Add(30 * time.Second); ; time.Sleep(50 * time.Millisecond) {
 		found, _ := filepath.Glob(pattern)
