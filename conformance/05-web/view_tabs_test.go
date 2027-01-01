@@ -269,6 +269,40 @@ await withPage(cdp, base + '/_auth/login?next=' + encodeURIComponent(runPath), {
   await mouse('mouseReleased', ...end);
   await sleep(200);
   await check('the rotari page moved', order(names, 3));
+
+  // A tab is shown by a click anywhere on it but its ×, and by one whose pointer slips.
+  const press = async (x, y, slip = 0) => {
+    await mouse('mousePressed', x, y);
+    if (slip) await mouse('mouseMoved', x + slip, y);
+    await mouse('mouseReleased', x + slip, y);
+  };
+  const boxOf = async (index) => JSON.parse(await page.evaluate('JSON.stringify(document.querySelectorAll(".views-tab")[' + index + '].getBoundingClientRect())'));
+  await press(...await at(tab(1)), 8);
+  await until('the tab of a click that slipped', order(names, 1));
+  for (const [what, place] of [
+    ['before its icon', (box) => [box.left + 4, box.top + box.height / 2]],
+    ['above its icon', (box) => [box.left + 17, box.top + 3]],
+    ['after its ×', (box) => [box.right - 3, box.top + box.height / 2]],
+  ]) {
+    await press(...place(await boxOf(2)));
+    await until('the tab clicked ' + what, order(names, 2));
+    await press(...place(await boxOf(3)));
+    await until('the next tab clicked ' + what, order(names, 3));
+  }
+  // A press released over a tab's page is not seen here. It neither drags the tab when the
+  // pointer is back, nor takes the next click.
+  const [pressedX, pressedY] = await at(tab(1));
+  await mouse('mousePressed', pressedX, pressedY);
+  await mouse('mouseMoved', pressedX, pressedY + 300);
+  await mouse('mouseReleased', pressedX, pressedY + 300);
+  await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: pressedX + 20, y: pressedY, button: 'none', buttons: 0 });
+  await sleep(200);
+  await check('a tab was dragged with no button held', order(names, 3));
+  await press(...await at(tab(0)));
+  await until('the rotari page after a press released elsewhere', order(names, 0));
+  await click(tab(3));
+  await until('the last tab again', order(names, 3));
+
   await tabMenu(2, [...both, 'Move left', 'Move right', 'Close', 'Close other tabs', 'Close tabs to the right']);
   await choose('Move left');
   await until('the tab moved left', order([second, app1, third], 3));

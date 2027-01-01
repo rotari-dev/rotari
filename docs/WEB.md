@@ -826,8 +826,9 @@ tab leaves the others as they are.
 - **Closing a tab** does not stop its app. **Stop app** does. `+` lists the
   running apps, each with **Stop**, and the other tabs you closed recently,
   which `×` there removes from the list.
-- **Drag a tab** to another place; Escape leaves it where it was. The rotari tab
-  stays first. A reload keeps the order.
+- **Drag a tab** to another place; Escape leaves it where it was. A tab let go
+  where it was is shown, as by a click. The rotari tab stays first. A reload
+  keeps the order.
 - **Right-click a tab** to reload it, open it in a browser tab, stop its app, move
   it left or right, or close it, the other tabs, or those to its right.
 - **Reloading** restores the tabs; each loads again when you show it. The

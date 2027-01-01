@@ -45,6 +45,7 @@ body {
   border-radius: 6px 6px 0 0;
   background: var(--tab);
   color: var(--text-2);
+  cursor: pointer;
   transition:
     background-color 0.12s,
     box-shadow 0.12s;
@@ -126,7 +127,6 @@ body {
   width: 16px;
   height: 16px;
   margin: 0 7px 0 9px;
-  cursor: pointer;
 }
 .views-icon :is(img, svg) {
   display: block;

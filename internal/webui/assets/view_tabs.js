@@ -333,6 +333,9 @@
     drag.tab.element.classList.remove("views-dragged");
   };
   const pressTab = (tab, event) => {
+    // The release of an earlier press may have gone to a tab's page.
+    stopDragging();
+    drag = null;
     // A finger scrolls the bar.
     if (event.button !== 0 || event.pointerType === "touch") return;
     if (tab.page || tab.close.contains(event.target)) return;
@@ -348,6 +351,12 @@
   };
   const pullTab = (event) => {
     if (!drag || event.pointerId !== drag.pointer) return;
+    // Released over a tab's page, which did not say so.
+    if (!(event.buttons & 1)) {
+      stopDragging();
+      drag = null;
+      return;
+    }
     drag.x = event.clientX;
     if (!drag.moved && Math.abs(drag.x - drag.from) > 5) {
       drag.moved = drag.moving = true;
@@ -363,8 +372,11 @@
     drag.x = event.clientX;
     const { tab, moving } = drag;
     const to = dropIndex();
+    const index = tabs.indexOf(tab);
     stopDragging();
-    if (moving) moveTab(tab, to);
+    // A tab let go in its own place was clicked by a hand that slipped.
+    if (moving && (to === index || to === index + 1)) select(tab);
+    else if (moving) moveTab(tab, to);
     // The click that follows the release comes before this.
     const released = drag;
     setTimeout(() => {
@@ -492,12 +504,13 @@
     tab.element.className = "views-tab";
     tab.element.setAttribute("role", "presentation");
     tab.picture.className = "views-icon";
-    tab.picture.addEventListener("click", () => select(tab));
     tab.state.className = "views-state";
     tab.button.type = "button";
     tab.button.setAttribute("role", "tab");
-    tab.button.addEventListener("click", () => select(tab));
     tab.element.append(tab.picture, tab.button);
+    tab.element.addEventListener("click", (event) => {
+      if (!tab.close?.contains(event.target)) select(tab);
+    });
     tab.element.addEventListener("pointerover", (event) => {
       if (event.pointerType === "touch") return;
       // The close button has a title of its own.

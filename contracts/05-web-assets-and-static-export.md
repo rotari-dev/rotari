@@ -3453,6 +3453,8 @@ app stays in the `+` menu, where it can be stopped, and not among the closed tab
 context menu acts on that tab, shown or not; closing several asks each page as closing one
 does. Dragging a tab, or its menu, moves it among the others without loading anything again
 or showing another tab; the rotari page stays first, and the order is kept with the tabs.
+A click anywhere on a tab but its `×` shows it, as does a drag released where the tab
+already was; one ended with Escape does not.
 An app's tab shows the icon its page names when that is on this
 server or a `data:` image, and otherwise, as for the Table viewer, a drawn one. Resting
 the pointer on a tab, or moving to it with the keyboard, shows a card with when it was
