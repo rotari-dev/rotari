@@ -2298,11 +2298,12 @@ function renderQueue(q) {
   const typing = document.activeElement?.closest(".project-schedule")
     ? /** @type {HTMLElement} */ (document.activeElement)
     : null;
-  app.innerHTML = projectRunsHTML(q) + projectRuntimeHTML(q);
+  // The runs come last: a long list would hide what is below it.
+  app.innerHTML = projectRuntimeHTML(q) + projectRunsHTML(q);
   lightSameSource(app.querySelector(".project-runs"));
   const sourceGraph = sourceGraphSection(q);
   if (sourceGraph)
-    app.querySelector(".project-runs-section")?.after(sourceGraph);
+    app.querySelector(".project-runs-section")?.before(sourceGraph);
   app.prepend(renderQueueCommands(q));
   if (hostsHasServer()) projectScheduleRender(q);
   typing?.focus();

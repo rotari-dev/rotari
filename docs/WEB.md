@@ -216,7 +216,7 @@ the [FAQ](FAQ.md#is-rotari-web-safe-to-expose-beyond-127001).
   runs of one change or commit together. Git runs with uncommitted changes
   are marked and never shown as the same code, since the commit does not say
   what they ran. Jobs carried from an earlier run are not covered.
-  Open **Source history** below the list
+  Open **Source history** above the list
   ([example](https://rotari-dev.github.io/rotari/project/tuning/)) to see
   those commits as a graph, as
   `git log --graph` or `jj log` draws it, with the runs beside each one. A jj

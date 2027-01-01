@@ -59,7 +59,7 @@ setTimeout(async () => {
     const table = () => document.querySelector('#app table.web-queue-jobs');
     const shown = () => [...table().querySelectorAll('thead th')].filter(th => !th.hidden && th.dataset.sort).map(th => th.dataset.sort);
     assert.deepEqual(shown(), ['name', 'depends', 'command', 'estimate', 'source_run', 'source_status']);
-    assert.deepEqual([...document.querySelectorAll('#app section h2')].map(h => h.textContent), ['Queue', 'Runs', 'Project runtime']);
+    assert.deepEqual([...document.querySelectorAll('#app section h2')].map(h => h.textContent), ['Queue', 'Project runtime', 'Runs']);
 
     // Save sends the hidden editors' values too.
     const row = table().querySelector('tr[data-job-id="a"]');

@@ -64,7 +64,7 @@ setTimeout(async () => {
     const section = () => document.querySelector('#app section.source-graph');
     const toggle = () => section().querySelector('.graphic-toggle');
     assert(section().classList.contains('collapsed'));
-    assert.equal(section().previousElementSibling.className, 'project-runs-section');
+    assert.equal(section().nextElementSibling.className, 'project-runs-section');
     assert.deepEqual(asked, []);
     toggle().click();
     await settle();

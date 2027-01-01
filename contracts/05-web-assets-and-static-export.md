@@ -2872,7 +2872,7 @@ jobs the run executed, not of carried ones. No repository is read, and a static 
 [project_sources_test.go](../conformance/05-web/project_sources_test.go), `TestWebRunsTableShowsSources`, and
 `TestCodeKeyAgreesWithTheComparison`.
 
-**WEB-112** A project page has a **Source history** section under its runs when one of them recorded a source, or its
+**WEB-112** A project page has a **Source history** section above its runs, which come last on the page, when one of them recorded a source, or its
 record cannot be read. It starts closed, and nothing is read until it is opened; the browser keeps the choice.
 `GET /api/source-graph` with `project_name` answers `repositories`, one for each repository the runs recorded (RUN-15),
 with `rows`, children above parents, and `edges` between rows, each in a `lane`. The request names no path or commit:

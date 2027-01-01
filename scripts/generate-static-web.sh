@@ -429,7 +429,7 @@ shards_run_id=$(find "${state_dir}/projects/shards/runs" -mindepth 1 -maxdepth 1
 "${binary}" stickies add -p sweep \
     "LR=0.001 fails for every model and seed: drop it from the next sweep."
 "${binary}" stickies add -p tuning \
-    "Open Source history below the runs to see which commit each result came from."
+    "Open Source history above the runs to see which commit each result came from."
 "${binary}" stickies add -p shards --page "project/shards/run/${shards_run_id}" \
     "Shard 5 was killed (exit 137); retry it with more memory."
 

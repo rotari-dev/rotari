@@ -168,6 +168,8 @@ Page tests need a Node that jsdom supports (22, as in CI); they fail to start on
   project. The section says that the run page warns of it.
 - A rewritten jj commit needs a second look: its change's visible commit is read too, for the
   place and description the change has now.
+- The section stands above the runs, and so does Project runtime now: the user found that a
+  long run list hid what was below it.
 - The first parent keeps its row's lane, so lines to one parent can run side by side; sharing
   one lane bent the main line at each merge.
 - An answer is reused for ten seconds, not as long as the recorded commits stay the same,
