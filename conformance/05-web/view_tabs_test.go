@@ -88,7 +88,9 @@ await withPage(cdp, base + '/_auth/login?next=' + encodeURIComponent(runPath), {
   // An app opens in another tab, with its state, and again goes to the tab it has.
   const app = '(() => { const link = ' + inner + '.document.createElement("a"); link.href = ' + JSON.stringify(launch + '/') + '; link.dataset.view = "Viewer"; link.target = "_blank"; link.rel = "noopener"; ' + inner + '.document.body.append(link); return link; })()';
   await click(tab(0));
-  await click(app);
+  // The page may not have its title yet; the app's card says where it came from all the same.
+  await until('the title of the run page', inner + '.document.title.includes(' + JSON.stringify(runID) + ')');
+  await page.send('Runtime.evaluate', { expression: '(() => { const page = ' + inner + '.document; const title = page.title; page.title = "rotari"; ' + app + '.click(); page.title = title; })()', userGesture: true });
   await until('the app', tabs(['data/n.txt', 'Viewer · data'], 2) + ' && document.querySelectorAll("iframe")[2].contentDocument.body.textContent.startsWith("path=")');
   await until('its state', 'document.querySelectorAll(".views-tab")[2].querySelector(".views-state").dataset.state === "running" && !document.getElementById("views-stop").hidden');
 

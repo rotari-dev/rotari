@@ -244,6 +244,8 @@
       if (tab.page && tab.title && pathOf(href) !== pathOf(tab.href)) {
         tab.from = isNamed(tab) ? labelOf(tab) : "";
         tab.opened = Date.now();
+        // What was opened from the page before is not from this one.
+        for (const other of tabs) other.fromPage = false;
       }
       tab.href = href;
       tab.title = inside.document.title;
@@ -442,7 +444,7 @@
   const update = () => {
     for (const tab of tabs) {
       look(tab);
-      // A view opened on arrival came from a page that had no title yet.
+      // A view opened early came from a page that had no title yet.
       if (tab.fromPage && isNamed(tabs[0])) {
         tab.from = labelOf(tabs[0]);
         tab.fromPage = false;
@@ -1012,6 +1014,7 @@
         address: view.href,
         name: view.name,
         from: labelOf(selected),
+        fromPage: selected.page && !isNamed(selected),
       });
     },
     page: () => currentWindow(tabs[0]),
