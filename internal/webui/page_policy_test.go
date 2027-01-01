@@ -85,7 +85,7 @@ func TestPagesApplyScriptNonceInOnePass(t *testing.T) {
 	pages := map[string]string{
 		"main":         composeWebPage(livePage{nonce: nonce}, nil, false, "", basedirs),
 		"recent jobs":  jobsPage(livePage{nonce: nonce}, newJobsView("/", []string{scriptNoncePlaceholder}, nil, jobsSelection{}, true, false)),
-		"Table viewer": tableViewPage(nil, "", nonce),
+		"Table viewer": tableViewPage(nil, "", nonce, true),
 	}
 	for name, page := range pages {
 		tags := regexp.MustCompile(`(?m)^\s*<script\b[^>]*>`).FindAllString(page, -1)
@@ -101,7 +101,7 @@ func TestPagesApplyScriptNonceInOnePass(t *testing.T) {
 	if !strings.Contains(pages["main"], scriptNoncePlaceholder) || !strings.Contains(pages["recent jobs"], "project/"+scriptNoncePlaceholder) {
 		t.Error("a value holding the placeholder's text did not stay as written")
 	}
-	for _, page := range []string{composeWebHTML(nil, false, ""), tableViewPage(nil, "", "")} {
+	for _, page := range []string{composeWebHTML(nil, false, ""), tableViewPage(nil, "", "", false)} {
 		if strings.Contains(page, "nonce=") || strings.Contains(page, scriptNoncePlaceholder) {
 			t.Error("a page without a policy has a nonce or its placeholder")
 		}

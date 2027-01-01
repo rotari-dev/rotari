@@ -749,6 +749,7 @@ function renderToolbar() {
         ? el("label", {}, el("span", {}, "Resolve media paths from"), base)
         : null,
       el("span", { className: "tv-spacer" }),
+      editAsTextButton(),
       columnsSlot(),
       describeToggle(),
     );
@@ -821,6 +822,7 @@ function renderToolbar() {
       ? el("label", {}, el("span", {}, "Resolve media paths from"), base)
       : null,
     el("span", { className: "tv-spacer" }),
+    editAsTextButton(),
     columnsSlot(),
     describeToggle(),
   );
@@ -941,16 +943,45 @@ function chosenMedia(choice) {
 }
 
 // closeDocument closes the tabs that show the file itself in a format other
-// than the one chosen, or in any without one.
+// than the one chosen, or in any without one. One with unsaved text stays.
 function closeDocument(chosen) {
   const media = placeMedia(documentMedia(""));
   allPanes().forEach((pane) =>
     pane.tabs
       .filter(
-        (tab) => sameMedia(tab.media, media) && tab.media.chosen !== chosen,
+        (tab) =>
+          sameMedia(tab.media, media) &&
+          tab.media.chosen !== chosen &&
+          !unsavedNames([tab]).length,
       )
       .forEach((tab) => closeTab(pane, tab.id)),
   );
+}
+
+// editAsTextButton opens the editor on the file whose rows the table shows, or is null
+// where there is none to edit.
+function editAsTextButton() {
+  if (!editingOffered() || info.kind !== "file" || info.preview) return null;
+  return el(
+    "button",
+    {
+      type: "button",
+      title: "Edit this file as text",
+      onclick: () => {
+        openMedia(documentMedia("text"));
+        showPanes();
+        const view = tabViews.get(activePane().current);
+        if (!view.editor) view.startEdit();
+      },
+    },
+    "Edit as text",
+  );
+}
+
+// fileSaved reads the table again after its own file was edited.
+function fileSaved(media) {
+  const own = info && info.kind === "file" && rows;
+  if (own && sameMedia(media, placeMedia(documentMedia("")))) loadRows();
 }
 
 function changeSeparatorChoice(event) {

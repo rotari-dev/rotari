@@ -890,6 +890,8 @@ func (s site) baseHandler() http.Handler {
 	mux.Handle("/tableview/", http.StripPrefix("/tableview", tableView{
 		resolve:     func(request *http.Request) (tableViewSource, error) { return s.tableViewSourceOf(baseDir, request) },
 		stylesheets: []string{"/web_fonts.css", "/web_tokens.css", "/web_app_highlight.css"},
+		// Whoever may follow links out of the roots could write the files from a shell.
+		editable: s.followsLinks,
 	}.handler()))
 	s.registerShellTableViewRoutes(mux)
 	s.registerLauncherConfigRoutes(mux)

@@ -118,6 +118,7 @@ function droppedOutsideWindow(event) {
 // popOutTab moves a tab to a window of its own, at a place on the screen if given.
 // A blocked window leaves the tab where it is, and says so.
 function popOutTab(pane, tab, screenX, screenY) {
+  if (!mayDiscard([tab])) return;
   const player = playerOfView(tabViews.get(tab.id));
   const media = Object.assign({}, tab.media, {
     time: player ? player.currentTime : undefined,
@@ -149,6 +150,7 @@ function popOutTab(pane, tab, screenX, screenY) {
 
 // dockTab gives a tab back to the window with the table.
 function dockTab(tab) {
+  if (!mayDiscard([tab])) return;
   postToWindow(homeWindow, "dock", { media: tab.media, tab: tab.id });
   clearTimeout(dockTimer);
   dockTimer = setTimeout(

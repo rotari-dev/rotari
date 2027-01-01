@@ -635,6 +635,8 @@ internal/webui/assets/
 ├── web_app_actions.js
 ├── web_app_logs.js
 ├── vendor/
+│   ├── codemirror.min.js
+│   ├── codemirror-license.txt
 │   ├── highlight.min.js
 │   └── highlightjs-license.txt
 ├── web_app_highlight.js
@@ -686,6 +688,12 @@ The local Highlight.js browser bundle is generated from the pinned
 in the Web UI, served to Tableviewer pages, and copied to Tableviewer static
 snapshots; no CDN is required. Its BSD-3-Clause notice is available at
 `/highlightjs-license.txt` and is copied into static exports.
+
+The Table viewer's editor (WEB-117) uses CodeMirror, bundled from the packages pinned
+there by [`scripts/build_editor.js`](../scripts/build_editor.js) with the names listed in
+[`scripts/editor_bundle.js`](../scripts/editor_bundle.js). Run `npm run build:editor`
+after changing either. Only live Table viewer pages load it, when a file is first
+edited; the licenses of its packages are at `/tableview/codemirror-license.txt`.
 
 This sequence is dependency order, not JavaScript module isolation: the
 highlighter and PDF helper precede the Markdown renderer and artifact view.
@@ -2007,6 +2015,39 @@ file. Implemented in
 covered by `TestTableViewerMovesTabsToWindows` in
 [conformance/05-web/table_view_rows_test.go](../conformance/05-web/table_view_rows_test.go),
 which cannot use real windows or drags.
+
+**WEB-117** The Table viewer of `rotari web` edits text files where the terminal is offered
+(`--allow-terminal`), on a connection the terminal accepts, and nowhere else: not with job
+control alone, not in `rotari tableview`, and not in a static snapshot. Elsewhere no page
+offers it, and both requests answer 403. A text pane has **Edit**, and a table's own file
+**Edit as text**. `GET /tableview/api/edit`, with the source, `ref`, and `base` of `api/text`,
+answers the file's `text` with lines ending in `\n`, a `hash` of its contents, its `newline`
+(`lf` or `crlf`), and whether it has a byte order mark (`bom`). `PUT` with a JSON body
+(415 otherwise) of `text` and `hash` and no other field writes the text only over contents
+with that hash, answers the new `hash`, and otherwise answers 409 and writes nothing. Line
+endings, a byte order mark, a missing last newline, the permissions, and the group stay as
+the file has them; extended attributes and access control lists do not. A symbolic link is
+followed, and its target changes. The text is written to a temporary file in the same
+directory, renamed into place when whole, so a failure leaves the file as it was and a
+program that has it open, such as a shell running the script, goes on reading what it
+opened. Another program's write between the last check and the rename is not noticed.
+Refused with the reason (422): a file that is not UTF-8 text, mixes line endings, is over
+2 MiB, has other hard links or another owner, or is not writable, or whose directory is not;
+and any file in a project's directory of a basedir, which rotari writes under its locks. A
+run's saved environment is refused as everywhere (403). The page never drops unsaved text
+without asking: closing its tab, its pane, or the page, returning to reading, opening a row's
+files, and moving the file to another window ask first, and a row move leaves its tab and
+opens the next file in another. After a 409 it offers to show the differences, take the
+file as it is, or write over it, which names the contents then read. Vim keys and line
+wrapping are kept in the browser. The editor's script loads when first used. Implemented in
+[internal/webui/table_view_edit.go](../internal/webui/table_view_edit.go),
+[internal/fileops/edit.go](../internal/fileops/edit.go),
+[table_view_editor.js](../internal/webui/assets/table_view_editor.js), and
+[table_view_panes.js](../internal/webui/assets/table_view_panes.js); covered by
+`TestTableViewerEditsAFile`, `TestTableViewerEditsOnlyWithTheTerminal`, and, in Chrome,
+`TestTableViewerEditorInBrowser` in
+[conformance/05-web/table_view_edit_test.go](../conformance/05-web/table_view_edit_test.go), and
+the rules for files by [internal/fileops/edit_test.go](../internal/fileops/edit_test.go).
 
 **WEB-66** The Table viewer's columns can be hidden and reordered for display.
 A header's `×` hides its column. The **Columns** menu lists the shown columns in

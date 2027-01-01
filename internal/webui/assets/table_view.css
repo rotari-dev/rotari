@@ -376,6 +376,41 @@ a:hover {
 .tv-highlighted {
   font-family: inherit;
 }
+.tv-editor {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.tv-editor-host {
+  flex: 1;
+  min-height: 0;
+  border: 1px solid var(--line);
+}
+.tv-editor-status {
+  color: var(--muted);
+}
+.tv-editor-failed {
+  color: var(--s-bad);
+}
+.tv-editor-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  background: var(--s-warn-bg);
+  color: var(--s-warn);
+}
+.tv-editor-notice[hidden] {
+  display: none;
+}
+.tv-tab-unsaved .tv-tab-name::after {
+  content: " ●";
+  color: var(--accent);
+}
 .tv-cells {
   flex: 1;
   min-height: 0;

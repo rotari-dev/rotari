@@ -314,6 +314,10 @@ body, which a page on another site cannot send without a preflight the server ne
 checks, and nothing a shell could not do. Downloads and uploads are too: a download is a `GET` that a page on another
 site can start but not read, and an upload needs an `application/octet-stream` body, which a form cannot send.
 
+The Table viewer's **Edit** saves files under the same rule: only with `--allow-terminal`, behind the same
+checks, and by a `PUT` with a JSON body. It follows symbolic links, as a shell would, and refuses rotari's own
+state and the saved environment of a run.
+
 **Recent directories** (`GET /_terminal/shells/ID/dirs`) answers, behind the same checks, the directories a
 project's shells have been in and where its runs started. The server keeps those directories in memory only, never
 on disk, and forgets them when every shell ends; it records nothing that is typed. **Commands** of another basedir or project

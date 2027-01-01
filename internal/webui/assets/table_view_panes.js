@@ -128,12 +128,19 @@ function followActiveTab(table, row, fileOf) {
   const active = activePane();
   let moved = false;
   allPanes().forEach((pane) => {
-    const tab = pane.tabs.find((tab) => tab.id === pane.current);
+    let tab = pane.tabs.find((tab) => tab.id === pane.current);
     if (!tab || (pane !== active && !tab.withRow)) return;
     const origin = tab.media.origin;
     if (!origin || origin.table !== table || origin.row === row) return;
     const view = tabViews.get(tab.id);
-    if (view) {
+    if (view && view.unsaved()) {
+      // Its tab stays with the unsaved text; another follows in its place.
+      const left = tab;
+      tab = newTab(left.media, left.withRow);
+      left.withRow = false;
+      pane.tabs.splice(pane.tabs.indexOf(left) + 1, 0, tab);
+      pane.current = tab.id;
+    } else if (view) {
       view.dispose();
       tabViews.delete(tab.id);
     }
@@ -232,6 +239,7 @@ function toggleActivePlayer() {
 // tabs follow row moves together.
 function openMediaRow(list) {
   if (!list.length) return;
+  if (!mayDiscard(allPanes().flatMap((pane) => pane.tabs))) return;
   tabViews.forEach((tabView) => tabView.dispose());
   tabViews.clear();
   const opened = list.map((media) =>
@@ -469,6 +477,7 @@ function renderPanes() {
     renderNode(panes.layout),
   );
   tabViews.forEach((view) => view.redraw());
+  markUnsaved();
 }
 
 function renderNode(node) {
@@ -537,14 +546,17 @@ function renderPane(pane) {
         draggable: true,
         ondragstart: (event) => {
           dragging = { pane: pane.id, tab: tab.id };
-          event.dataTransfer.setData(
-            tabDragType,
-            JSON.stringify({
-              media: tab.media,
-              window: windowID,
-              tab: tab.id,
-            }),
-          );
+          // Another window would open the file without its unsaved text, so it is
+          // offered only within this one.
+          if (!unsavedNames([tab]).length)
+            event.dataTransfer.setData(
+              tabDragType,
+              JSON.stringify({
+                media: tab.media,
+                window: windowID,
+                tab: tab.id,
+              }),
+            );
           event.dataTransfer.effectAllowed = "move";
           event.dataTransfer.setData("text/plain", tab.media.ref);
         },
@@ -571,7 +583,9 @@ function renderPane(pane) {
           type: "button",
           className: "tv-tab-close",
           "aria-label": "Close tab",
-          onclick: () => closeTab(pane, tab.id),
+          onclick: () => {
+            if (mayDiscard([tab])) closeTab(pane, tab.id);
+          },
         },
         "×",
       ),
@@ -599,7 +613,9 @@ function renderPane(pane) {
         }),
     iconButton("Split right", splitRightIcon, () => splitPane(pane, "row")),
     iconButton("Split down", splitDownIcon, () => splitPane(pane, "column")),
-    iconButton("Close pane", closeIcon, () => closePane(pane)),
+    iconButton("Close pane", closeIcon, () => {
+      if (mayDiscard(pane.tabs)) closePane(pane);
+    }),
   );
   // A tab dropped on the strip moves into this pane at that place.
   strip.addEventListener("dragover", (event) => {
@@ -1407,6 +1423,17 @@ class TabView {
         "Show source",
       );
     }
+    text.editStatus = el("span", { className: "tv-muted", role: "status" });
+    if (editingOffered())
+      text.edit = el(
+        "button",
+        {
+          type: "button",
+          title: "Edit this file",
+          onclick: () => this.startEdit(),
+        },
+        "Edit",
+      );
     text.status = el("p", { className: "tv-analysis-status" }, "Loading…");
     text.more = el(
       "button",
@@ -1421,13 +1448,81 @@ class TabView {
         { className: "tv-tab-title" },
         el("strong", {}, this.media.path),
         text.toggle,
+        text.edit,
+        text.editStatus,
       ),
       text.status,
       ...(text.preview ? [text.preview] : []),
       text.source,
       text.more,
     );
-    this.moreText();
+    return this.moreText();
+  }
+
+  // startEdit puts the file's editor in place of its text, at the line in view. What
+  // cannot be edited stays on show with the reason.
+  async startEdit() {
+    const text = this.text;
+    text.edit.disabled = true;
+    text.editStatus.textContent = "Opening the editor…";
+    let editor;
+    try {
+      editor = await openEditor(this.media, {
+        line: this.topLine(text),
+        onDone: (force) => this.finishEdit(force),
+        onChange: markUnsaved,
+        onSaved: () => fileSaved(this.media),
+      });
+    } catch (error) {
+      text.edit.disabled = false;
+      text.editStatus.textContent = "Cannot edit: " + error.message;
+      return;
+    }
+    if (this.disposed) {
+      editor.destroy();
+      return;
+    }
+    this.editor = editor;
+    setChildren(this.root, editor.root);
+    editor.redraw();
+    editor.focus();
+  }
+
+  // finishEdit returns to reading the file as it is now, at the line in view.
+  async finishEdit(force) {
+    const editor = this.editor;
+    if (
+      !force &&
+      editor.unsaved() &&
+      !confirm("Drop the unsaved changes to " + editor.name + "?")
+    )
+      return;
+    const line = editor.topLine();
+    const source = this.text.toggle && !this.text.rendered;
+    this.editor = null;
+    editor.destroy();
+    setChildren(this.root);
+    markUnsaved();
+    const loaded = this.showText();
+    if (source) this.text.toggle.click();
+    await loaded;
+    const text = this.text;
+    text.source.scrollTop = (line - 1) * this.lineHeight(text);
+  }
+
+  lineHeight(text) {
+    return parseFloat(getComputedStyle(text.source).lineHeight) || 18;
+  }
+
+  // topLine is the number of the first line of the source in view.
+  topLine(text) {
+    if (text.source.hidden) return 1;
+    return Math.floor(text.source.scrollTop / this.lineHeight(text)) + 1;
+  }
+
+  // unsaved says whether the file has text that a save has not written.
+  unsaved() {
+    return !!this.editor && this.editor.unsaved();
   }
 
   // updateMarkdownPane renders a bounded preview and keeps the source
@@ -1905,6 +2000,7 @@ class TabView {
   }
 
   redraw() {
+    if (this.editor && this.root.isConnected) this.editor.redraw();
     if (!this.player || !this.root.isConnected) return;
     this.drawAxis();
     this.drawOverlays();
@@ -2244,6 +2340,8 @@ class TabView {
   }
 
   dispose() {
+    this.disposed = true;
+    if (this.editor) this.editor.destroy();
     if (this.image) this.image.dispose();
     if (this.player && !this.player.paused) this.player.pause();
     if (this.resizer) this.resizer.disconnect();

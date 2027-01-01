@@ -1054,6 +1054,9 @@ pane too. To try it, open the **Table viewer** tab of the
 - **Panes:** split each pane right or down; **Equal sizes** gives every pane
   the same share of the space. A `.csv` or `.tsv` file opens as a table of
   cells; **Show source** shows its text.
+- **Edit** changes a text file of up to 2 MiB in place, and **Edit as text** the file
+  behind a table. It needs the terminal (`--allow-terminal`, on by default), and is not in
+  `rotari tableview`. See [Editing a file](#editing-a-file).
 - **Open row** opens a row's files, one pane each, to compare them; `↑` `↓`
   then change all of them to the next row's. The checkboxes in the column
   headers choose which columns open.
@@ -1089,6 +1092,24 @@ rotari tableview --static-dir site/eval eval/utterances.csv
 A snapshot holds at most 10,000 rows and copies the media files its cells name
 (up to 10 MiB each, 100 MiB in all), so share it only with readers who may see
 them. Its filters are fixed and it has no export. `DIR` is replaced.
+
+### Editing a file
+
+**Edit** is for a few lines of a script, a config, or a note. It has search and replace with
+regular expressions, several cursors, folding, completion from the words of the file, and
+**Show changes** against the saved file. It knows nothing of your project; for that, use
+[**Open in VS Code**](#opening-files-in-your-editor) or another editor.
+
+- Ctrl+S (Cmd+S) saves, and **Done** returns to reading. `●` on a tab marks unsaved text.
+- **Vim** turns Vim keys on, which the browser remembers: `:w` saves, `:q` leaves, and `:q!`
+  drops your changes.
+- If something else changed the file meanwhile, a save writes nothing and asks: compare,
+  reload the file, or overwrite it.
+- A job that is running a shell script keeps the script it started with.
+- `Tab` indents, or takes the completion shown. To leave the editor by keyboard, press
+  `Esc` and then `Tab`.
+- Files that are not UTF-8, mix line endings, have hard links, or belong to another user
+  are refused, as are rotari's own state files.
 
 ## Static export
 

@@ -9,11 +9,15 @@ repos:
     rev: v6.0.0
     hooks:
       - id: trailing-whitespace
+        # Inside the bundle's template literals, trailing spaces are part of the text.
+        exclude: ^internal/webui/assets/vendor/codemirror\.min\.js$
       - id: end-of-file-fixer
       - id: check-yaml
         # MkDocs uses a PyYAML !!python/name tag for custom Mermaid fences.
         exclude: ^mkdocs\.yml$
       - id: check-added-large-files
+        # A generated bundle of about 1 MB (scripts/build_editor.js).
+        exclude: ^internal/webui/assets/vendor/codemirror\.min\.js$
 
   - repo: https://github.com/astral-sh/ruff-pre-commit
     rev: v0.17.1

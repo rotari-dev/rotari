@@ -67,6 +67,8 @@ type tableView struct {
 	// stylesheets are linked before the viewer's own styles: the fonts and
 	// design tokens the rest of the Web UI uses.
 	stylesheets []string
+	// editable says whether a request may edit files; nil is never.
+	editable func(*http.Request) bool
 }
 
 func (view tableView) handler() http.Handler {
@@ -78,7 +80,7 @@ func (view tableView) handler() http.Handler {
 		}
 		nonce := setPagePolicy(writer)
 		writer.Header().Set(headerContentType, "text/html; charset=utf-8")
-		_, _ = writer.Write([]byte(tableViewPage(view.stylesheets, "", nonce)))
+		_, _ = writer.Write([]byte(tableViewPage(view.stylesheets, "", nonce, view.mayEdit(request))))
 	})
 	mux.HandleFunc("GET /table_view.js", func(writer http.ResponseWriter, request *http.Request) {
 		writer.Header().Set(headerContentType, "text/javascript; charset=utf-8")
@@ -92,6 +94,17 @@ func (view tableView) handler() http.Handler {
 		writer.Header().Set(headerContentType, "text/javascript; charset=utf-8")
 		_, _ = writer.Write([]byte(tableViewWindowsJS))
 	})
+	mux.HandleFunc("GET /table_view_editor.js", func(writer http.ResponseWriter, request *http.Request) {
+		writer.Header().Set(headerContentType, "text/javascript; charset=utf-8")
+		_, _ = writer.Write([]byte(tableViewEditorJS))
+	})
+	mux.HandleFunc("GET /codemirror.min.js", serveCodeMirror)
+	mux.HandleFunc("GET /codemirror-license.txt", func(writer http.ResponseWriter, request *http.Request) {
+		writer.Header().Set(headerContentType, "text/plain; charset=utf-8")
+		_, _ = writer.Write([]byte(codeMirrorLicense))
+	})
+	mux.HandleFunc("GET /api/edit", view.serveEdit)
+	mux.HandleFunc("PUT /api/edit", view.serveEdit)
 	mux.HandleFunc("GET /web_app_highlight.js", func(writer http.ResponseWriter, request *http.Request) {
 		writer.Header().Set(headerContentType, "text/javascript; charset=utf-8")
 		_, _ = writer.Write([]byte(webAppHighlightJS))
@@ -239,13 +252,18 @@ func (view tableView) handler() http.Handler {
 
 // tableViewPage is the viewer's page, linking stylesheets before its own
 // and running scripts, a static snapshot's, before its own. nonce is as for
-// composeWebPage.
-func tableViewPage(stylesheets []string, scripts, nonce string) string {
+// composeWebPage. editing offers Edit on its text files.
+func tableViewPage(stylesheets []string, scripts, nonce string, editing bool) string {
 	var links strings.Builder
 	for _, href := range stylesheets {
 		links.WriteString(`<link rel="stylesheet" href="` + html.EscapeString(href) + `" />`)
 	}
+	editingAttribute := ""
+	if editing {
+		editingAttribute = ` data-editing="true"`
+	}
 	return strings.NewReplacer(
+		tableViewEditingSlot, editingAttribute,
 		scriptNonceSlot, scriptNonceAttribute(nonce),
 		"__ROTARI_FAVICON_LINKS__", faviconLinks(),
 		"__ROTARI_STYLESHEETS__", links.String(),
@@ -289,14 +307,15 @@ func tableViewInfoOf(source tableViewSource) (tableViewInfo, error) {
 		view.Kind, view.Size = "directory", 0
 		return view, nil
 	}
+	view.PreviewRef = filepath.Base(source.target.Path)
 	if preview := tableview.DocumentPreview(source.target.Path); preview != "" {
-		view.Preview, view.PreviewRef = preview, filepath.Base(source.target.Path)
+		view.Preview = preview
 	} else if tableview.MediaKind(source.target.Path) == "pdf" {
-		view.Preview, view.PreviewRef = "pdf", filepath.Base(source.target.Path)
+		view.Preview = "pdf"
 	} else if tableview.IsMediaFile(source.target.Path) {
 		// A media file is one row, which the page shows with the file open.
 		view.Format = "media"
-		view.Preview, view.PreviewRef = tableview.MediaKind(source.target.Path), filepath.Base(source.target.Path)
+		view.Preview = tableview.MediaKind(source.target.Path)
 	} else if strings.EqualFold(filepath.Ext(source.target.Path), ".jsonl") {
 		view.Format = "jsonl"
 	} else if !tableview.IsRegistered(filepath.Base(source.target.Path)) {
@@ -308,7 +327,7 @@ func tableViewInfoOf(source tableViewSource) (tableViewInfo, error) {
 			return tableViewInfo{}, err
 		}
 		view.Detected, view.Properties, view.Binary = contents.Format, contents.Properties, contents.Binary
-		view.Format, view.PreviewRef = formatUnregistered, filepath.Base(source.target.Path)
+		view.Format = formatUnregistered
 		view.Separator = suggestedSeparator(source.target.Path)
 	} else {
 		view.Separator = suggestedSeparator(source.target.Path)
