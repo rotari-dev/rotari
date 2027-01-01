@@ -188,41 +188,6 @@ func TestCmdUnlockRecoversInterruptedRunWithoutLock(t *testing.T) {
 	}
 }
 
-func TestCmdUnlockWithoutInterruptedRunIsNoOp(t *testing.T) {
-	baseDir := t.TempDir()
-	args := []string{"--basedir", baseDir, "--project-name", "demo"}
-	if code := cmdUnlock(args); code != 0 {
-		t.Fatalf("missing project exit code = %d, want 0", code)
-	}
-	paths, err := state.ResolveProjectPaths(baseDir, "demo")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := os.Stat(paths.ProjectDir); !os.IsNotExist(err) {
-		t.Fatalf("unlock created a missing project: %v", err)
-	}
-	if err := writeJSON(paths.QueueFile, model.Queue{Commands: []model.QueuedCommand{{ID: "queued", Command: []string{"true"}}}}); err != nil {
-		t.Fatal(err)
-	}
-	if err := writeJSON(paths.MetaFile, model.Meta{Phase: "finished", LastRunID: "old-run"}); err != nil {
-		t.Fatal(err)
-	}
-	if code := cmdUnlock(args); code != 0 {
-		t.Fatalf("idle project exit code = %d, want 0", code)
-	}
-	meta, err := state.LoadMeta(paths.MetaFile)
-	if err != nil || meta.Phase != "finished" || meta.LastRunID != "old-run" {
-		t.Fatalf("idle metadata changed: %#v, %v", meta, err)
-	}
-	queue, err := state.LoadQueue(paths.QueueFile)
-	if err != nil || len(queue.Commands) != 1 {
-		t.Fatalf("idle queue changed: %#v, %v", queue, err)
-	}
-	if code := cmdUnlock(append(append([]string(nil), args...), "--run-id", "old-run")); code == 0 {
-		t.Fatal("unlock accepted an explicit run ID with no interrupted run")
-	}
-}
-
 func TestCmdUnlockRemovesMatchingRunLock(t *testing.T) {
 	baseDir := t.TempDir()
 	paths, err := state.ResolveProjectPaths(baseDir, "demo")
@@ -251,39 +216,6 @@ func TestCmdUnlockRemovesMatchingRunLock(t *testing.T) {
 	}
 }
 
-func TestCmdUnlockRejectsRunningLocalRun(t *testing.T) {
-	baseDir := t.TempDir()
-	paths, err := state.ResolveProjectPaths(baseDir, "demo")
-	if err != nil {
-		t.Fatal(err)
-	}
-	host, err := os.Hostname()
-	if err != nil {
-		t.Fatal(err)
-	}
-	// This test process is alive on this host, so the run counts as running.
-	if err := writeJSON(paths.LockFile, model.LockInfo{PID: os.Getpid(), Host: host, RunID: "run-1"}); err != nil {
-		t.Fatal(err)
-	}
-	if err := writeJSON(paths.MetaFile, model.Meta{Phase: "running", LastRunID: "run-1"}); err != nil {
-		t.Fatal(err)
-	}
-
-	if code := cmdUnlock([]string{"--basedir", baseDir, "demo"}); code == 0 {
-		t.Fatal("cmdUnlock removed the lock of a running local run")
-	}
-	if _, err := os.Stat(paths.LockFile); err != nil {
-		t.Fatalf("run lock was removed: %v", err)
-	}
-	meta, err := loadMeta(paths.MetaFile)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if meta.Phase != "running" {
-		t.Fatalf("metadata phase = %q, want running", meta.Phase)
-	}
-}
-
 func TestCmdUnlockPointsLegacyPositionalRunIDToRunIDOption(t *testing.T) {
 	baseDir := t.TempDir()
 	paths, err := state.ResolveProjectPaths(baseDir, "demo")
@@ -305,57 +237,6 @@ func TestCmdUnlockPointsLegacyPositionalRunIDToRunIDOption(t *testing.T) {
 	}
 	if code := cmdUnlock([]string{"--basedir", baseDir, "--project-name", "demo", "--run-id", "run-1", "--assume-stopped"}); code != 0 {
 		t.Fatalf("cmdUnlock --run-id exit code = %d, want 0", code)
-	}
-}
-
-func TestCmdUnlockRejectsLocklessLiveCoordinator(t *testing.T) {
-	paths, err := state.ResolveProjectPaths(t.TempDir(), "demo")
-	if err != nil {
-		t.Fatal(err)
-	}
-	host, err := os.Hostname()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := writeJSON(paths.MetaFile, model.Meta{Phase: "running", LastRunID: "run-1"}); err != nil {
-		t.Fatal(err)
-	}
-	if err := writeJSON(filepath.Join(paths.RunsDir, "run-1", "context.json"), model.RunContext{Coordinator: &model.RunCoordinator{
-		Host: host, PID: os.Getpid(), PIDNamespace: state.PIDNamespace(), ProcessStart: state.ProcessStart(os.Getpid()),
-	}}); err != nil {
-		t.Fatal(err)
-	}
-	if code := cmdUnlock([]string{"--basedir", paths.BaseDir, "--project-name", "demo"}); code == 0 {
-		t.Fatal("unlock recovered a run whose durable coordinator is alive without a run lock")
-	}
-	meta, err := state.LoadMeta(paths.MetaFile)
-	if err != nil || meta.Phase != "running" {
-		t.Fatalf("metadata changed: %+v, %v", meta, err)
-	}
-}
-
-func TestCmdUnlockRejectsDifferentRunLock(t *testing.T) {
-	baseDir := t.TempDir()
-	paths, err := state.ResolveProjectPaths(baseDir, "demo")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := writeJSON(paths.LockFile, model.LockInfo{RunID: "run-1"}); err != nil {
-		t.Fatal(err)
-	}
-	if err := writeJSON(paths.MetaFile, model.Meta{Phase: "running", LastRunID: "run-1"}); err != nil {
-		t.Fatal(err)
-	}
-
-	if code := cmdUnlock([]string{"--basedir", baseDir, "--project-name", "demo", "--run-id", "run-2"}); code == 0 {
-		t.Fatal("cmdUnlock accepted a different run ID")
-	}
-	lock, err := state.LoadLock(paths.LockFile)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if lock.RunID != "run-1" {
-		t.Fatalf("lock run ID = %q, want run-1", lock.RunID)
 	}
 }
 

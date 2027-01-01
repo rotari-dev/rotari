@@ -835,31 +835,6 @@ func TestCmdResetClearsQueueButKeepsDefaultsAndHistory(t *testing.T) {
 	}
 }
 
-func TestCmdResetAcceptsPositionalProjectName(t *testing.T) {
-	baseDir := t.TempDir()
-	paths, err := state.ResolveProjectPaths(baseDir, "demo")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := writeJSON(paths.QueueFile, model.Queue{Commands: []model.QueuedCommand{{ID: "queued", Command: []string{"echo", "queued"}}}}); err != nil {
-		t.Fatal(err)
-	}
-
-	if code := cmdReset([]string{"--basedir", baseDir, "demo"}); code != 0 {
-		t.Fatalf("cmdReset positional project exit code = %d, want 0", code)
-	}
-	queue, err := loadQueue(paths.QueueFile)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(queue.Commands) != 0 {
-		t.Fatalf("queue commands after positional reset = %#v, want empty", queue.Commands)
-	}
-	if code := cmdReset([]string{"--basedir", baseDir, "--project-name", "demo", "other"}); code != 1 {
-		t.Fatalf("cmdReset accepted positional project with --project-name: exit code = %d", code)
-	}
-}
-
 func TestCmdResetClearsInvalidDuplicateNameQueue(t *testing.T) {
 	baseDir := t.TempDir()
 	paths, err := state.ResolveProjectPaths(baseDir, "demo")
@@ -883,43 +858,6 @@ func TestCmdResetClearsInvalidDuplicateNameQueue(t *testing.T) {
 	}
 	if len(gotQueue.Commands) != 0 {
 		t.Fatalf("queue commands = %#v, want empty", gotQueue.Commands)
-	}
-}
-
-func TestCmdResetKeepsRunningProjectState(t *testing.T) {
-	baseDir := t.TempDir()
-	paths, err := state.ResolveProjectPaths(baseDir, "demo")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := writeJSON(paths.QueueFile, model.Queue{Commands: []model.QueuedCommand{{ID: "retained", Command: []string{"retained"}}}}); err != nil {
-		t.Fatal(err)
-	}
-	if err := writeJSON(paths.MetaFile, model.Meta{Phase: "running", LastRunID: "run-1"}); err != nil {
-		t.Fatal(err)
-	}
-	writeTestRunStateFiles(t, paths, "run-1")
-	if err := state.AcquireRunLock(paths.LockFile, model.LockInfo{PID: os.Getpid(), RunID: "run-1", StartedAt: nowRFC3339()}); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.Remove(paths.LockFile) })
-
-	if code := cmdReset([]string{"--basedir", baseDir, "--project-name", "demo", "--quiet"}); code != 0 {
-		t.Fatalf("cmdReset exit code = %d, want 0", code)
-	}
-	queue, err := loadQueue(paths.QueueFile)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(queue.Commands) != 0 {
-		t.Fatalf("queue commands = %#v, want empty", queue.Commands)
-	}
-	meta, err := loadMeta(paths.MetaFile)
-	if err != nil || meta.Phase != "running" {
-		t.Fatalf("metadata = %#v, error = %v; want running phase preserved", meta, err)
-	}
-	if _, err := os.Stat(paths.LockFile); err != nil {
-		t.Fatalf("running lock was removed: %v", err)
 	}
 }
 

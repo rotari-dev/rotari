@@ -1369,9 +1369,7 @@ does not promise to detect a lost remote client.
   expanded parameters; equality uses the existing fingerprint definition,
   not executor, timeout, or retry settings. Implemented in
   [`internal/queueops/add.go`](../internal/queueops/add.go) and rendered by
-  [`cmd/rotari/add.go`](../cmd/rotari/add.go), with CLI tests in
-  [`cmd/rotari/add_warning_test.go`](../cmd/rotari/add_warning_test.go) and
-  binary coverage in
+  [`cmd/rotari/add.go`](../cmd/rotari/add.go), with binary coverage in
   [`conformance/03-interfaces/add_warning_test.go`](../conformance/03-interfaces/add_warning_test.go).
 - **CLI-25** rotari starts a job's command without a shell, so an argument
   such as `$LR` or `${LR}` reaches the command as written. A successful

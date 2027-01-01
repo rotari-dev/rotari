@@ -15,7 +15,11 @@ func TestPositionalProject(t *testing.T) {
 	if r := e.Rotari("check", "b"); !strings.Contains(r.Stdout, "project=b") {
 		t.Errorf("check b did not check project b: %s", r)
 	}
+	e.MustRotari("add", "-p", "b", "--", "true")
 	e.MustRotari("reset", "b", "--quiet")
+	if state := e.CheckState("b"); state != "empty" {
+		t.Errorf("after reset b: state %q, want empty", state)
+	}
 	for _, command := range []string{"check", "reset"} {
 		if r := e.Rotari(command, "-p", "a", "b"); r.Code == 0 || !strings.Contains(r.Stderr, "usage") {
 			t.Errorf("%s with both a positional project and --project-name should be a usage error: %s", command, r)

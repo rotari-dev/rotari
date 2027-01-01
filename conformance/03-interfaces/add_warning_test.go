@@ -52,6 +52,13 @@ func TestAddWarnsOnDuplicateFingerprints(t *testing.T) {
 			}
 			second := add("second", test.second)
 			assertFingerprintWarnings(t, second, test.warnings)
+			if test.name == "plain" {
+				for _, id := range []string{support.AddedJobID(t, first), support.AddedJobID(t, second)} {
+					if !strings.Contains(second.Stderr, "job_id="+id) {
+						t.Fatalf("warning omitted job %s: %s", id, second)
+					}
+				}
+			}
 			if test.quiet && second.Stdout != "" {
 				t.Fatalf("quiet add wrote stdout: %s", second)
 			}
@@ -66,6 +73,26 @@ func TestAddWarnsOnDuplicateFingerprints(t *testing.T) {
 				t.Fatalf("unrelated add warned: %s", unrelated)
 			}
 		})
+	}
+}
+
+// A refused add changes nothing, so it does not warn about the job it did not add.
+func TestRefusedAddDoesNotWarnOnDuplicateFingerprints(t *testing.T) {
+	covers(t, "CLI-18")
+	e := support.NewEnv(t)
+	e.MustRotari("add", "-p", "duplicates", "--job-name", "first", "--", "true")
+	queuePath := filepath.Join(e.Base, "projects", "duplicates", "queue.json")
+	before, err := os.ReadFile(queuePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	refused := e.Rotari("add", "-p", "duplicates", "--if-revision", "stale", "--job-name", "second", "--", "true")
+	if refused.Code == 0 || strings.Contains(refused.Stderr, "Did you accidentally add it twice?") {
+		t.Fatalf("add at a stale revision: %s", refused)
+	}
+	after, err := os.ReadFile(queuePath)
+	if err != nil || string(after) != string(before) {
+		t.Fatalf("refused add changed the queue: %v", err)
 	}
 }
 

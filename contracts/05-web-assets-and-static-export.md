@@ -3084,8 +3084,8 @@ Implemented by `webAbout` in `cmd/rotari/web.go`, `aboutSection` in
 `internal/webui/assets.go`, and `updatecheck.ReleaseNotesURL`; covered by
 [`TestSettingsSayWhichRotariServes`](../conformance/05-web/about_test.go) (a dev
 build) and [`TestWebHomeListsRegisteredBasedirs`](../conformance/05-web/home_test.go)
-(a build with an install source), and by the unit test of that name, `TestPrintVersionLinksAReleaseBuildsNotes`,
-`TestReleaseNotesURLIsTheReleasePageOfAReleaseTag`, and `TestTerminalPanel`.
+(a build with an install source), by `TestVersionNamesTheInstallSource` (a release build's `rotari version`),
+and by the unit tests `TestReleaseNotesURLIsTheReleasePageOfAReleaseTag`, and `TestTerminalPanel`.
 
 **WEB-67** The About section of a live page's Settings menu offers **Check for
 updates**. Only a click makes the server ask for the latest release: opening or

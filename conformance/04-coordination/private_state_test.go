@@ -384,7 +384,7 @@ func TestQueueEditsBesideAnActiveRun(t *testing.T) {
 func TestResetClearsQueueBesideActiveRun(t *testing.T) {
 	covers(t, "SAFE-2", "SAFE-5", "SAFE-8")
 	e := support.NewEnv(t)
-	e.StartRun("live", 1, true)
+	run := e.StartRun("live", 1, true)
 	support.WaitUntil(t, 15*time.Second, func() (bool, string) {
 		return support.JobProcesses(t, e.Root, "") == 1, "the job did not start"
 	})
@@ -392,6 +392,9 @@ func TestResetClearsQueueBesideActiveRun(t *testing.T) {
 	e.MustRotari("reset", "live")
 	if r := e.Rotari("check", "live"); !strings.Contains(r.Stdout, "active_runs=") || !strings.Contains(r.Stdout, "state=empty") || !strings.Contains(r.Stdout, "queued=0") {
 		t.Fatalf("reset changed the active run or kept queued work: %s", r)
+	}
+	if state := e.RunLifecycle("live", run.RunID); state != "running" {
+		t.Fatalf("after reset: state %q, want running", state)
 	}
 }
 
@@ -476,6 +479,9 @@ func TestUnlockWithoutInterruptedRunIsNoOp(t *testing.T) {
 	e.MustRotari("unlock", "idle")
 	if state := e.CheckState("idle"); state != "empty" {
 		t.Errorf("after unlock of finished project: state %q, want empty", state)
+	}
+	if r := e.Rotari("unlock", "idle", "--run-id", e.LastRunID("idle")); r.Code == 0 {
+		t.Errorf("unlock accepted the ID of a run that is not interrupted: %s", r)
 	}
 }
 

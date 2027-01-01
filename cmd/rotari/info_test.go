@@ -214,21 +214,6 @@ func TestCmdInfoMarksUncreatedProjectWithoutMoreLines(t *testing.T) {
 	if lines := strings.Count(text.String(), "\n"); lines > 20 {
 		t.Fatalf("empty info output grew beyond the 20-line glance budget: %d lines\n%s", lines, text.String())
 	}
-
-	var jsonOutput bytes.Buffer
-	code = captureShowStdout(t, &jsonOutput, func() int {
-		return run([]string{"info", "--basedir", baseDir, "--project-name", "default", "--masterdir", masterDir, "--json"})
-	})
-	if code != 0 {
-		t.Fatalf("info --json exit code = %d, output = %s", code, jsonOutput.String())
-	}
-	var report infoReport
-	if err := json.Unmarshal(jsonOutput.Bytes(), &report); err != nil {
-		t.Fatalf("decode info JSON: %v\n%s", err, jsonOutput.String())
-	}
-	if report.ProjectExists {
-		t.Fatalf("project_exists = true for absent project %q", report.Project)
-	}
 }
 
 func TestInfoJobLivenessUnknownAndTerminalAttempts(t *testing.T) {
