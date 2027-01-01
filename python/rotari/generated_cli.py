@@ -2763,6 +2763,21 @@ CLI_SCHEMA: dict[str, Any] = {
                 },
                 {
                     "command_line_only": True,
+                    "description": "with add and update, have the note hold an "
+                    "app: the command after --, which serves "
+                    "pages over HTTP on 127.0.0.1 at the port in "
+                    "ROTARI_LAUNCHER_PORT. The Web UI shows the "
+                    "command and runs it in DIR when a person "
+                    "presses Start app, if rotari web has "
+                    "--allow-exec and no other user can write "
+                    "DIR. Nothing is copied. Cannot be combined "
+                    "with --from or --url. TEXT goes before -- "
+                    "and may be left out",
+                    "name": "app",
+                    "value_name": "DIR",
+                },
+                {
+                    "command_line_only": True,
                     "description": "with show, print what the note said at "
                     "revision N, counted from 1, instead of now",
                     "name": "revision",
@@ -2794,7 +2809,7 @@ CLI_SCHEMA: dict[str, Any] = {
                 },
             ],
             "name": "notes",
-            "positional": "[TEXT | ID [TEXT]]",
+            "positional": "[TEXT | ID [TEXT]] [-- COMMAND]",
             "subcommands": [
                 {
                     "description": "list the notes of every page, or of "
@@ -2809,15 +2824,16 @@ CLI_SCHEMA: dict[str, Any] = {
                 },
                 {
                     "description": "put a note with TEXT, a document "
-                    "(--from), or a link (--url) on a page, "
-                    "a run, or an attempt",
+                    "(--from), a link (--url), or an app "
+                    "(--app) on a page, a run, or an "
+                    "attempt",
                     "name": "add",
                 },
                 {
                     "description": "replace the text, the title, the "
-                    "document, or the link of the note with "
-                    "ID; what it said stays readable with "
-                    "show --revision",
+                    "document, the link, or the app of the "
+                    "note with ID; what it said stays "
+                    "readable with show --revision",
                     "name": "update",
                 },
                 {

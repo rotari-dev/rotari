@@ -3,6 +3,7 @@ package mcp
 import (
 	"fmt"
 	"path/filepath"
+	"slices"
 
 	"github.com/rotari-dev/rotari/internal/basedirregistry"
 	"github.com/rotari-dev/rotari/internal/executor"
@@ -364,6 +365,11 @@ func notesWithoutPaths(notes []model.Note) []model.Note {
 	for index, note := range notes {
 		note.Title, note.Text = report.RedactPatterns(note.Title), report.RedactPatterns(note.Text)
 		note.URL, note.Document.Entry = report.RedactPatterns(note.URL), report.RedactPatterns(note.Document.Entry)
+		note.App.Directory = report.RedactPatterns(note.App.Directory)
+		note.App.Command = slices.Clone(note.App.Command)
+		for word := range note.App.Command {
+			note.App.Command[word] = report.RedactPatterns(note.App.Command[word])
+		}
 		shown[index] = note
 	}
 	return shown

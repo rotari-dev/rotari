@@ -3,6 +3,7 @@ package state
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -29,7 +30,7 @@ func TestRunNotesAppendInOrder(t *testing.T) {
 			ID: notes[index].ID, JobID: record.JobID, AttemptID: record.AttemptID, Text: record.Text,
 			CreatedAt: record.At, UpdatedAt: record.At, Revision: 1,
 		}
-		if notes[index] != want {
+		if !reflect.DeepEqual(notes[index], want) {
 			t.Errorf("note %d = %+v, want %+v", index, notes[index], want)
 		}
 	}
@@ -62,7 +63,7 @@ func TestNotesWithoutAnIDKeepTheOneTheyAreGiven(t *testing.T) {
 		t.Fatal(err)
 	}
 	after, err := LoadRunNotes(runDir)
-	if err != nil || len(after) != 2 || after[0] != before[0] || after[1].ID != before[1].ID || after[1].Text != "changed" || after[1].Revision != 2 {
+	if err != nil || len(after) != 2 || !reflect.DeepEqual(after[0], before[0]) || after[1].ID != before[1].ID || after[1].Text != "changed" || after[1].Revision != 2 {
 		t.Fatalf("notes after the change = %+v, %v; want only the second changed", after, err)
 	}
 }

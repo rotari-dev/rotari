@@ -1066,7 +1066,7 @@
   before notes had an ID gets one from its line number and content. A note
   never changes a result, so `notes` takes neither
   `--dry-run` nor `--if-revision` (CLI-7). A note is trimmed and must have 1
-  to 4000 characters, unless it holds a document or a link (WEB-115). `show` for a run lists every note, naming a job note's
+  to 4000 characters, unless it holds a document, a link (WEB-115), or an app (WEB-116). `show` for a run lists every note, naming a job note's
   job; `show -j` lists that job's notes; `lineage RUN` and `lineage RUN_A
   RUN_B` list each run's notes; the `lineage` run history shows each run's
   first run note and, in its `CODE` column, whether the code changed since

@@ -4,7 +4,7 @@
 // page's notes opens a file of each run, so that waits until the user asks.
 const notesRefreshMs = 10000;
 let notesPage = "";
-/** @type {{id: string, page?: string, job_id?: string, attempt_id?: string, title?: string, text: string, url?: string, document?: {entry: string, files: number, bytes: number}, created_at: string, updated_at: string, revision: number}[]} */
+/** @type {{id: string, page?: string, job_id?: string, attempt_id?: string, title?: string, text: string, url?: string, document?: {entry: string, files: number, bytes: number}, app?: {directory: string, command: string[]}, created_at: string, updated_at: string, revision: number}[]} */
 let pageNotes = [];
 // The form that is open, "" for a new note or a note's ID; while one is, the
 // list is not drawn again, which would drop what was typed.
@@ -24,8 +24,9 @@ function notesPageKey() {
 function notesPagePath(page) {
   return page.split("/").map(encodeURIComponent).join("/");
 }
-// noteAttachmentHTML links a note to its document's page (/note/) or to the page
-// elsewhere that it holds. A static export has no documents to open.
+// noteAttachmentHTML links a note to the page (/note/) of its document or app, or
+// to the page elsewhere that it holds. A static export has neither to open, and
+// only the app a note has now can be started.
 function noteAttachmentHTML(note, page, revision) {
   if (note.url)
     return (
@@ -34,6 +35,25 @@ function noteAttachmentHTML(note, page, revision) {
       '" target="_blank" rel="noopener noreferrer">' +
       escapeMarkdownText(note.url) +
       "</a></p>"
+    );
+  const query = new URLSearchParams({ page, id: note.id });
+  if (revision) query.set("revision", String(revision));
+  const open = (text) =>
+    '<a class="note-document" href="' +
+    escapeMarkdownText(appURL("/note/?" + query)) +
+    '">' +
+    escapeMarkdownText(text) +
+    "</a>";
+  const exported = typeof rewriteStaticLinks === "function";
+  if (note.app)
+    return (
+      '<p class="note-attachment">' +
+      (exported || revision ? "App" : open("Open app")) +
+      " <code>" +
+      escapeMarkdownText(shellLine(note.app.command)) +
+      "</code>" +
+      (exported ? " · not in this export" : "") +
+      "</p>"
     );
   if (!note.document) return "";
   const files =
@@ -44,21 +64,16 @@ function noteAttachmentHTML(note, page, revision) {
     ", " +
     formatBytes(note.document.bytes) +
     "</span>";
-  if (typeof rewriteStaticLinks === "function")
+  if (exported)
     return (
       '<p class="note-attachment">' +
       escapeMarkdownText(note.document.entry) +
       meta +
       " · not in this export</p>"
     );
-  const query = new URLSearchParams({ page, id: note.id });
-  if (revision) query.set("revision", String(revision));
   return (
-    '<p class="note-attachment"><a class="note-document" href="' +
-    escapeMarkdownText(appURL("/note/?" + query)) +
-    '">Open ' +
-    escapeMarkdownText(note.document.entry) +
-    "</a>" +
+    '<p class="note-attachment">' +
+    open("Open " + note.document.entry) +
     meta +
     "</p>"
   );
@@ -144,8 +159,8 @@ function noteForm(note) {
   text.value = note?.text || "";
   text.maxLength = 4000;
   text.rows = 10;
-  // A document or a link needs no text beside it.
-  text.required = !note?.document && !note?.url;
+  // A document, a link, or an app needs no text beside it.
+  text.required = !note?.document && !note?.url && !note?.app;
   text.placeholder = "Markdown";
   text.setAttribute("aria-label", "Note in Markdown");
   const save = notesElement("button", "", "Save");
@@ -288,6 +303,7 @@ async function renderOtherNotes() {
           stickySnippet(first.text) ||
           first.url ||
           first.document?.entry ||
+          (first.app && shellLine(first.app.command)) ||
           "",
       ),
       notesElement(

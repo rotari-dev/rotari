@@ -27,11 +27,13 @@ type pageNotesListToolInput struct {
 
 type notesAddToolInput struct {
 	pageNotesPlace
-	Project string `json:"project,omitempty" jsonschema:"put the note on this project's page when page is not given; without both, on /"`
-	Title   string `json:"title,omitempty" jsonschema:"the note's title, one line"`
-	From    string `json:"from,omitempty" jsonschema:"a file (Markdown, HTML, PDF, an image, a table), or a directory with an index.html or index.md, to copy into the note, as a path on the MCP server host; the Web UI opens it"`
-	URL     string `json:"url,omitempty" jsonschema:"an http(s) page elsewhere that the note links to; not with from"`
-	Text    string `json:"text,omitempty" jsonschema:"the note in Markdown, kept as given (newlines too); at most 4000 characters; needed without from and url"`
+	Project string   `json:"project,omitempty" jsonschema:"put the note on this project's page when page is not given; without both, on /"`
+	Title   string   `json:"title,omitempty" jsonschema:"the note's title, one line"`
+	From    string   `json:"from,omitempty" jsonschema:"a file (Markdown, HTML, PDF, an image, a table), or a directory with an index.html or index.md, to copy into the note, as a path on the MCP server host; the Web UI opens it"`
+	URL     string   `json:"url,omitempty" jsonschema:"an http(s) page elsewhere that the note links to; not with from"`
+	App     string   `json:"app,omitempty" jsonschema:"the directory, on the MCP server host, of an app for the note to hold: command, which serves pages over HTTP, runs there when the user presses Start app in the Web UI; not with from or url"`
+	Command []string `json:"command,omitempty" jsonschema:"with app, the program and its arguments, such as sh, -c, and a shell command. It must listen on 127.0.0.1 at the port in ROTARI_LAUNCHER_PORT, serve / there, and link to its pages by relative addresses"`
+	Text    string   `json:"text,omitempty" jsonschema:"the note in Markdown, kept as given (newlines too); at most 4000 characters; needed without from, url, and app"`
 }
 
 type stickiesAddToolInput struct {
@@ -50,10 +52,12 @@ type pageNoteID struct {
 
 type notesUpdateToolInput struct {
 	pageNoteID
-	Title *string `json:"title,omitempty" jsonschema:"the new title, or empty to remove it; without it the title stays"`
-	Text  *string `json:"text,omitempty" jsonschema:"the new text, replacing the old; without it the text stays"`
-	From  string  `json:"from,omitempty" jsonschema:"a file (Markdown, HTML, PDF, an image, a table), or a directory with an index.html or index.md, to copy into the note in place of its document or link, as a path on the MCP server host; the Web UI opens it"`
-	URL   string  `json:"url,omitempty" jsonschema:"an http(s) page elsewhere that the note links to; not with from"`
+	Title   *string  `json:"title,omitempty" jsonschema:"the new title, or empty to remove it; without it the title stays"`
+	Text    *string  `json:"text,omitempty" jsonschema:"the new text, replacing the old; without it the text stays"`
+	From    string   `json:"from,omitempty" jsonschema:"a file (Markdown, HTML, PDF, an image, a table), or a directory with an index.html or index.md, to copy into the note in place of its document or link, as a path on the MCP server host; the Web UI opens it"`
+	URL     string   `json:"url,omitempty" jsonschema:"an http(s) page elsewhere that the note links to; not with from"`
+	App     string   `json:"app,omitempty" jsonschema:"the directory, on the MCP server host, of an app for the note to hold in place of what it has: command, which serves pages over HTTP, runs there when the user presses Start app in the Web UI; not with from or url"`
+	Command []string `json:"command,omitempty" jsonschema:"with app, the program and its arguments, such as sh, -c, and a shell command. It must listen on 127.0.0.1 at the port in ROTARI_LAUNCHER_PORT, serve / there, and link to its pages by relative addresses"`
 }
 
 type pageNoteTextToolInput struct {
@@ -66,6 +70,30 @@ type pageNoteRemoveToolInput struct {
 }
 
 func isPageNotesCommand(command string) bool { return command == "notes" || command == "stickies" }
+
+// noteAttachmentProblem says what is wrong with the inputs that give a note a
+// document, a link, or an app, of which it holds one.
+func noteAttachmentProblem(from, url, app string, command []string) string {
+	switch {
+	case from != "" && url != "":
+		return "from cannot be combined with url"
+	case app != "" && (from != "" || url != ""):
+		return "app cannot be combined with from or url"
+	case (app == "") != (len(command) == 0):
+		return "app and command go together: the directory, and the command that serves the app"
+	}
+	return ""
+}
+
+// noteWords adds an ID and text, and with an app its command after them.
+func noteWords(args *cliArguments, app string, words, command []string) {
+	if app == "" {
+		args.Positional(words...)
+		return
+	}
+	args.Value("app", app)
+	args.Command(words, command)
+}
 
 // addPageNoteCLITools registers the tools of both commands.
 func addPageNoteCLITools(server *mcpsdk.Server, lookup func(string) (CLICommand, bool), run func(context.Context, cliCommonInput, cliCall) cliCallOutput) {
@@ -116,11 +144,11 @@ func addPageNoteCLITools(server *mcpsdk.Server, lookup func(string) (CLICommand,
 	}
 
 	addCLITool(server, "notes_list", "List the notes on Web UI pages, runs, and job attempts, as rotari notes list does, most recently updated first, with their IDs. Changes nothing.", pageNotesListToolInput{}, list("notes"))
-	addCLITool(server, "notes_add", "Add a note to a Web UI page, a run, or one job attempt, as rotari notes add does: what a result showed, or why a run was made, in Markdown, or a page of results or a directory of them (from), which the user opens in the Web UI. The answer's warnings say what of it will not show there. show and lineage list a run's. Returns the note with its ID. If the outcome is unknown, check notes_list before calling again, or the note is added twice.", notesAddToolInput{}, func(ctx context.Context, input notesAddToolInput) cliCallOutput {
-		if input.From != "" && input.URL != "" {
-			return cliInputError("from cannot be combined with url")
+	addCLITool(server, "notes_add", "Add a note to a Web UI page, a run, or one job attempt, as rotari notes add does: what a result showed, or why a run was made, in Markdown, or a page of results or a directory of them (from), which the user opens in the Web UI, or an app that the user starts there (app). The answer's warnings say what of it will not show there, or why it will not start. show and lineage list a run's. Returns the note with its ID. If the outcome is unknown, check notes_list before calling again, or the note is added twice.", notesAddToolInput{}, func(ctx context.Context, input notesAddToolInput) cliCallOutput {
+		if problem := noteAttachmentProblem(input.From, input.URL, input.App, input.Command); problem != "" {
+			return cliInputError(problem)
 		}
-		if strings.TrimSpace(input.Text) == "" && input.From == "" && input.URL == "" {
+		if strings.TrimSpace(input.Text) == "" && input.From == "" && input.URL == "" && input.App == "" {
 			return cliInputError("text must not be empty")
 		}
 		return call(ctx, "notes", "add", input.pageNotesPlace, func(args *cliArguments) {
@@ -128,22 +156,24 @@ func addPageNoteCLITools(server *mcpsdk.Server, lookup func(string) (CLICommand,
 			args.Value("title", input.Title)
 			args.Value("from", input.From)
 			args.Value("url", input.URL)
+			var words []string
 			if input.Text != "" {
-				args.Positional(input.Text)
+				words = append(words, input.Text)
 			}
+			noteWords(args, input.App, words, input.Command)
 		})
 	})
-	addCLITool(server, "notes_update", "Replace the text, the title, the document, or the link of a note, found by its ID, as rotari notes update does. What it said before is kept as an earlier revision.", notesUpdateToolInput{}, func(ctx context.Context, input notesUpdateToolInput) cliCallOutput {
+	addCLITool(server, "notes_update", "Replace the text, the title, the document, the link, or the app of a note, found by its ID, as rotari notes update does. What it said before is kept as an earlier revision.", notesUpdateToolInput{}, func(ctx context.Context, input notesUpdateToolInput) cliCallOutput {
 		if input.ID == "" {
 			return cliInputError("id is required; notes_list shows the notes and their IDs")
 		}
-		if input.From != "" && input.URL != "" {
-			return cliInputError("from cannot be combined with url")
+		if problem := noteAttachmentProblem(input.From, input.URL, input.App, input.Command); problem != "" {
+			return cliInputError(problem)
 		}
-		if input.Title == nil && input.Text == nil && input.From == "" && input.URL == "" {
-			return cliInputError("give a new title, text, from, or url")
+		if input.Title == nil && input.Text == nil && input.From == "" && input.URL == "" && input.App == "" {
+			return cliInputError("give a new title, text, from, url, or app")
 		}
-		if input.Text != nil && strings.TrimSpace(*input.Text) == "" && input.From == "" && input.URL == "" {
+		if input.Text != nil && strings.TrimSpace(*input.Text) == "" && input.From == "" && input.URL == "" && input.App == "" {
 			return cliInputError("text must not be empty")
 		}
 		return call(ctx, "notes", "update", input.pageNotesPlace, func(args *cliArguments) {
@@ -154,7 +184,7 @@ func addPageNoteCLITools(server *mcpsdk.Server, lookup func(string) (CLICommand,
 			if input.Text != nil {
 				words = append(words, *input.Text)
 			}
-			args.Positional(words...)
+			noteWords(args, input.App, words, input.Command)
 		})
 	})
 	addCLITool(server, "notes_append", "Add text on a new line to a note, found by its ID, as rotari notes append does. If the outcome is unknown, check notes_list before calling again, or the line is added twice.", pageNoteTextToolInput{}, withText("notes", "append"))

@@ -57,7 +57,7 @@ var boundaryRules = []boundaryRule{
 	{
 		pkg:     "internal/notes",
 		reason:  "notes keeps the notes of Web UI pages and holds no run, job, or HTTP rules",
-		allowed: []string{"internal/model", "internal/pagekey", "internal/state"},
+		allowed: []string{"internal/model", "internal/pagekey", "internal/state", "internal/trustedfile"},
 	},
 	{
 		pkg:     "internal/pagekey",

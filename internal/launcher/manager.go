@@ -236,7 +236,7 @@ func (manager *Manager) Start(request StartRequest) (Launch, error) {
 		return Launch{}, fmt.Errorf("launcher %q does not accept a %s", command.Name, request.Kind)
 	}
 	cwd := command.WorkingDirectory(request.Target, request.Kind)
-	reuseKey := strings.Join([]string{command.Name, request.Target, cwd}, "\x00")
+	reuseKey := request.reuseKey()
 
 	manager.mu.Lock()
 	defer manager.mu.Unlock()
@@ -244,12 +244,10 @@ func (manager *Manager) Start(request StartRequest) (Launch, error) {
 		return Launch{}, ErrClosed
 	}
 	if !request.NewInstance {
-		for _, launch := range manager.launches {
-			if launch.reuseKey == reuseKey && (launch.State == StateRunning || launch.State == StateStarting) {
-				reused := launch.snapshot()
-				reused.Reused = true
-				return reused, nil
-			}
+		if launch := manager.matching(reuseKey); launch != nil {
+			reused := launch.snapshot()
+			reused.Reused = true
+			return reused, nil
 		}
 	}
 	if manager.liveCount() >= manager.config.MaxLive {
@@ -294,6 +292,33 @@ func (manager *Manager) Start(request StartRequest) (Launch, error) {
 		go manager.watch(launch, nil)
 	}
 	return launch.snapshot(), nil
+}
+
+// reuseKey is the same for requests that one live launch can answer. It holds
+// the command's text because that of a name can change while a launch runs.
+func (request StartRequest) reuseKey() string {
+	command := request.Command
+	return strings.Join([]string{command.Name, command.Command, request.Target, command.WorkingDirectory(request.Target, request.Kind)}, "\x00")
+}
+
+// matching returns the starting or running launch with a reuse key, or nil.
+func (manager *Manager) matching(reuseKey string) *Launch {
+	for _, launch := range manager.launches {
+		if launch.reuseKey == reuseKey && (launch.State == StateRunning || launch.State == StateStarting) {
+			return launch
+		}
+	}
+	return nil
+}
+
+// Live returns the launch that Start would reuse for request, if there is one.
+func (manager *Manager) Live(request StartRequest) (Launch, bool) {
+	manager.mu.Lock()
+	defer manager.mu.Unlock()
+	if launch := manager.matching(request.reuseKey()); launch != nil {
+		return launch.snapshot(), true
+	}
+	return Launch{}, false
 }
 
 // prepare checks the launch's paths and creates its log.

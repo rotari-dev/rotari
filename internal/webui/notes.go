@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"strings"
 	"time"
 
 	"github.com/rotari-dev/rotari/internal/model"
@@ -60,7 +61,12 @@ func (s site) handleNotes(baseDir string, allowControl bool) http.HandlerFunc {
 			return
 		}
 		var change webChangeNote
-		if err := json.NewDecoder(request.Body).Decode(&change); err != nil {
+		decoder := json.NewDecoder(request.Body)
+		decoder.DisallowUnknownFields()
+		if err := decoder.Decode(&change); err != nil {
+			if field, ok := strings.CutPrefix(err.Error(), "json: unknown field "); ok {
+				err = fmt.Errorf("unknown field %s: this API changes a note's title and text; a document, a link, or an app is put in a note from the command line, Python, or MCP", field)
+			}
 			writeWebError(writer, err)
 			return
 		}

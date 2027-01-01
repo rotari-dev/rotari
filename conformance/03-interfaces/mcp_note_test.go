@@ -88,6 +88,10 @@ func TestMCPCLINotesOnARunAnAttemptAndAPage(t *testing.T) {
 	if shown := e.MustRotari("notes", "show", linked.Result.Note.ID).Stdout; !strings.Contains(shown, "https://example.com/run") {
 		t.Errorf("notes show of a link:\n%s", shown)
 	}
+	call("notes_update", map[string]any{"id": linked.Result.Note.ID, "text": "--title=x", "app": workdir, "command": []string{"sh", "-c", "serve -- $ROTARI_LAUNCHER_PORT"}})
+	if shown := e.MustRotari("notes", "show", linked.Result.Note.ID).Stdout; !strings.Contains(shown, "App: sh -c 'serve -- $ROTARI_LAUNCHER_PORT' (in ") || !strings.Contains(shown, "\n--title=x\n") || strings.Contains(shown, "https://example.com/run") {
+		t.Errorf("notes show of an app:\n%s", shown)
+	}
 	call("notes_remove", map[string]any{"id": linked.Result.Note.ID})
 	code, stdout, stderr = mcpCLICall(t, e, workdir, "notes_list", map[string]any{"search": "TWO runs"}, "--json")
 	if code != 0 || !strings.Contains(stdout, onProject.Result.Note.ID) || strings.Contains(stdout, onRun.Result.Note.ID) {

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -53,7 +54,7 @@ func TestNotesOnEveryPage(t *testing.T) {
 			ID: note.ID, Page: page, Title: "On it", Text: "about " + page,
 			CreatedAt: "2026-10-10T09:30:00Z", UpdatedAt: "2026-10-10T09:30:00Z", Revision: 1,
 		}
-		if err != nil || note.ID == "" || note != want {
+		if err != nil || note.ID == "" || !reflect.DeepEqual(note, want) {
 			t.Fatalf("Add(%s) = %+v, %v; want %+v", page, note, err, want)
 		}
 		added[page] = note
@@ -73,7 +74,7 @@ func TestNotesOnEveryPage(t *testing.T) {
 			t.Fatalf("%s: Append() = %+v, %v", page, note, err)
 		}
 		shown, revisions, err := Show(baseDir, page, id)
-		if err != nil || shown != note || len(revisions) != 4 || revisions[0].Text != "about "+page || revisions[0].Title != "On it" {
+		if err != nil || !reflect.DeepEqual(shown, note) || len(revisions) != 4 || revisions[0].Text != "about "+page || revisions[0].Title != "On it" {
 			t.Fatalf("%s: Show() = %+v, %+v, %v", page, shown, revisions, err)
 		}
 		if found, err := PagesWith(baseDir, id); err != nil || len(found) != 1 || found[0] != page {
@@ -156,10 +157,10 @@ func TestRefusedChangesWriteNothing(t *testing.T) {
 			t.Errorf("%s: got %+v, want an error", name, got)
 		}
 	}
-	if got, err := Update(baseDir, page, note.ID, Change{Text: &same}, testNow.Add(time.Hour)); err != nil || got != note {
+	if got, err := Update(baseDir, page, note.ID, Change{Text: &same}, testNow.Add(time.Hour)); err != nil || !reflect.DeepEqual(got, note) {
 		t.Errorf("Update() with the same text = %+v, %v; want no new revision", got, err)
 	}
-	if pages, err := Pages(baseDir); err != nil || len(pages) != 1 || len(pages[0].Notes) != 1 || pages[0].Notes[0] != note {
+	if pages, err := Pages(baseDir); err != nil || len(pages) != 1 || len(pages[0].Notes) != 1 || !reflect.DeepEqual(pages[0].Notes[0], note) {
 		t.Fatalf("notes after the refused changes = %+v, %v; want only %+v", pages, err, note)
 	}
 }

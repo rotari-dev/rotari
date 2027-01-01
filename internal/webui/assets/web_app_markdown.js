@@ -275,3 +275,14 @@ function renderMarkdownInline(text, links) {
   }
   return html;
 }
+
+/** A command as the shell line that runs it, quoted as model.ShellJoin does. */
+function shellLine(words) {
+  return words
+    .map((word) =>
+      /^[-_./=:,+@%a-zA-Z0-9]+$/.test(word)
+        ? word
+        : "'" + word.replaceAll("'", "'\\''") + "'",
+    )
+    .join(" ");
+}

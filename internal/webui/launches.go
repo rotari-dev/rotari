@@ -591,6 +591,11 @@ func (s site) startLaunch(writer http.ResponseWriter, baseDir string, request we
 		writeLaunchError(writer, http.StatusBadRequest, webLaunchError{Error: err.Error()})
 		return
 	}
+	s.launch(writer, start)
+}
+
+// launch starts start and answers with its launch, or with why it failed.
+func (s site) launch(writer http.ResponseWriter, start launcher.StartRequest) {
 	launch, err := s.Launches.Manager.Start(start)
 	if err != nil {
 		body := webLaunchError{Error: err.Error()}

@@ -1345,6 +1345,47 @@ example, write the figure with `include_plotlyjs=True`, not `"cdn"`.
 
 `--url` links the note to a page elsewhere instead.
 
+#### Apps
+
+When a page must compute something while you look at it, such as a filter over
+many results, let the note hold an app: a program in any language that serves
+pages over HTTP. Give the directory it runs in, and its command after `--`:
+
+```sh
+rotari notes add -p sweep --title "Explorer" --app explorer/ -- python3 app.py
+rotari notes add -p sweep --title "Dashboard" --app . "Needs the env" -- \
+  sh -c '.venv/bin/streamlit run app.py --server.address 127.0.0.1 \
+    --server.port "$ROTARI_LAUNCHER_PORT" --server.headless true'
+```
+
+The program must listen on `127.0.0.1` at the port in the environment variable
+`ROTARI_LAUNCHER_PORT`, answer at `/`, and link to its own pages by relative
+addresses (`data?x=1`, not `/data?x=1`), since the Web UI shows it under a path of
+its own, which `ROTARI_LAUNCHER_BASE_PATH` holds. A minimal one:
+
+```python
+import http.server, os
+
+
+class Page(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html")
+        self.end_headers()
+        self.wfile.write(b"<h1>Results</h1>")
+
+
+port = int(os.environ["ROTARI_LAUNCHER_PORT"])
+http.server.HTTPServer(("127.0.0.1", port), Page).serve_forever()
+```
+
+Nothing starts when the note is added. [In the Web UI](WEB.md#apps-in-notes) a
+person sees the command and presses **Start app**. The command is run as given,
+with the `PATH` of `rotari web`; to use variables or several commands, give
+`sh -c '...'`. The files are not copied, so the app shows what is in the
+directory when it runs; for a page that must not change, use `--from`. `add`
+warns when the Web UI would refuse to start it.
+
 In the Web UI, **Notes** in the top bar counts the notes on the page you are
 on and opens them, to read, add, edit, or remove, with their earlier
 revisions and a search of the notes on other pages. See

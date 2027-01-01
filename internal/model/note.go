@@ -2,6 +2,7 @@ package model
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"unicode/utf8"
 )
@@ -9,7 +10,7 @@ import (
 // Note is free text in Markdown that an agent or a person left on a page of
 // the Web UI: on a run, why it was made or what it showed. A note on one job
 // attempt is on its run's page and names the attempt. It may also hold a
-// document, or a link to a page elsewhere, and then needs no text.
+// document, a link to a page elsewhere, or an app, and then needs no text.
 type Note struct {
 	ID string `json:"id"`
 	// Page is the page's key (internal/pagekey); empty where the reader knows
@@ -19,9 +20,10 @@ type Note struct {
 	AttemptID string `json:"attempt_id,omitempty"`
 	Title     string `json:"title,omitempty"`
 	Text      string `json:"text"`
-	// At most one of Document and URL is set.
+	// At most one of Document, URL, and App is set.
 	Document  NoteDocument `json:"document,omitzero"`
 	URL       string       `json:"url,omitempty"`
+	App       NoteApp      `json:"app,omitzero"`
 	CreatedAt string       `json:"created_at"`
 	UpdatedAt string       `json:"updated_at"`
 	// Revision counts the note's contents so far, from 1.
@@ -42,6 +44,7 @@ type NoteRecord struct {
 	Text      string       `json:"text"`
 	Document  NoteDocument `json:"document,omitzero"`
 	URL       string       `json:"url,omitempty"`
+	App       NoteApp      `json:"app,omitzero"`
 	Removed   bool         `json:"removed,omitempty"`
 }
 
@@ -53,6 +56,7 @@ type NoteRevision struct {
 	Text     string       `json:"text"`
 	Document NoteDocument `json:"document,omitzero"`
 	URL      string       `json:"url,omitempty"`
+	App      NoteApp      `json:"app,omitzero"`
 }
 
 // NoteDocument is a file, or a directory of files, copied into a note. The
@@ -64,6 +68,31 @@ type NoteDocument struct {
 	Entry string `json:"entry"`
 	Files int    `json:"files"`
 	Bytes int64  `json:"bytes"`
+}
+
+// NoteApp is a program that serves pages over HTTP, which the Web UI starts
+// when a person asks it to. Unlike a document it is not copied: it runs in its
+// directory as that is when it starts.
+type NoteApp struct {
+	Directory string `json:"directory"`
+	// Command is the program and its arguments.
+	Command []string `json:"command"`
+}
+
+// IsZero reports that a note has no app.
+func (app NoteApp) IsZero() bool { return app.Directory == "" && len(app.Command) == 0 }
+
+// Equal reports whether both are the same program in the same directory.
+func (app NoteApp) Equal(other NoteApp) bool {
+	return app.Directory == other.Directory && slices.Equal(app.Command, other.Command)
+}
+
+// String describes the app in a line; it is empty for none.
+func (app NoteApp) String() string {
+	if app.IsZero() {
+		return ""
+	}
+	return fmt.Sprintf("App: %s (in %s)", ShellJoin(app.Command), app.Directory)
 }
 
 const (
@@ -83,7 +112,7 @@ func NoteText(text string) (string, error) {
 	return trimmed, err
 }
 
-// NoteSummary is NoteText for a note with a document or a link, whose text
+// NoteSummary is NoteText for a note with a document, a link, or an app, whose text
 // may be empty.
 func NoteSummary(text string) (string, error) {
 	trimmed := strings.TrimSpace(text)
@@ -126,13 +155,13 @@ func FoldNotes(records []NoteRecord) []Note {
 			index[record.ID] = len(notes)
 			notes = append(notes, Note{
 				ID: record.ID, Page: record.Page, JobID: record.JobID, AttemptID: record.AttemptID,
-				Title: record.Title, Text: record.Text, Document: record.Document, URL: record.URL, CreatedAt: record.At, UpdatedAt: record.At, Revision: 1,
+				Title: record.Title, Text: record.Text, Document: record.Document, URL: record.URL, App: record.App, CreatedAt: record.At, UpdatedAt: record.At, Revision: 1,
 			})
 			continue
 		}
 		note := &notes[at]
 		note.Title, note.Text, note.UpdatedAt = record.Title, record.Text, record.At
-		note.Document, note.URL = record.Document, record.URL
+		note.Document, note.URL, note.App = record.Document, record.URL, record.App
 		note.Revision++
 	}
 	kept := notes[:0]
@@ -149,7 +178,7 @@ func NoteRevisions(records []NoteRecord, id string) []NoteRevision {
 	var revisions []NoteRevision
 	for _, record := range records {
 		if record.ID == id && !record.Removed {
-			revisions = append(revisions, NoteRevision{Revision: len(revisions) + 1, At: record.At, Title: record.Title, Text: record.Text, Document: record.Document, URL: record.URL})
+			revisions = append(revisions, NoteRevision{Revision: len(revisions) + 1, At: record.At, Title: record.Title, Text: record.Text, Document: record.Document, URL: record.URL, App: record.App})
 		}
 	}
 	return revisions
@@ -167,11 +196,11 @@ func RunNotesFor(notes []Note, jobID string) []Note {
 	return selected
 }
 
-// FullText is what the note has of its title, text, link, and document, in
+// FullText is what the note has of its title, text, link, document, and app, in
 // that order, each on its own lines.
 func (note Note) FullText() string {
 	var parts []string
-	for _, part := range []string{note.Title, note.Text, note.URL, note.Document.String()} {
+	for _, part := range []string{note.Title, note.Text, note.URL, note.Document.String(), note.App.String()} {
 		if part != "" {
 			parts = append(parts, part)
 		}

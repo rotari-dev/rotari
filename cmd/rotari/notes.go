@@ -69,32 +69,92 @@ func noteSubject(note model.Note) string {
 	return "page " + note.Page
 }
 
-// noteAttachment reads the options that give a note a document or a link, and
-// warns of what of the document will not show.
-func noteAttachment(flags *flag.FlagSet, from, link string) (*notes.Source, *string, []string, error) {
-	hasFrom, hasLink := cliOptionSet(flags, "from"), cliOptionSet(flags, "url")
-	switch {
-	case hasFrom && hasLink:
-		return nil, nil, nil, errors.New("--from cannot be combined with --url")
-	case hasLink:
-		if link == "" {
-			return nil, nil, nil, errors.New("--url must not be empty")
+// noteAttachmentFlags are the options that give a note a document, a link, or
+// an app.
+type noteAttachmentFlags struct {
+	flags          *flag.FlagSet
+	from, url, app *string
+	// command is what follows -- on a command line with --app.
+	command []string
+}
+
+// noteAttachment is what those options name; at most one field is set beside
+// warnings, which say what of a document will not show.
+type noteAttachment struct {
+	document *notes.Source
+	url      *string
+	app      *model.NoteApp
+	warnings []string
+}
+
+// newNoteAttachmentFlags defines the options and takes the app's command off
+// args, whose rest is then parsed as any command line.
+func newNoteAttachmentFlags(flags *flag.FlagSet, args []string) (noteAttachmentFlags, []string) {
+	options := noteAttachmentFlags{flags: flags, from: cliString(flags, "from", ""), url: cliString(flags, "url", ""), app: cliString(flags, "app", "")}
+	end := slices.Index(args, "--")
+	if end < 0 || !slices.ContainsFunc(args[:end], func(arg string) bool {
+		name, _, isOption, _ := cliArgumentOption(arg)
+		return isOption && name == "app"
+	}) {
+		return options, args
+	}
+	options.command = args[end+1:]
+	return options, args[:end]
+}
+
+// given reports whether any of the options is.
+func (options noteAttachmentFlags) given() bool {
+	return cliOptionSet(options.flags, "from") || cliOptionSet(options.flags, "url") || cliOptionSet(options.flags, "app")
+}
+
+func (options noteAttachmentFlags) read() (noteAttachment, error) {
+	named := ""
+	for _, option := range []struct {
+		name  string
+		value string
+	}{{"from", *options.from}, {"url", *options.url}, {"app", *options.app}} {
+		if !cliOptionSet(options.flags, option.name) {
+			continue
 		}
-		return nil, &link, nil, nil
-	case !hasFrom:
-		return nil, nil, nil, nil
-	case from == "":
-		return nil, nil, nil, errors.New("--from must not be empty")
+		if named != "" {
+			return noteAttachment{}, fmt.Errorf("--%s cannot be combined with --%s", named, option.name)
+		}
+		if option.value == "" {
+			return noteAttachment{}, fmt.Errorf("--%s must not be empty", option.name)
+		}
+		named = option.name
 	}
-	source, err := notes.ReadSource(from)
-	if err != nil {
-		return nil, nil, nil, fmt.Errorf("--from: %w", err)
+	switch named {
+	case "url":
+		return noteAttachment{url: options.url}, nil
+	case "app":
+		if len(options.command) == 0 {
+			return noteAttachment{}, errors.New("--app needs the command that serves the app, after --")
+		}
+		return noteAttachment{app: &model.NoteApp{Directory: *options.app, Command: options.command}}, nil
+	case "from":
+		source, err := notes.ReadSource(*options.from)
+		if err != nil {
+			return noteAttachment{}, fmt.Errorf("--from: %w", err)
+		}
+		warnings, err := source.Warnings()
+		if err != nil {
+			return noteAttachment{}, fmt.Errorf("--from: %w", err)
+		}
+		return noteAttachment{document: source, warnings: warnings}, nil
 	}
-	warnings, err := source.Warnings()
-	if err != nil {
-		return nil, nil, nil, fmt.Errorf("--from: %w", err)
+	return noteAttachment{}, nil
+}
+
+// savedNoteWarnings prints what is wrong with what a saved note was given, and
+// returns it.
+func (attachment noteAttachment) savedNoteWarnings(baseDir string, note model.Note) []string {
+	warnings := attachment.warnings
+	if attachment.app != nil {
+		warnings = notes.AppWarnings(baseDir, note)
 	}
-	return source, nil, warnings, nil
+	printNoteWarnings(warnings)
+	return warnings
 }
 
 func printNoteWarnings(warnings []string) {
@@ -118,14 +178,14 @@ func cmdNotesShow(args []string) int {
 			}
 			chosen := revisions[*revision-1]
 			shown.Title, shown.Text, shown.UpdatedAt, shown.Revision = chosen.Title, chosen.Text, chosen.At, chosen.Revision
-			shown.Document, shown.URL = chosen.Document, chosen.URL
+			shown.Document, shown.URL, shown.App = chosen.Document, chosen.URL, chosen.App
 		}
 		message := fmt.Sprintf("%s\n%s", cyan("=== "+note.Page+" ==="), noteHeading(shown))
 		if len(revisions) > 1 {
 			message += fmt.Sprintf("  (revision %d of %d)", shown.Revision, len(revisions))
 		}
 		output := pageNoteJSON{Note: shown, Revisions: revisions}
-		parts := []string{message, shown.Title, shown.Text, shown.URL}
+		parts := []string{message, shown.Title, shown.Text, shown.URL, shown.App.String()}
 		if shown.Document.Digest != "" {
 			document, err := notes.OpenDocument(target.baseDir, target.page, id, shown.Revision)
 			if err != nil {
@@ -143,12 +203,12 @@ func cmdNotesAdd(args []string) int {
 	flags := writtenNotes.flags()
 	projectName := cliString(flags.FlagSet, "project-name", "")
 	title := cliString(flags.FlagSet, "title", "")
-	from, link := cliString(flags.FlagSet, "from", ""), cliString(flags.FlagSet, "url", "")
+	options, args := newNoteAttachmentFlags(flags.FlagSet, args)
 	if err := cliParse(flags.FlagSet, args); err != nil {
 		return 1
 	}
-	if flags.NArg() == 0 && !cliOptionSet(flags.FlagSet, "from") && !cliOptionSet(flags.FlagSet, "url") {
-		printError("usage: rotari notes add [options] TEXT, or with --from PATH or --url URL, [TEXT]")
+	if flags.NArg() == 0 && !options.given() {
+		printError("usage: rotari notes add [options] TEXT, or with --from PATH or --url URL, [TEXT], or --app DIR [TEXT] -- COMMAND [ARG...]")
 		return 1
 	}
 	target, err := flags.resolvePage(*projectName)
@@ -157,21 +217,21 @@ func cmdNotesAdd(args []string) int {
 		return 1
 	}
 	draft := notes.Draft{AttemptID: target.attemptID, Title: *title, Text: strings.Join(flags.Args(), " ")}
-	source, url, warnings, err := noteAttachment(flags.FlagSet, *from, *link)
+	attachment, err := options.read()
 	if err != nil {
 		printError(err)
 		return 1
 	}
-	draft.Document = source
-	if url != nil {
-		draft.URL = *url
+	draft.Document, draft.App = attachment.document, attachment.app
+	if attachment.url != nil {
+		draft.URL = *attachment.url
 	}
 	note, err := notes.Add(target.baseDir, target.page, draft, time.Now())
 	if err != nil {
 		printError(err)
 		return 1
 	}
-	printNoteWarnings(warnings)
+	warnings := attachment.savedNoteWarnings(target.baseDir, note)
 	if *flags.json {
 		return printIndentedJSON(pageNoteJSON{BaseDir: target.baseDir, Page: target.page, Note: note, Warnings: warnings})
 	}
@@ -182,8 +242,8 @@ func cmdNotesAdd(args []string) int {
 func cmdNotesUpdate(args []string) int {
 	flags := writtenNotes.flags()
 	title := cliString(flags.FlagSet, "title", "")
-	from, link := cliString(flags.FlagSet, "from", ""), cliString(flags.FlagSet, "url", "")
-	return writtenNotes.changeNote(flags, args, "update [--title TITLE] [--from PATH | --url URL] [options] ID [TEXT]", 0, -1, func(target notePage, id, text string) (pageNoteJSON, string, error) {
+	options, args := newNoteAttachmentFlags(flags.FlagSet, args)
+	return writtenNotes.changeNote(flags, args, "update [--title TITLE] [--from PATH | --url URL | --app DIR] [options] ID [TEXT] [-- COMMAND]", 0, -1, func(target notePage, id, text string) (pageNoteJSON, string, error) {
 		var change notes.Change
 		if cliOptionSet(flags.FlagSet, "title") {
 			change.Title = title
@@ -191,14 +251,15 @@ func cmdNotesUpdate(args []string) int {
 		if flags.NArg() > 1 {
 			change.Text = &text
 		}
-		source, url, warnings, err := noteAttachment(flags.FlagSet, *from, *link)
+		attachment, err := options.read()
 		if err != nil {
 			return pageNoteJSON{}, "", err
 		}
-		change.Document, change.URL = source, url
+		change.Document, change.URL, change.App = attachment.document, attachment.url, attachment.app
 		note, err := notes.Update(target.baseDir, target.page, id, change, time.Now())
+		var warnings []string
 		if err == nil {
-			printNoteWarnings(warnings)
+			warnings = attachment.savedNoteWarnings(target.baseDir, note)
 		}
 		return pageNoteJSON{Note: note, Warnings: warnings}, fmt.Sprintf("Updated note %s on %s (revision %d).", id, noteSubject(note), note.Revision), err
 	})

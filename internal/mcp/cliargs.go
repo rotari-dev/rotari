@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"slices"
 	"strconv"
+	"strings"
 )
 
 // CLIOption is one option of a rotari command, as the CLI defines it.
@@ -36,6 +37,8 @@ type cliArguments struct {
 	definition CLICommand
 	subcommand string
 	options    []string
+	// leading are the positional values that Build places before "--".
+	leading    []string
 	positional []string
 	err        error
 }
@@ -147,6 +150,19 @@ func (arguments *cliArguments) Positional(values ...string) {
 	arguments.positional = append(arguments.positional, values...)
 }
 
+// Command adds the words of a command, which Build places after "--", and the
+// positional values that go before it. None of those is taken for an option: one
+// that starts with "-" gets a space first, which a note's text is trimmed of.
+func (arguments *cliArguments) Command(leading, command []string) {
+	for _, value := range leading {
+		if strings.HasPrefix(value, "-") {
+			value = " " + value
+		}
+		arguments.leading = append(arguments.leading, value)
+	}
+	arguments.Positional(command...)
+}
+
 // Build returns the subcommand, if any, then the options, then "--" and the
 // positional values, if any.
 func (arguments *cliArguments) Build() ([]string, error) {
@@ -161,6 +177,7 @@ func (arguments *cliArguments) Build() ([]string, error) {
 		args = append(args, arguments.subcommand)
 	}
 	args = append(args, arguments.options...)
+	args = append(args, arguments.leading...)
 	if len(arguments.positional) > 0 {
 		args = append(args, "--")
 		args = append(args, arguments.positional...)

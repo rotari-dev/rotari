@@ -2729,6 +2729,38 @@ adds no document. Implemented in [internal/notes/document.go](../internal/notes/
 by [conformance/05-web/note_documents_test.go](../conformance/05-web/note_documents_test.go) and the tests of those
 packages.
 
+**WEB-116** A note (WEB-114) may hold an app: a command that serves pages over HTTP, and the directory it runs in.
+`rotari notes add` and `update` take `--app DIR [TEXT] -- COMMAND [ARG...]`, not with `--from` or `--url`, and each of the
+three takes the place of the others. With `--app`, what follows the first `--` is the command and is not read for options;
+without a command it is an error. The note's `app` has `directory`, made absolute, and `command`, a list. `DIR` must be a
+directory; the two together have at most 4000 bytes, and control characters other than newline and tab, and format
+characters such as those that reorder text, are refused, so that what a person reads is what runs. Nothing is copied:
+revisions record the directory and the command only. `add` and `update` warn when the Web UI would not start the app, and
+of a `$` in a word that no shell expands.
+
+`/api/notes` refuses `app`, `document`, `url`, and any other field it does not know with 400, so the Web API neither makes
+nor changes an app; an edit of the title or text there keeps it. `GET /api/note-app?page=KEY&id=ID` answers the note's
+`revision`, the `command` as the line that `shell` runs, `directory`, `user`, and `host`, with `launch` while it is starting
+or running, or `reason` and `hint` when it cannot start. `POST /api/note-app` takes `page`, `id`, and `revision` and no other
+field. It starts the app only when launching is on (WEB-13; otherwise 403), the revision is the note's present one (409),
+and no other OS user can write the notes file, the app's directory, any directory above those, or a file of the app's
+directory that a word of the command names (`internal/trustedfile`; 422). Other files the app reads, and programs elsewhere,
+are not checked.
+
+The app is a service launch (WEB-16, WEB-17) with the note's title as its name, listed among the launches and ended with
+the server. It serves at `/` on `127.0.0.1` at `ROTARI_LAUNCHER_PORT`; the proxy removes `/_launch/ID` from requests, so its
+pages must link by relative addresses or by `ROTARI_LAUNCHER_BASE_PATH`, and adds `X-Rotari-Launcher-Token` with the value
+of `ROTARI_LAUNCHER_TOKEN`. A launch is reused only for the same command text, for apps and registered commands alike. An app
+runs with the Web UI's origin, unlike a document.
+
+`/note/` shows the whole command, the directory, the user, and the host, and starts nothing until **Start app** is pressed;
+it then shows the app in the page, with **Stop app**, and after a failure what it printed. An earlier revision's app is
+shown and cannot be started. The Notes dialog and a run page link to that page; a static export names the command.
+The `agent` MCP profile, which takes no path of the host, registers no app. Implemented in
+[internal/notes/app.go](../internal/notes/app.go), [internal/webui/note_apps.go](../internal/webui/note_apps.go), and
+[note_page.js](../internal/webui/assets/note_page.js); covered by
+[conformance/05-web/note_apps_test.go](../conformance/05-web/note_apps_test.go) and the tests of those packages.
+
 **WEB-72** A save with `seen` marks every stored ID in `seen` omitted from `notes` as deleted on that page. A later save with
 `seen` cannot restore a deleted ID, even if an older browser still sends the note; the server's answer omits it, and
 the open page removes it after that successful answer. A save without `seen` still replaces the page, and records

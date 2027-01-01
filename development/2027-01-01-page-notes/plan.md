@@ -1,8 +1,8 @@
 # Plan: Notes on every page, as pages an agent writes
 
 Created: 2027-01-01
-Status: active. Phases 1 and 2 are implemented.
-Remaining: phases 3 and 4.
+Status: active. Phases 1 to 3 are implemented.
+Remaining: phase 4.
 
 Related: [sticky notes](../2026-11-18-sticky-notes/plan.md),
 [experiment reports](../2026-12-11-experiment-reports/plan.md),
@@ -90,6 +90,23 @@ Phase 2, 2027-01-02. Contract: WEB-115.
 - The agent MCP profile takes files by their text, not by a path, since it shows and takes no path of the host.
 - Tables are shown by the note's page itself, not by the Table viewer, which opens artifacts.
 - The Web UI edits a note's title and text and adds no document.
+
+Phase 3, 2027-01-02. Contract: WEB-116.
+
+- **The proxy removes the launch's path for every app.** An app then needs only its port and relative links. Serving
+  under `ROTARI_LAUNCHER_BASE_PATH` would have asked each one to know of it.
+- **A start names the revision that was shown.** Revisions are never rewritten, so this binds the button to the command
+  above it. Characters that hide or reorder text are refused when an app is put in a note and again when it starts.
+- **The trust check covers the notes file, the directory, and the files there that the command names**, not all that
+  the app reads: a walk of a directory of results could take long, and a program elsewhere, such as Homebrew's, is often
+  writable by a group. A launched command's program is not checked either.
+- An app's pages are not sandboxed as a document's are. In a sandbox they would hold no session, which the launcher's
+  proxy needs, and the person has already let the program run as them.
+- The launcher reused a running launch by name, target, and directory. It now also compares the command, since a note's
+  can change under the same title.
+- With `--app`, TEXT and ID come before `--`, so the MCP tools and the Python client cannot protect them with `--`; a
+  value that starts with `-` gets a space first (MCP-15).
+- The agent MCP profile registers no app, since it takes no path of the host.
 
 ## Not planned
 

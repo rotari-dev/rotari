@@ -172,8 +172,8 @@ host. Every call needs `cwd`, an absolute directory on that host.
 | `cancel` | `run_id`; optionally `job_ids`, `job_names`, or `stage` |
 | `unlock` | `run_id`, `assume_stopped`, `dry_run` |
 | `notes_list` | `page`, `search`, `all_basedirs`: the notes on Web UI pages, runs, and job attempts with their IDs, as `rotari notes list --json` gives them |
-| `notes_add` | `text`, `from` (a file or a directory of pages on the MCP server host to copy in), or `url`, and `page` (a page, a run ID, or an attempt ID) or `project`, `title`: adds a note and returns it with its ID, and with `warnings` of what of a document will not show; a lost response may have added it, so check `notes_list` before calling again |
-| `notes_update` | `id`, and any of `text`, `title`, and `from` or `url`, optionally `page`: replaces them; what the note said before is kept |
+| `notes_add` | `text`, `from` (a file or a directory of pages on the MCP server host to copy in), `url`, or `app` with `command` (a directory on that host and a command that serves [an app](INSPECT.md#apps) from it, which the user starts in the Web UI), and `page` (a page, a run ID, or an attempt ID) or `project`, `title`: adds a note and returns it with its ID, and with `warnings` of what of a document will not show or why an app will not start; a lost response may have added it, so check `notes_list` before calling again |
+| `notes_update` | `id`, and any of `text`, `title`, and `from`, `url`, or `app` with `command`, optionally `page`: replaces them; what the note said before is kept |
 | `notes_append` | `id`, `text`, optionally `page`: adds a line to a note |
 | `notes_remove` | `id`, optionally `page`: takes a note off its page |
 | `stickies_list` | `page`, `search`, `all_basedirs`: the sticky notes on Web UI pages with their IDs, as `rotari stickies list --json` gives them |

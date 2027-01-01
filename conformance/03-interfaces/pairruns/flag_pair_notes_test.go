@@ -15,7 +15,7 @@ import (
 // no others take; update takes add's without -p, and append and remove the
 // common ones.
 var notesSubcommandFlags = map[string][]string{
-	"add":  {"basedir", "config", "from", "json", "page", "project-name", "title", "url"},
+	"add":  {"app", "basedir", "config", "from", "json", "page", "project-name", "title", "url"},
 	"list": {"all-basedirs", "basedir", "config", "json", "page", "search"},
 	"show": {"basedir", "config", "json", "page", "revision"},
 }
@@ -26,7 +26,7 @@ var notesSubcommandFlags = map[string][]string{
 // and must append exactly its note to the page the options name; list and
 // show print the same in both orders.
 func TestCLIFlagPairNotes(t *testing.T) {
-	covers(t, "RUN-16", "WEB-114", "WEB-115")
+	covers(t, "RUN-16", "WEB-114", "WEB-115", "WEB-116")
 	f := newPairMutationFixture(t)
 	runNotes := filepath.Join(f.E.Base, "projects", f.Project, "runs", f.Run, "notes.jsonl")
 	baseNotes := filepath.Join(f.E.Base, "notes.jsonl")
@@ -58,6 +58,8 @@ func TestCLIFlagPairNotes(t *testing.T) {
 			return []string{"--from", document}
 		case "url":
 			return []string{"--url", "https://example.com/saved"}
+		case "app":
+			return []string{"--app", filepath.Dir(document)}
 		case "title", "search":
 			return []string{"--" + flag.Name, "saved"}
 		case "revision":
@@ -82,8 +84,8 @@ func TestCLIFlagPairNotes(t *testing.T) {
 			if subcommand == "list" && pair.A.Name == "all-basedirs" && (pair.B.Name == "basedir" || pair.B.Name == "page") {
 				taken = false
 			}
-			// A note holds a document or a link.
-			if pair.A.Name == "from" && pair.B.Name == "url" || pair.A.Name == "url" && pair.B.Name == "from" {
+			// A note holds one of a document, a link, and an app.
+			if held := []string{"from", "url", "app"}; slices.Contains(held, pair.A.Name) && slices.Contains(held, pair.B.Name) {
 				taken = false
 			}
 			t.Run(subcommand+"/"+pair.A.Name+"+"+pair.B.Name, func(t *testing.T) {
@@ -101,6 +103,9 @@ func TestCLIFlagPairNotes(t *testing.T) {
 					switch subcommand {
 					case "add":
 						args = append(args, text)
+						if pairHasFlag(order, "app") {
+							args = append(args, "--", "serve", "--app")
+						}
 					case "show":
 						args = append(args, saved.Note.ID)
 					}
@@ -132,10 +137,15 @@ func TestCLIFlagPairNotes(t *testing.T) {
 							Document struct {
 								Entry string `json:"entry"`
 							} `json:"document"`
+							App struct {
+								Directory string   `json:"directory"`
+								Command   []string `json:"command"`
+							} `json:"app"`
 						}
 						if len(*where) != *added || json.Unmarshal([]byte((*where)[*added-1]), &note) != nil || note.Text != text ||
 							(note.Title == "saved") != pairHasFlag(order, "title") ||
-							(note.URL != "") != pairHasFlag(order, "url") || (note.Document.Entry == "saved.md") != pairHasFlag(order, "from") {
+							(note.URL != "") != pairHasFlag(order, "url") || (note.Document.Entry == "saved.md") != pairHasFlag(order, "from") ||
+							(note.App.Directory == filepath.Dir(document) && slices.Equal(note.App.Command, []string{"serve", "--app"})) != pairHasFlag(order, "app") {
 							t.Fatalf("notes after %v = %q", args, *where)
 						}
 					}

@@ -600,14 +600,14 @@ Usage: `rotari show [SELECTOR]`
 
 keep notes in Markdown on Web UI pages, runs, and job attempts: why a run was made, or what its results showed
 
-Usage: `rotari notes [TEXT | ID [TEXT]]`
+Usage: `rotari notes [TEXT | ID [TEXT]] [-- COMMAND]`
 
 | Subcommand | Description |
 | --- | --- |
 | `list` | list the notes of every page, or of one page, read-only |
 | `show` | print the note with ID, and where the files of its document are; --json adds every earlier revision |
-| `add` | put a note with TEXT, a document (--from), or a link (--url) on a page, a run, or an attempt |
-| `update` | replace the text, the title, the document, or the link of the note with ID; what it said stays readable with show --revision |
+| `add` | put a note with TEXT, a document (--from), a link (--url), or an app (--app) on a page, a run, or an attempt |
+| `update` | replace the text, the title, the document, the link, or the app of the note with ID; what it said stays readable with show --revision |
 | `append` | add TEXT on a new line to the note with ID |
 | `remove` | take the note with ID off its page; its record stays in the notes file |
 
@@ -620,6 +620,7 @@ Usage: `rotari notes [TEXT | ID [TEXT]]`
 | `--title` | `TITLE` | `CLI only` | with add and update, the note's title, one line; empty for none |
 | `--from` | `PATH` | `CLI only` | with add and update, copy in a file, such as a report in Markdown, HTML, or PDF, or a directory of pages entered at index.html or index.md, with the images and other files they name; the Web UI opens the copy, which later changes to PATH do not reach. Hidden files are left out, and at most 2000 files and 50 MiB are taken. TEXT may then be left out |
 | `--url` | `URL` | `CLI only` | with add and update, link the note to a page elsewhere, such as a tracker's (http or https); cannot be combined with --from. TEXT may then be left out |
+| `--app` | `DIR` | `CLI only` | with add and update, have the note hold an app: the command after --, which serves pages over HTTP on 127.0.0.1 at the port in ROTARI_LAUNCHER_PORT. The Web UI shows the command and runs it in DIR when a person presses Start app, if rotari web has --allow-exec and no other user can write DIR. Nothing is copied. Cannot be combined with --from or --url. TEXT goes before -- and may be left out |
 | `--revision` | `N` | `CLI only` | with show, print what the note said at revision N, counted from 1, instead of now |
 | `--search` | `TEXT` | `CLI only` | with list, only the notes whose title or text contains every word of TEXT, ignoring case |
 | `--all-basedirs` | `` | `CLI only` | with list, the notes of every known state directory (the registered ones and the default one), each under its path; cannot be combined with --basedir |

@@ -140,9 +140,11 @@ func TestMCPCLIToolsPassOnlyOptionsTheCLIDefines(t *testing.T) {
 		{"notes_add", map[string]any{"basedir": "-b", "project": "-p", "page": "-g", "title": "-t", "text": "-t\nmore"}},
 		{"notes_add", map[string]any{"from": "-f"}},
 		{"notes_add", map[string]any{"url": "-u"}},
+		{"notes_add", map[string]any{"text": "-t", "app": "-d", "command": []string{"-c"}}},
 		{"notes_update", map[string]any{"basedir": "-b", "page": "-g", "id": "-c", "title": "-t", "text": "--help"}},
 		{"notes_update", map[string]any{"id": "-c", "from": "-f"}},
 		{"notes_update", map[string]any{"id": "-c", "url": "-u"}},
+		{"notes_update", map[string]any{"id": "-c", "app": "-d", "command": []string{"-c"}}},
 		{"notes_append", map[string]any{"basedir": "-b", "page": "-g", "id": "-c", "text": "-j1"}},
 		{"notes_remove", map[string]any{"basedir": "-b", "page": "-g", "id": "-c"}},
 		{"stickies_list", map[string]any{"basedir": "-b", "page": "-p", "search": "-s"}},
@@ -209,7 +211,9 @@ func TestMCPCLIToolsPassOnlyOptionsTheCLIDefines(t *testing.T) {
 		}
 		// A command with subcommands names one first. Every option has
 		// the --name or --name=value form, and every value given as a
-		// positional argument follows "--".
+		// positional argument follows "--". Only what comes before the
+		// command of a note's app cannot, and then it must not look like
+		// an option.
 		rest := args[1:]
 		if len(spec.Subcommands) > 0 {
 			if len(rest) == 0 || !slices.Contains(spec.Subcommands, rest[0]) {
@@ -224,6 +228,9 @@ func TestMCPCLIToolsPassOnlyOptionsTheCLIDefines(t *testing.T) {
 			}
 			if arg == "--" {
 				positional = true
+				continue
+			}
+			if _, app := call.arguments["app"]; app && !strings.HasPrefix(arg, "-") {
 				continue
 			}
 			name, value, hasValue := strings.Cut(strings.TrimPrefix(arg, "--"), "=")

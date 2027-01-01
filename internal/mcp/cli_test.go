@@ -670,7 +670,7 @@ func testCLICommand(name string) (CLICommand, bool) {
 		}},
 		"cancel": {Positional: true, Options: map[string]CLIOption{"yes": flag, "job-name": repeated, "stage": value}},
 		"notes": {Positional: true, Subcommands: pageNotesSubcommands, Options: map[string]CLIOption{
-			"page": value, "search": value, "all-basedirs": flag, "title": value, "revision": value,
+			"page": value, "search": value, "all-basedirs": flag, "title": value, "from": value, "url": value, "app": value, "revision": value,
 		}},
 		"stickies": {Positional: true, Subcommands: pageNotesSubcommands, Options: map[string]CLIOption{
 			"page": value, "search": value, "all-basedirs": flag, "notify": flag,
@@ -755,7 +755,13 @@ func TestCLIPageNoteToolsRunTheirSubcommand(t *testing.T) {
 		{"notes_add", map[string]any{"page": "run-1", "text": " \n"}, nil, false, "text must not be empty"},
 		{"notes_update", map[string]any{"id": "-i", "text": text}, []string{"notes", "update", "--json", "--", "-i", text}, true, ""},
 		{"notes_update", map[string]any{"id": "n1", "title": ""}, []string{"notes", "update", "--json", "--title=", "--", "n1"}, true, ""},
-		{"notes_update", map[string]any{"id": "n1"}, nil, false, "give a new title, text, from, or url"},
+		{"notes_update", map[string]any{"id": "n1"}, nil, false, "give a new title, text, from, url, or app"},
+		{"notes_add", map[string]any{"text": "-t", "app": "-d", "command": []string{"sh", "--", "-c"}}, []string{"notes", "add", "--json", "--app=-d", " -t", "--", "sh", "--", "-c"}, true, ""},
+		{"notes_add", map[string]any{"app": "d", "command": []string{"serve"}}, []string{"notes", "add", "--json", "--app=d", "--", "serve"}, true, ""},
+		{"notes_update", map[string]any{"id": "--from=x", "app": "d", "command": []string{"serve"}}, []string{"notes", "update", "--json", "--app=d", " --from=x", "--", "serve"}, true, ""},
+		{"notes_add", map[string]any{"app": "d"}, nil, false, "app and command go together: the directory, and the command that serves the app"},
+		{"notes_add", map[string]any{"text": "x", "command": []string{"serve"}}, nil, false, "app and command go together: the directory, and the command that serves the app"},
+		{"notes_add", map[string]any{"app": "d", "command": []string{"serve"}, "url": "https://example.com"}, nil, false, "app cannot be combined with from or url"},
 		{"notes_update", map[string]any{"id": "n1", "title": "t", "text": " "}, nil, false, "text must not be empty"},
 		{"notes_update", map[string]any{"id": "", "text": "x"}, nil, false, "id is required; notes_list shows the notes and their IDs"},
 		{"notes_append", map[string]any{"id": "-i", "text": text}, []string{"notes", "append", "--json", "--", "-i", text}, true, ""},

@@ -1,7 +1,7 @@
 package model
 
 import (
-	"slices"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -78,11 +78,11 @@ func TestFoldNotesKeepsTheLastContentAndDropsRemovedNotes(t *testing.T) {
 		{ID: "a", Text: "a2", CreatedAt: "t1", UpdatedAt: "t3", Revision: 2},
 		{ID: "c", Text: "c1", CreatedAt: "t6", UpdatedAt: "t6", Revision: 1},
 	}
-	if got := FoldNotes(records); !slices.Equal(got, want) {
+	if got := FoldNotes(records); !reflect.DeepEqual(got, want) {
 		t.Errorf("FoldNotes = %+v, want %+v", got, want)
 	}
 	revisions := []NoteRevision{{Revision: 1, At: "t1", Title: "first", Text: "a1"}, {Revision: 2, At: "t3", Text: "a2"}}
-	if got := NoteRevisions(records, "a"); !slices.Equal(got, revisions) {
+	if got := NoteRevisions(records, "a"); !reflect.DeepEqual(got, revisions) {
 		t.Errorf("NoteRevisions = %+v, want %+v", got, revisions)
 	}
 }

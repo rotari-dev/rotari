@@ -208,9 +208,21 @@ def _install_cli_signatures() -> None:
 
 
 def _note_attachment(
-    document: str | os.PathLike[str] | None, url: str | None
+    document: str | os.PathLike[str] | None,
+    url: str | None,
+    app: str | os.PathLike[str] | None,
+    app_command: Sequence[str] | None,
 ) -> dict[str, object]:
-    return {"from": None if document is None else os.fspath(document), "url": url}
+    if (app is None) != (not app_command):
+        raise ValueError("app and app_command go together")
+    if isinstance(app_command, str):
+        raise TypeError("app_command is a list: the program and its arguments")
+    return {
+        "from": None if document is None else os.fspath(document),
+        "url": url,
+        "app": None if app is None else os.fspath(app),
+        "app_command": app_command,
+    }
 
 
 def _installed_executable(env: Mapping[str, str] | None) -> str:
@@ -488,11 +500,19 @@ class Run(CommandResult):
         title: str | None = None,
         document: str | os.PathLike[str] | None = None,
         url: str | None = None,
+        app: str | os.PathLike[str] | None = None,
+        app_command: Sequence[str] | None = None,
     ) -> dict[str, object]:
         """Add a note to the run, as ``Project.add_note`` does."""
 
         return self._project().add_note(
-            text, page=self, title=title, document=document, url=url
+            text,
+            page=self,
+            title=title,
+            document=document,
+            url=url,
+            app=app,
+            app_command=app_command,
         )
 
     def _project(self) -> Rotari:
@@ -1087,18 +1107,23 @@ class Rotari:
         title: str | None = None,
         document: str | os.PathLike[str] | None = None,
         url: str | None = None,
+        app: str | os.PathLike[str] | None = None,
+        app_command: Sequence[str] | None = None,
         config: str | None = None,
     ) -> dict[str, object]:
         """Add a Markdown note, by default to the project's page.
 
         ``document`` is a file, or a directory with an ``index.html`` or
         ``index.md``, to copy into the note; ``url`` links it to a page
-        elsewhere. Either may stand without ``text``. The result's ``warnings``
-        says what of a document will not show.
+        elsewhere; ``app`` is a directory and ``app_command`` the program and
+        arguments that serve an app from it, which the Web UI starts when a
+        person asks it to. Each of the three may stand without ``text``. The
+        result's ``warnings`` says what of a document will not show, or why an
+        app will not start.
         """
 
-        if text is None and document is None and url is None:
-            raise ValueError("text, document, or url is required")
+        if text is None and document is None and url is None and app is None:
+            raise ValueError("text, document, url, or app is required")
         return self._page_note(
             "notes",
             "add",
@@ -1106,7 +1131,7 @@ class Rotari:
             page=page,
             title=title,
             config=config,
-            **_note_attachment(document, url),
+            **_note_attachment(document, url, app, app_command),
         )
 
     def update_note(
@@ -1117,13 +1142,15 @@ class Rotari:
         title: str | None = None,
         document: str | os.PathLike[str] | None = None,
         url: str | None = None,
+        app: str | os.PathLike[str] | None = None,
+        app_command: Sequence[str] | None = None,
         page: Run | str | None = None,
         config: str | None = None,
     ) -> dict[str, object]:
         """Replace what is given of a note; the old revision is kept."""
 
-        if text is None and title is None and document is None and url is None:
-            raise ValueError("text, title, document, or url is required")
+        if all(value is None for value in (text, title, document, url, app)):
+            raise ValueError("text, title, document, url, or app is required")
         words = (note_id,) if text is None else (note_id, text)
         return self._page_note(
             "notes",
@@ -1132,7 +1159,7 @@ class Rotari:
             page=page,
             title=title,
             config=config,
-            **_note_attachment(document, url),
+            **_note_attachment(document, url, app, app_command),
         )
 
     def append_note(
@@ -1237,7 +1264,13 @@ class Rotari:
         page = options.get("page")
         if isinstance(page, Run):
             options["page"] = page.id
+        app_command = options.pop("app_command", None)
         words = ("--", *args) if args else ()
+        if app_command:
+            # Before "--" a word must not look like an option. The space is
+            # trimmed from a note's text.
+            before = (" " + word if word.startswith("-") else word for word in args)
+            words = (*before, "--", *app_command)
         arguments = build_command_arguments(command, {**options, "json": True}, words)
         arguments.insert(1, action)
         return self._decode_object(self.command(*arguments), f"{command} {action}")

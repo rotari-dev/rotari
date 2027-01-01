@@ -1594,6 +1594,10 @@
           "value_name": "URL"
         },
         {
+          "name": "app",
+          "value_name": "DIR"
+        },
+        {
           "name": "revision",
           "value_name": "N"
         },

@@ -482,6 +482,7 @@ var cliCommandSpecs = []cliCommandSpec{
 			{Name: "title", Description: "with add and update, the note's title, one line; empty for none", ValueName: "TITLE", CommandLineOnly: true},
 			{Name: "from", Description: "with add and update, copy in a file, such as a report in Markdown, HTML, or PDF, or a directory of pages entered at index.html or index.md, with the images and other files they name; the Web UI opens the copy, which later changes to PATH do not reach. Hidden files are left out, and at most 2000 files and 50 MiB are taken. TEXT may then be left out", ValueName: "PATH", CommandLineOnly: true},
 			{Name: "url", Description: "with add and update, link the note to a page elsewhere, such as a tracker's (http or https); cannot be combined with --from. TEXT may then be left out", ValueName: "URL", CommandLineOnly: true},
+			{Name: "app", Description: "with add and update, have the note hold an app: the command after --, which serves pages over HTTP on 127.0.0.1 at the port in ROTARI_LAUNCHER_PORT. The Web UI shows the command and runs it in DIR when a person presses Start app, if rotari web has --allow-exec and no other user can write DIR. Nothing is copied. Cannot be combined with --from or --url. TEXT goes before -- and may be left out", ValueName: "DIR", CommandLineOnly: true},
 			{Name: "revision", Description: "with show, print what the note said at revision N, counted from 1, instead of now", ValueName: "N", CommandLineOnly: true},
 			{Name: "search", Description: "with list, only the notes whose title or text contains every word of TEXT, ignoring case", ValueName: "TEXT", CommandLineOnly: true},
 			{Name: "all-basedirs", Description: "with list, the notes of every known state directory (the registered ones and the default one), each under its path; cannot be combined with --basedir", CommandLineOnly: true},
@@ -490,12 +491,12 @@ var cliCommandSpecs = []cliCommandSpec{
 		Subcommands: []cliSubcommandSpec{
 			{Name: "list", Description: "list the notes of every page, or of one page, read-only"},
 			{Name: "show", Description: "print the note with ID, and where the files of its document are; --json adds every earlier revision"},
-			{Name: "add", Description: "put a note with TEXT, a document (--from), or a link (--url) on a page, a run, or an attempt"},
-			{Name: "update", Description: "replace the text, the title, the document, or the link of the note with ID; what it said stays readable with show --revision"},
+			{Name: "add", Description: "put a note with TEXT, a document (--from), a link (--url), or an app (--app) on a page, a run, or an attempt"},
+			{Name: "update", Description: "replace the text, the title, the document, the link, or the app of the note with ID; what it said stays readable with show --revision"},
 			{Name: "append", Description: "add TEXT on a new line to the note with ID"},
 			{Name: "remove", Description: "take the note with ID off its page; its record stays in the notes file"},
 		},
-		Positional: "[TEXT | ID [TEXT]]",
+		Positional: "[TEXT | ID [TEXT]] [-- COMMAND]",
 	},
 	{
 		Name:        "stickies",

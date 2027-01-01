@@ -51,6 +51,8 @@ a:hover {
   color: var(--text-2);
   font-size: 12px;
 }
+.note-app button,
+#note-app-stop button,
 .note-header select {
   font: inherit;
   color: inherit;
@@ -142,6 +144,30 @@ a:hover {
   max-width: 900px;
   margin: 0 auto;
   line-height: 1.65;
+}
+.note-app dl {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 8px 16px;
+}
+.note-app dt {
+  color: var(--text-2);
+}
+.note-app dd {
+  margin: 0;
+}
+.note-app button {
+  padding: 6px 14px;
+}
+.note-app pre {
+  margin: 0;
+  white-space: pre-wrap;
+}
+.note-app .note-app-log {
+  max-height: 40vh;
+}
+.note-app-reason {
+  font-weight: 600;
 }
 .note-main figure {
   margin: 16px;

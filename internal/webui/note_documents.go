@@ -274,6 +274,7 @@ func notePageAssets() map[string]string {
 
 func (s site) registerNotePageRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/note-document", s.serveNoteDocument)
+	mux.HandleFunc("/api/note-app", s.serveNoteApp)
 	mux.HandleFunc("GET /note/{$}", func(writer http.ResponseWriter, _ *http.Request) {
 		nonce := setPagePolicy(writer)
 		writer.Header().Set(headerContentType, "text/html; charset=utf-8")

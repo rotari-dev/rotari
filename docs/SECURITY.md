@@ -209,8 +209,9 @@ against the job artifacts the Web UI may serve. See
 The browser and API only name a registered command and an artifact, or, with
 `--allow-terminal` as well, a running shell, whose directory now the server looks
 up; that runs nothing the shell could not run itself, as the same user. Command
-text, working directories, and modes come only from `launchers.toml`, which
-rotari refuses unless no other user can write or replace it. The listed
+text, working directories, and modes come only from `launchers.toml` and, for
+an app, from its note (below). rotari reads `launchers.toml`
+only if no other user can write or replace it. The listed
 artifact roots limit what can be selected, not what a command does: a command
 has all your file permissions, and a path can change between the check and
 the command opening it.
@@ -240,6 +241,19 @@ behind the same token. Requests reach it without the `Authorization` or
 `X-Rotari-Token` header. Its pages, however, run with the Web UI's origin and
 can call the rotari API as the signed-in browser. Treat a registered service
 as trusted code, like the command itself.
+
+An app in a note ([Apps in notes](WEB.md#apps-in-notes)) is the one command
+that `launchers.toml` does not name. Whoever can run `rotari notes` as you, such
+as an AI agent, can put one in a note; it runs only when someone signed in to the
+Web UI presses **Start app**, below its whole command. The Web API cannot add an
+app or change one, and a start names the revision that was shown, so a command
+changed in between does not run. rotari refuses it when another OS user could
+write the note, the app's directory, or a file there that the command names. It
+does not check what else the app reads or the programs it runs, and the command
+may name a script whose content the page does not show: start an app only if you
+trust who wrote it. It runs as you and, like every launched service, its pages
+have the Web UI's origin. It can require the `ROTARI_LAUNCHER_TOKEN` that the
+proxy sends it as `X-Rotari-Launcher-Token`, to refuse other users of the host.
 
 The proxy connects only to the launch's own `127.0.0.1` port. Before each new
 connection, it checks that the listening process belongs to the launch

@@ -820,6 +820,22 @@ to other sites open in a new tab.
 
 A static export names a note's document but does not hold it.
 
+### Apps in notes
+
+A note can hold an app, a program that serves pages
+([Apps](INSPECT.md#apps) says how to write and add one). Opening the note shows
+the command, its directory, and the user it runs as, and **Start app** runs it.
+The app then fills the page until you press **Stop app** or `rotari web` ends; it
+is also in **Launches**, with its output. If it fails, the page shows what it
+printed.
+
+Read the command before you start it: it runs as you, like a
+[launched command](#launching-commands), and its pages are not kept apart from
+the Web UI as a document's are. Starting needs `--allow-exec`, which is on by
+default. The Web UI cannot add an app or change its command, and refuses one
+when another user of the host could have written the note, the app's directory,
+or a file there that the command names.
+
 ## Artifacts
 
 <iframe src="https://www.youtube-nocookie.com/embed/XlSJfi8HCCM" title="See what your runs wrote" style="width: 100%; aspect-ratio: 16 / 9; border: 0" allow="encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe>

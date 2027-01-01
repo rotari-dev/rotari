@@ -605,9 +605,9 @@ def test_real_cli_queue_edits_and_stickies(tmp_path):
     shown = client.show_note(note_id)
     assert shown["note"]["text"] == "--literal **text**\n-second line"
     assert [item["revision"] for item in shown["revisions"]] == [1, 2, 3]
-    with pytest.raises(ValueError, match="text, title, document, or url"):
+    with pytest.raises(ValueError, match="text, title, document, url, or app"):
         client.update_note(note_id)
-    with pytest.raises(ValueError, match="text, document, or url"):
+    with pytest.raises(ValueError, match="text, document, url, or app"):
         client.add_note()
     report = tmp_path / "report"
     report.mkdir()
@@ -618,6 +618,16 @@ def test_real_cli_queue_edits_and_stickies(tmp_path):
     linked = client.update_note(note_id, url="https://example.com/run")
     assert linked["note"]["url"] == "https://example.com/run"
     assert "document" not in linked["note"]
+    with_app = client.update_note(
+        note_id, "-what it shows", app=report, app_command=["python3", "--", "app.py"]
+    )
+    assert with_app["note"]["app"]["command"] == ["python3", "--", "app.py"]
+    assert with_app["note"]["text"] == "-what it shows"
+    assert "url" not in with_app["note"]
+    with pytest.raises(ValueError, match="go together"):
+        client.add_note(app=report)
+    with pytest.raises(TypeError, match="is a list"):
+        client.add_note(app=report, app_command="python3 app.py")
     on_run = first.add_note("why", title="On the run")
     assert on_run["page"] == f"project/demo/run/{first.id}"
     assert first.notes() == [on_run["note"]]

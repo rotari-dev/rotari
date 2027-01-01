@@ -36,26 +36,39 @@ type Page struct {
 }
 
 // Draft is the content of a new note. AttemptID, for a run's page only, puts
-// it on that attempt of the run. Document is copied in; a note has it, a URL,
-// or neither, and only then needs text.
+// it on that attempt of the run. Document is copied in. A note has at most one
+// of Document, URL, and App, and needs text only without them.
 type Draft struct {
 	AttemptID string
 	Title     string
 	Text      string
 	Document  *Source
 	URL       string
+	App       *model.NoteApp
 }
 
-// Change is what an update replaces; nil keeps what the note has. A document
-// takes the place of a link, and a link of a document.
+// Change is what an update replaces; nil keeps what the note has. A document,
+// a link, or an app takes the place of whichever of them the note had.
 type Change struct {
 	Title    *string
 	Text     *string
 	Document *Source
 	URL      *string
+	App      *model.NoteApp
 }
 
-var errDocumentAndURL = errors.New("a note holds a document or a link, not both")
+var errAttachments = errors.New("a note holds only one of a document, a link, and an app")
+
+// severalSet reports whether more than one of a note's attachments is given.
+func severalSet(given ...bool) bool {
+	count := 0
+	for _, set := range given {
+		if set {
+			count++
+		}
+	}
+	return count > 1
+}
 
 // place is where a page's notes are kept.
 type place struct {
@@ -223,7 +236,7 @@ func updatedTime(note model.Note) time.Time {
 	return parsed
 }
 
-// Search keeps the notes whose title, text, link, and document's entry name
+// Search keeps the notes whose title, text, link, document's entry name, and app
 // together contain every whitespace-separated word of query, ignoring case, and the pages that still
 // have notes. A query without words is an error, not "everything".
 func Search(pages []Page, query string) ([]Page, error) {
@@ -235,7 +248,7 @@ func Search(pages []Page, query string) ([]Page, error) {
 	for _, entry := range pages {
 		var matched []model.Note
 		for _, note := range entry.Notes {
-			text := strings.ToLower(strings.Join([]string{note.Title, note.Text, note.URL, note.Document.Entry}, "\n"))
+			text := strings.ToLower(strings.Join([]string{note.Title, note.Text, note.URL, note.Document.Entry, note.App.String()}, "\n"))
 			all := true
 			for _, word := range words {
 				all = all && strings.Contains(text, word)
@@ -282,10 +295,17 @@ func pick(records []model.NoteRecord, page, id string) (model.Note, error) {
 // Add puts a new note on a page and returns it. A run may be active or
 // finished: notes change none of its results.
 func Add(baseDir, page string, draft Draft, now time.Time) (model.Note, error) {
-	if draft.Document != nil && draft.URL != "" {
-		return model.Note{}, errDocumentAndURL
+	if severalSet(draft.Document != nil, draft.URL != "", draft.App != nil) {
+		return model.Note{}, errAttachments
 	}
 	record := model.NoteRecord{At: now.UTC().Format(time.RFC3339), Title: draft.Title, Text: draft.Text, URL: draft.URL}
+	if draft.App != nil {
+		app, err := newApp(*draft.App)
+		if err != nil {
+			return model.Note{}, err
+		}
+		record.App = app
+	}
 	if err := check(&record, draft.Document != nil); err != nil {
 		return model.Note{}, err
 	}
@@ -315,7 +335,7 @@ func Add(baseDir, page string, draft Draft, now time.Time) (model.Note, error) {
 }
 
 // check puts a record's title, text, and link in the form they are kept in.
-// Its text may be empty only beside a document or a link.
+// Its text may be empty only beside a document, a link, or an app.
 func check(record *model.NoteRecord, hasDocument bool) (err error) {
 	if record.Title, err = model.NoteTitle(record.Title); err != nil {
 		return err
@@ -325,7 +345,7 @@ func check(record *model.NoteRecord, hasDocument bool) (err error) {
 			return err
 		}
 	}
-	if hasDocument || record.URL != "" {
+	if hasDocument || record.URL != "" || !record.App.IsZero() {
 		record.Text, err = model.NoteSummary(record.Text)
 	} else {
 		record.Text, err = model.NoteText(record.Text)
@@ -376,11 +396,11 @@ func (where place) attemptJob(attemptID string) (string, error) {
 // Update replaces what change gives of a note, and returns it. Replacing it
 // with the same adds no revision.
 func Update(baseDir, page, id string, change Change, now time.Time) (model.Note, error) {
-	if change.Title == nil && change.Text == nil && change.Document == nil && change.URL == nil {
-		return model.Note{}, errors.New("give a new title, text, document, or link")
+	if change.Title == nil && change.Text == nil && change.Document == nil && change.URL == nil && change.App == nil {
+		return model.Note{}, errors.New("give a new title, text, document, link, or app")
 	}
-	if change.Document != nil && change.URL != nil {
-		return model.Note{}, errDocumentAndURL
+	if severalSet(change.Document != nil, change.URL != nil, change.App != nil) {
+		return model.Note{}, errAttachments
 	}
 	return edit(baseDir, page, id, now, func(where place, record *model.NoteRecord) (err error) {
 		if change.Title != nil {
@@ -393,10 +413,16 @@ func Update(baseDir, page, id string, change Change, now time.Time) (model.Note,
 			if record.URL, err = checkURL(*change.URL); err != nil {
 				return err
 			}
-			record.Document = model.NoteDocument{}
+			record.Document, record.App = model.NoteDocument{}, model.NoteApp{}
+		}
+		if change.App != nil {
+			if record.App, err = newApp(*change.App); err != nil {
+				return err
+			}
+			record.Document, record.URL = model.NoteDocument{}, ""
 		}
 		if change.Document != nil {
-			record.URL = ""
+			record.URL, record.App = "", model.NoteApp{}
 			if err := check(record, true); err != nil {
 				return err
 			}
@@ -421,7 +447,8 @@ func Append(baseDir, page, id, text string, now time.Time) (model.Note, error) {
 // stays in the file.
 func Remove(baseDir, page, id string, now time.Time) (model.Note, error) {
 	return edit(baseDir, page, id, now, func(_ place, record *model.NoteRecord) error {
-		record.Title, record.Text, record.Document, record.URL, record.Removed = "", "", model.NoteDocument{}, "", true
+		record.Title, record.Text, record.Document, record.URL, record.App = "", "", model.NoteDocument{}, "", model.NoteApp{}
+		record.Removed = true
 		return nil
 	})
 }
@@ -449,7 +476,7 @@ func edit(baseDir, page, id string, now time.Time, change func(place, *model.Not
 	record := model.NoteRecord{
 		ID: id, At: now.UTC().Format(time.RFC3339), Page: where.page,
 		JobID: note.JobID, AttemptID: note.AttemptID, Title: note.Title, Text: note.Text,
-		Document: note.Document, URL: note.URL,
+		Document: note.Document, URL: note.URL, App: note.App,
 	}
 	if err := change(where, &record); err != nil {
 		return model.Note{}, err
@@ -460,7 +487,7 @@ func edit(baseDir, page, id string, now time.Time, change func(place, *model.Not
 	if err := check(&record, record.Document.Digest != ""); err != nil {
 		return model.Note{}, err
 	}
-	if record.Title == note.Title && record.Text == note.Text && record.Document == note.Document && record.URL == note.URL {
+	if record.Title == note.Title && record.Text == note.Text && record.Document == note.Document && record.URL == note.URL && record.App.Equal(note.App) {
 		return note, nil
 	}
 	if err := where.append(record); err != nil {

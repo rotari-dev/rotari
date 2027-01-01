@@ -1,7 +1,9 @@
 // The page of one note (/note/?page=KEY&id=ID, with revision=N for what it
 // said then). It shows the note's text and the file of its document that the
 // address names after #, or the one the document opens with. HTML runs in a
-// sandboxed frame, apart from this page (note_documents.go).
+// sandboxed frame, apart from this page (note_documents.go). An app it shows with
+// its whole command, and starts only when the person presses the button
+// (note_apps.go).
 "use strict";
 
 const noteQuery = new URLSearchParams(location.search);
@@ -300,6 +302,169 @@ function showNoteHead(note, revisions, shown) {
     location.search = query.toString();
   });
 }
+function noteAppDetails(command, directory, who) {
+  const details = document.createElement("dl");
+  for (const [name, value] of [
+    ["Command", command],
+    ["Directory", directory],
+    ["Runs as", who],
+  ]) {
+    if (!value) continue;
+    const term = document.createElement("dt");
+    term.textContent = name;
+    const shown = document.createElement("dd");
+    const text = document.createElement(name === "Command" ? "pre" : "span");
+    text.textContent = value;
+    shown.append(text);
+    details.append(term, shown);
+  }
+  return details;
+}
+function noteAppLine(text, className = "") {
+  const line = document.createElement("p");
+  line.className = className;
+  line.textContent = text;
+  return line;
+}
+function noteAppButton(label, action) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.textContent = label;
+  button.addEventListener("click", async () => {
+    button.disabled = true;
+    try {
+      await action();
+    } catch (error) {
+      showNoteProblem(error.message);
+      button.disabled = false;
+    }
+  });
+  return button;
+}
+async function noteLaunchAnswer(response) {
+  const body = await response
+    .json()
+    .catch(() => ({ error: "HTTP " + response.status }));
+  if (!response.ok)
+    throw new Error([body.error, body.hint].filter(Boolean).join(" "));
+  return body;
+}
+function postNote(path, body) {
+  return fetch(path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  }).then(noteLaunchAnswer);
+}
+/** Shows the app with what may be done with it: start it, or say why not. */
+async function showNoteApp(ended) {
+  const query = new URLSearchParams({
+    page: notePage,
+    id: noteQuery.get("id") || "",
+  });
+  const app = await fetch("../api/note-app?" + query).then(noteLaunchAnswer);
+  if (app.launch) return followNoteApp(app.launch);
+  const panel = document.createElement("article");
+  panel.className = "note-app";
+  panel.append(...(ended || []));
+  if (app.reason) panel.append(noteAppLine(app.reason, "note-app-reason"));
+  if (app.hint) panel.append(noteAppLine(app.hint));
+  if (!app.reason)
+    panel.append(
+      noteAppLine(
+        "This note holds an app. Starting it runs this command, which can do whatever you can on this host:",
+      ),
+    );
+  panel.append(
+    noteAppDetails(app.command, app.directory, app.user + "@" + app.host),
+  );
+  if (!app.reason)
+    panel.append(
+      noteAppButton("Start app", async () => {
+        showNoteProblem("");
+        await followNoteApp(
+          await postNote("../api/note-app", {
+            page: notePage,
+            id: query.get("id"),
+            revision: app.revision,
+          }),
+        );
+      }),
+    );
+  noteElement("note-main").replaceChildren(panel);
+}
+/** Waits for a started app, shows it while it runs, and says how it ended. */
+async function followNoteApp(launch) {
+  const main = noteElement("note-main");
+  const open = /** @type {HTMLAnchorElement} */ (noteElement("note-app-open"));
+  const stop = noteAppButton("Stop app", () =>
+    postNote("../api/launch-stop", { id: launch.id }),
+  );
+  noteElement("note-app-stop").replaceChildren(stop);
+  let drawn = "";
+  while (["starting", "running", "stopping"].includes(launch.state)) {
+    if (launch.state !== drawn) {
+      drawn = launch.state;
+      open.hidden = drawn !== "running";
+      if (drawn === "running") {
+        open.href = launch.base_path + "/";
+        const frame = document.createElement("iframe");
+        frame.title = launch.name;
+        frame.src = open.href;
+        main.replaceChildren(frame);
+      } else if (drawn === "starting") {
+        const panel = document.createElement("article");
+        panel.className = "note-app";
+        panel.append(
+          noteAppLine("Starting the app; waiting for it to answer..."),
+          noteAppDetails(launch.command, launch.cwd, ""),
+        );
+        main.replaceChildren(panel);
+      }
+    }
+    await new Promise((resolve) =>
+      setTimeout(resolve, drawn === "running" ? 2000 : 300),
+    );
+    try {
+      const { launches } =
+        await fetch("../api/launches").then(noteLaunchAnswer);
+      launch = launches.find((item) => item.id === launch.id) || {
+        ...launch,
+        state: "gone",
+      };
+      showNoteProblem("");
+    } catch (error) {
+      // The server may answer again; the app is where it was.
+      showNoteProblem("Cannot follow the app: " + error.message);
+    }
+  }
+  open.hidden = true;
+  noteElement("note-app-stop").replaceChildren();
+  const ended = [
+    noteAppLine(
+      launch.state === "stopped"
+        ? "The app was stopped."
+        : "The app ended: " +
+            (launch.error ||
+              (launch.signal
+                ? "signal " + launch.signal
+                : "exit " + (launch.exit_code ?? "unknown"))),
+      "note-app-reason",
+    ),
+  ];
+  const log = await fetch(
+    "../api/launch-log?" + new URLSearchParams({ id: launch.id, from: "end" }),
+  )
+    .then(noteLaunchAnswer)
+    .catch(() => null);
+  if (log?.text && launch.state !== "stopped") {
+    const output = document.createElement("pre");
+    output.className = "note-app-log";
+    output.textContent = log.text;
+    ended.push(output);
+  }
+  await showNoteApp(ended);
+}
 async function openNote() {
   const back = /** @type {HTMLAnchorElement} */ (noteElement("note-back"));
   back.href =
@@ -329,6 +494,17 @@ async function openNote() {
       summary.append(link);
     }
     summary.hidden = !summary.childNodes.length;
+    if (shown.app) {
+      if (shown.revision === revisions.length) return await showNoteApp();
+      const panel = document.createElement("article");
+      panel.className = "note-app";
+      panel.append(
+        noteAppLine("Only the app of the note as it is now can be started."),
+        noteAppDetails(shellLine(shown.app.command), shown.app.directory, ""),
+      );
+      noteElement("note-main").replaceChildren(panel);
+      return;
+    }
     if (!shown.document) {
       document.body.classList.add("note-only-text");
       return;

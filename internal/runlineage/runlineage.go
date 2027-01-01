@@ -405,10 +405,10 @@ func SpecChanges(from, to model.JobSpec) []Change {
 			changes = append(changes, Change{Field: field, Added: added, Removed: removed})
 		}
 	}
-	scalar("command", shellJoin(from.Command), shellJoin(to.Command))
+	scalar("command", model.ShellJoin(from.Command), model.ShellJoin(to.Command))
 	scalar("executor", from.Executor, to.Executor)
 	if strings.Join(from.ExecutorOptions, "\x00") != strings.Join(to.ExecutorOptions, "\x00") {
-		changes = append(changes, Change{Field: "executor_options", From: shellJoin(from.ExecutorOptions), To: shellJoin(to.ExecutorOptions)})
+		changes = append(changes, Change{Field: "executor_options", From: model.ShellJoin(from.ExecutorOptions), To: model.ShellJoin(to.ExecutorOptions)})
 	}
 	list("environment", from.Environment, to.Environment)
 	list("output", from.Output, to.Output)
@@ -438,25 +438,6 @@ func formatLimit(limit int) string {
 		return ""
 	}
 	return strconv.Itoa(limit)
-}
-
-// shellJoin joins arguments for display, single-quoting those that a shell
-// would split or expand, so "sh -c 'exit 1'" stays readable.
-func shellJoin(args []string) string {
-	quoted := make([]string, len(args))
-	for index, arg := range args {
-		if arg != "" && strings.IndexFunc(arg, needsQuote) < 0 {
-			quoted[index] = arg
-			continue
-		}
-		quoted[index] = "'" + strings.ReplaceAll(arg, "'", `'\''`) + "'"
-	}
-	return strings.Join(quoted, " ")
-}
-
-func needsQuote(r rune) bool {
-	return !(r == '-' || r == '_' || r == '.' || r == '/' || r == '=' || r == ':' || r == ',' || r == '+' || r == '@' || r == '%' ||
-		(r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9'))
 }
 
 func setDifference(left, right []string) []string {

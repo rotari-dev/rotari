@@ -1807,7 +1807,10 @@ as the CLI and hold no rules of their own.
   is passed as `--name=VALUE`, every positional value (`show`'s `selector`,
   `cancel`'s `run_id` and `job_ids`, `add`'s `command`) follows `--`, and an
   option the command does not define, or one given in another shape, is
-  refused before the CLI runs. A value starting with `-` is therefore never
+  refused before the CLI runs. The one exception is the ID and text given to
+  `notes_add` and `notes_update` with `app`, which go before `--` because the
+  app's command follows it: one that starts with `-` is passed after a space,
+  which the CLI trims from a text. A value starting with `-` is therefore never
   read as an option: `cancel` with `run_id` `--help` fails and cancels
   nothing, and `show` with selector `--project-name=other` shows no other
   project. Implemented in
@@ -1860,7 +1863,8 @@ as the CLI and hold no rules of their own.
   that the tools that change a note take. `page` names a page, a run ID, or an
   attempt ID, as `--page` does. IDs and text are positional values after `--`
   (MCP-15), and the text is one value, kept with its newlines. `notes_add`
-  and `notes_update` also take `from` or `url` (WEB-115), with which
+  and `notes_update` also take `from` or `url` (WEB-115), or `app` with
+  `command` (WEB-116), with which
   `notes_add` needs no text. `notes_update` takes any of `title`, `text`, and
   one of those; an empty `title` removes the title, and a call with none is
   refused. A note of nothing but blank text and an empty `id` are refused before
@@ -1942,7 +1946,7 @@ as the CLI and hold no rules of their own.
   is no preview and no `if_revision`, unlike the profile's other writes
   (MCP-1). `files` gives a note a document (WEB-115) by the relative path and
   the text of each file, since the profile takes no path of the host, and `url`
-  a link. A note is stored as given; every answer redacts paths and hostnames
+  a link; for the same reason it registers no app (WEB-116). A note is stored as given; every answer redacts paths and hostnames
   in its text, and errors name no state directory (MCP-3). A refused call
   writes nothing. Calling again after a lost response can add the note twice,
   so check `rotari_notes_list` first. Implemented in

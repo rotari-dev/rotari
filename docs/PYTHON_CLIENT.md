@@ -694,6 +694,13 @@ saved = run.add_note(title="LR sweep", document="sweep.html")
 print(saved.get("warnings", []))
 ```
 
+`app=` and `app_command=` give a note an app, which a person starts in the Web UI
+([Apps](INSPECT.md#apps)):
+
+```python
+project.add_note(title="Explorer", app="explorer", app_command=["python3", "app.py"])
+```
+
 | Notes | Sticky notes | |
 | --- | --- | --- |
 | `notes()` | `stickies()` | every page's notes, or `page=`'s, with their IDs |
