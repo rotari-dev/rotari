@@ -809,9 +809,13 @@ Agents use the matching [MCP tools](MCP.md).
 A note can hold a document: a page in Markdown or HTML, a directory of pages,
 or a PDF, an image, or a table. Put it there from the command line, Python, or
 MCP ([Documents and links](INSPECT.md#documents-and-links)). The note then has a
-link that opens the document on a page of its own, with a list of its files, a
-download link, and a choice of earlier revisions. The address of that page can
-be shared with anyone who can sign in, and keeps the file you are on.
+link that opens the document [in a tab](#viewers-and-apps-in-tabs) beside the
+page you are on, with a list of its files, a download link, and a choice of
+earlier revisions. **‹** and the page's name at its top left show the page the
+note is on. When the note changes while its tab is open, the tab says so once you
+are back at it, and a button there shows the note as it is now. The tab's **↗**
+opens it in a browser tab, whose address can be shared with anyone who can sign
+in and keeps the file you are on.
 
 HTML may run its own scripts, such as an interactive plot, but apart from
 rotari: it cannot read the Web UI, call its API, or load or send anything over
@@ -896,12 +900,13 @@ See [Launcher commands](CONFIGURATION.md#launcher-commands) and
 
 ### Viewers and apps in tabs
 
-The Table viewer, launched services, and [ports](#opening-a-program-that-listens-on-a-port) open as tabs of one page, beside the
+The Table viewer, launched services, [ports](#opening-a-program-that-listens-on-a-port), and the
+[documents and apps of notes](#documents-in-notes) open as tabs of one page, beside the
 rotari page you opened them from. Moving to another run or project in the first
 tab leaves the others as they are.
 
 - **Browser tabs instead:** Ctrl-, Cmd-, or middle-click a link for one, or
-  choose **Settings** > **Open viewers and apps in** > **Browser tabs** for all.
+  choose **Settings** > **Open viewers, apps, and notes in** > **Browser tabs** for all.
   The choice is kept in this browser.
 - **Rest the pointer on a tab** to see a small live picture of its page, when it was
   opened and from which page, when you last looked at it, and an app's state and

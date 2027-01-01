@@ -74,6 +74,14 @@
     return port ? "port " + port : address;
   };
 
+  // notePageOf is the page whose note an address shows (note_page.js), or "".
+  const notePageOf = (address) => {
+    const url = new URL(address);
+    return url.pathname === root + "/note/"
+      ? url.searchParams.get("page") || "/"
+      : "";
+  };
+
   // A tab: address is what was asked for, href where its page is now, and frame its
   // iframe once it has been shown. opened is when it was opened, from the label of the tab
   // it was opened from, and left when another tab was last shown in its place; for the
@@ -94,6 +102,14 @@
       return (tab.title || "rotari").replace(/ · rotari$/, "") || "rotari";
     const launch = launches?.get(launchOf(tab.address));
     if (launch) return launchLabel(launch);
+    const notePage = notePageOf(tab.address);
+    if (notePage) {
+      // The page's title also says where the note is, which would hide its own.
+      const rest = " · " + notePage + " · rotari";
+      return tab.title.endsWith(rest)
+        ? tab.title.slice(0, -rest.length)
+        : tab.name || "Note";
+    }
     return (
       (tab.title || "").replace(/^rotari Table viewer · /, "") ||
       tab.name ||
@@ -101,15 +117,19 @@
     );
   };
 
-  // Pictures for a view without its own icon, in a 16 by 16 box: a table, and a window.
+  // Pictures for a view without its own icon, in a 16 by 16 box: a table, a
+  // window, and a sheet of text.
   const shapes = {
     table: "M2 3h12v10H2zM2 6.5h12M2 9.8h12M6.5 3v10",
     app: "M2 3h12v10H2zM2 6h12M4.2 4.5h.1M6.2 4.5h.1",
+    note: "M3.5 2h9v12h-9zM5.5 5.2h5M5.5 8h5M5.5 10.8h3",
   };
   const pageShape = (tab) =>
     new URL(tab.address).pathname.startsWith(root + "/tableview/")
       ? "table"
-      : "app";
+      : notePageOf(tab.address)
+        ? "note"
+        : "app";
   const mediaMatches = (link) => !link.media || matchMedia(link.media).matches;
   // rotariIcon follows the theme chosen in Settings, or the browser's.
   const rotariIcon = () => {
@@ -1135,7 +1155,8 @@
     stopDragging();
   });
 
-  // What the pages in the tabs use (web_views.js, table_view.js).
+  // What the pages in the tabs use (web_views.js, table_view.js,
+  // note_page.js).
   window.rotariViews = {
     // open shows a view and says whether it did; it does not when this browser's
     // Settings chose browser tabs.
@@ -1153,6 +1174,18 @@
       });
     },
     page: () => currentWindow(tabs[0]),
+    // showPage shows the rotari page at an address, which it loads only when it is not
+    // there, and says whether it did; it does not for an address elsewhere.
+    showPage(href) {
+      const address = localAddress(href);
+      if (!address) return false;
+      const [page] = tabs;
+      look(page);
+      select(page);
+      if (pathOf(page.href) !== pathOf(address))
+        currentWindow(page).location.assign(address);
+      return true;
+    },
   };
   // A window opened from here outlives a reload of this page, which replaces the iframes.
   // Handling an event makes this page the opener; a call from an iframe would not.

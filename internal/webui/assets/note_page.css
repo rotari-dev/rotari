@@ -53,6 +53,7 @@ a:hover {
 }
 .note-app button,
 #note-app-stop button,
+.note-newer button,
 .note-header select {
   font: inherit;
   color: inherit;
@@ -60,6 +61,11 @@ a:hover {
   border-radius: 6px;
   background: var(--surface);
   padding: 2px 6px;
+}
+.note-newer {
+  margin: 0;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--line);
 }
 .note-files {
   position: relative;

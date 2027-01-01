@@ -2721,8 +2721,11 @@ its relative links and images, and PDF, images, audio, video, tables, and text. 
 `#`. A link in the frame that leaves the document's pages is opened by the page around it, in a new tab and only on a
 user's click. Every HTML page gets `note_frame.js` before its own scripts, which does that and gives pages a
 `localStorage` and `sessionStorage` that last as long as the page, since a sandboxed page has none. The Notes dialog, its
-revisions, and a run page link a document to that page; a static export names it and says that it is not there. The Web UI
-adds no document. Implemented in [internal/notes/document.go](../internal/notes/document.go),
+revisions, and a run page link a document to that page, which opens as a tab (WEB-98) named after the note's title; there its
+link back to the note's page shows that page in the first tab, and loads it only when that tab is elsewhere. When a page that
+shows the present revision gets the focus, it asks for the note again and says when it has changed, with a button that
+shows it; it does not reload by itself. A static export names a document and says that it is not there. The Web UI adds no
+document. Implemented in [internal/notes/document.go](../internal/notes/document.go),
 [internal/notes/references.go](../internal/notes/references.go),
 [internal/webui/note_documents.go](../internal/webui/note_documents.go),
 [note_page.js](../internal/webui/assets/note_page.js), and [note_frame.js](../internal/webui/assets/note_frame.js); covered
@@ -2755,7 +2758,8 @@ runs with the Web UI's origin, unlike a document.
 
 `/note/` shows the whole command, the directory, the user, and the host, and starts nothing until **Start app** is pressed;
 it then shows the app in the page, with **Stop app**, and after a failure what it printed. An earlier revision's app is
-shown and cannot be started. The Notes dialog and a run page link to that page; a static export names the command.
+shown and cannot be started. The Notes dialog and a run page link to that page, in a tab as for a document (WEB-115); a
+static export names the command.
 The `agent` MCP profile, which takes no path of the host, registers no app. Implemented in
 [internal/notes/app.go](../internal/notes/app.go), [internal/webui/note_apps.go](../internal/webui/note_apps.go), and
 [note_page.js](../internal/webui/assets/note_page.js); covered by

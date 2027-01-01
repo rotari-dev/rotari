@@ -86,5 +86,5 @@ func (page livePage) viewsControl() string {
 	if !page.viewTabs {
 		return ""
 	}
-	return `<div class="settings-editor"><label>Open viewers and apps in <select id="views-choice"><option value="tabs">Rotari tabs</option><option value="browser">Browser tabs</option></select></label></div>`
+	return `<div class="settings-editor"><label>Open viewers, apps, and notes in <select id="views-choice"><option value="tabs">Rotari tabs</option><option value="browser">Browser tabs</option></select></label></div>`
 }

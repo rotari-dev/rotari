@@ -25,8 +25,9 @@ function notesPagePath(page) {
   return page.split("/").map(encodeURIComponent).join("/");
 }
 // noteAttachmentHTML links a note to the page (/note/) of its document or app, or
-// to the page elsewhere that it holds. A static export has neither to open, and
-// only the app a note has now can be started.
+// to the page elsewhere that it holds. The page opens as a tab beside this one
+// (web_views.js). A static export has neither to open, and only the app a note has
+// now can be started.
 function noteAttachmentHTML(note, page, revision) {
   if (note.url)
     return (
@@ -39,7 +40,9 @@ function noteAttachmentHTML(note, page, revision) {
   const query = new URLSearchParams({ page, id: note.id });
   if (revision) query.set("revision", String(revision));
   const open = (text) =>
-    '<a class="note-document" href="' +
+    '<a class="note-document" target="_blank" rel="noopener" data-view="' +
+    escapeMarkdownText(note.title || "Note") +
+    '" href="' +
     escapeMarkdownText(appURL("/note/?" + query)) +
     '">' +
     escapeMarkdownText(text) +

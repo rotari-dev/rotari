@@ -465,12 +465,48 @@ async function followNoteApp(launch) {
   }
   await showNoteApp(ended);
 }
+/** The tabs this page is in (view_tabs.js), or null on a page of its own. */
+function noteTabs() {
+  try {
+    return (window.parent !== window && window.parent.rotariViews) || null;
+  } catch {
+    return null;
+  }
+}
+// In a tab, the page the note is on is the first tab, not this one. A click with a
+// modifier stays the browser's.
+function goBackFromNote(event) {
+  if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+  if (noteTabs()?.showPage(event.currentTarget.href)) event.preventDefault();
+}
+// A tab stays open while the note is updated, and its link shows the same tab again.
+// So each time the page is looked at, it asks whether what it shows is still the note,
+// and says so rather than reload under the reader. A check that fails changes nothing
+// on screen, and the next look asks again.
+async function checkNoteIsCurrent(query, revision) {
+  if (document.visibilityState !== "visible") return;
+  try {
+    const response = await fetch("../api/notes?" + query);
+    if (!response.ok) return;
+    const { note } = await response.json();
+    noteElement("note-newer").hidden = note.revision === revision;
+  } catch {}
+}
+function watchNote(query, revision) {
+  const check = () => checkNoteIsCurrent(query, revision);
+  addEventListener("focus", check);
+  document.addEventListener("visibilitychange", check);
+  noteElement("note-newer-show").addEventListener("click", () =>
+    location.reload(),
+  );
+}
 async function openNote() {
   const back = /** @type {HTMLAnchorElement} */ (noteElement("note-back"));
   back.href =
     "../" + (notePage === "/" ? "projects/" : encodeNotePath(notePage));
   back.textContent = "‹ " + (notePage === "/" ? "All projects" : notePage);
   back.hidden = false;
+  back.addEventListener("click", goBackFromNote);
   try {
     const query = new URLSearchParams({
       page: notePage,
@@ -483,6 +519,9 @@ async function openNote() {
     if (!shown)
       throw new Error("It has revisions 1 to " + revisions.length + ".");
     showNoteHead(note, revisions, shown);
+    // An earlier revision, asked for by its number, stays what it was.
+    if (!noteQuery.has("revision"))
+      watchNote(query.toString(), revisions.length);
     const summary = noteElement("note-summary");
     summary.innerHTML = renderMarkdown(shown.text);
     if (shown.url) {
