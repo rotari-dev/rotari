@@ -361,10 +361,11 @@ schedule. A project NAME's `workflow.yaml` is its workflow definition:
 `version: 2`, `directory` (the absolute path the jobs run in), `triggers`, and
 `jobs` as in a version 1 manifest, or an empty list, with which no round starts. `triggers` holds exactly one trigger, a
 `schedule` with `at` (`HH:MM`, one round a day at that time of the server's
-host) or `interval` (at least 10m); `once: true` with `at` turns the schedule off when a round has started, and `create` over such a one turns it on; another kind, a second trigger, the
+host) or `interval` (at least 10m); `once: true` with `at` turns the schedule off when a round has started, unless `create` has replaced it meanwhile, and `create` over such a one turns it on; another kind, a second trigger, the
 reserved `workflows`, or an unknown key makes the definition unread, naming it.
 `workflow-state.json` beside it holds `enabled` (default true, also without
-the file) and `from`, the project whose queue it was. Both are read under the
+the file), `from`, the project whose queue it was, and `made_at`, when `create`
+last wrote it, which tells its rounds from those of an earlier schedule of the name. Both are read under the
 rule for `probe-hosts.toml`. A definition or state that cannot be read starts
 nothing, is that schedule's `problem`, and keeps no other from running.
 `rotari import` and the MCP import tools refuse a definition, leaving the
@@ -386,7 +387,7 @@ their jobs and records, `can_schedule`, and `tasks_on`, the count of tasks of
 every kind that the server runs, and with `from` and `basedir` the directory
 that project's newest run ran in, which the button suggests. With `queues` each state directory also lists the queues that could be scheduled, those of its projects but for a schedule's own and the host probes': the count of jobs, which may be 0, and the one directory those that ran before ran in, or the `problem` of a queue that cannot be read. `POST` changes one schedule: `create` copies
 the queue of `from`, which keeps its jobs unless `once` is set, when they leave it once saved in the definition, and may be empty, though not over a schedule that has jobs, and answers 409 with
-`X-Rotari-Schedules: exists` unless `replace` is set or the schedule of that name has no jobs yet and is of the same `from`, and with `X-Rotari-Schedules: pending` while the schedule of that name has jobs still to run once, and refuses a name whose
+`X-Rotari-Schedules: exists` unless `replace` is set or the schedule of that name has no jobs yet and is of the same `from`, and with `X-Rotari-Schedules: pending` while the schedule of that name has jobs still to run once, which a round before `made_at` did not run, and refuses a name whose
 project exists for something else; `change` sets `enabled`, which leaves the definition's file as it is, or the time, which keeps the file's comments; `delete` removes the definition and its state and keeps the project and its runs; `edit` puts the jobs back in
 the empty queue of `from`. All need job control, and `create` and `edit` the
 terminal too, since a queue holds any command. `create` with `replace` drops
@@ -408,7 +409,7 @@ covered by `TestWebRunsAScheduledQueue`,
 `TestWebRunsAScheduleOnce`, and
 `TestWebRunsAWorkflowDefinitionWrittenByHand` in
 [schedules_test.go](../conformance/05-web/schedules_test.go),
-`TestSchedulingAQueue`, `TestSchedulingAQueueFromTheScheduledPage`, `TestProjectPageShowsItsSchedule`, `TestTimeOfDayFallsDue`, and
+`TestJobsToRunOncePendUnderANameUsedBefore`, `TestARoundTurnsOffOnlyTheScheduleItIsOf`, `TestSchedulingAQueue`, `TestSchedulingAQueueFromTheScheduledPage`, `TestProjectPageShowsItsSchedule`, `TestTimeOfDayFallsDue`, and
 `TestSubmitKeepsToItsOwnJobs`.
 
 **WEB-101** With the terminal on, a program of this user that listens on a

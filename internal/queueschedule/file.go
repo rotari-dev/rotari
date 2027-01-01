@@ -60,6 +60,9 @@ type Spec struct {
 	Directory string `json:"directory"`
 	// From is the project whose queue was scheduled.
 	From string `json:"from,omitempty"`
+	// made is when Create last wrote it, zero for one written by hand. It tells
+	// its rounds from those of an earlier schedule of its name.
+	made time.Time
 }
 
 func (spec Spec) on() bool { return spec.Enabled == nil || *spec.Enabled }
@@ -117,6 +120,8 @@ type savedState struct {
 	Version int    `json:"version"`
 	Enabled *bool  `json:"enabled,omitempty"`
 	From    string `json:"from,omitempty"`
+	// MadeAt is Spec's made.
+	MadeAt time.Time `json:"made_at,omitzero"`
 }
 
 // scheduled is a project with a definition.
@@ -135,9 +140,10 @@ type scheduled struct {
 func (found scheduled) runs() bool { return found.spec.on() && len(found.jobs.Jobs) > 0 }
 
 // pending reports whether the schedule holds jobs that it took out of a queue
-// and that have not run: one to run once which is on, or off but never ran.
-func (found scheduled) pending(lastRunID string) bool {
-	return found.spec.Once && len(found.jobs.Jobs) > 0 && (found.spec.on() || lastRunID == "")
+// and that have not run: one to run once which is on, or off with no round
+// since it was made. An earlier schedule of its name may have left record.
+func (found scheduled) pending(record periodic.Record) bool {
+	return found.spec.Once && len(found.jobs.Jobs) > 0 && (found.spec.on() || !record.LastRoundAt.After(found.spec.made))
 }
 
 // Has reports whether the project holds a schedule, readable or not.
@@ -155,7 +161,7 @@ func read(paths state.ProjectPaths) (scheduled, error) {
 		return found, err
 	}
 	saved, stateErr := readState(paths)
-	found.spec.Enabled, found.spec.From = saved.Enabled, saved.From
+	found.spec.Enabled, found.spec.From, found.spec.made = saved.Enabled, saved.From, saved.MadeAt
 	found.problem = errors.Join(found.readDefinition(), stateErr)
 	return found, nil
 }
@@ -199,7 +205,7 @@ func readState(paths state.ProjectPaths) (savedState, error) {
 }
 
 func writeState(paths state.ProjectPaths, spec Spec) error {
-	data, err := json.MarshalIndent(savedState{Version: 1, Enabled: spec.Enabled, From: spec.From}, "", "  ")
+	data, err := json.MarshalIndent(savedState{Version: 1, Enabled: spec.Enabled, From: spec.From, MadeAt: spec.made}, "", "  ")
 	if err != nil {
 		return err
 	}

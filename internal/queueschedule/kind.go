@@ -127,8 +127,7 @@ func (kind *Kind) pass(found scheduled, now time.Time) string {
 		if err == nil {
 			kind.logf("schedule %s of %s started run %s", spec.Name, paths.BaseDir, runID)
 			if spec.Once {
-				off := false
-				if offErr := Update(paths.BaseDir, spec.Name, Change{Enabled: &off}, false); offErr != nil {
+				if offErr := turnOffRan(found); offErr != nil {
 					kind.logf("schedule %s of %s ran once but could not be turned off, so it runs again tomorrow: %v", spec.Name, paths.BaseDir, offErr)
 				}
 			}
@@ -140,6 +139,29 @@ func (kind *Kind) pass(found scheduled, now time.Time) string {
 		}
 		return runID, err
 	}}}, now)
+}
+
+// turnOffRan turns off ran, a schedule to run once whose round has started. One
+// deleted or made again meanwhile is left as it is: its jobs have not run.
+func turnOffRan(ran scheduled) error {
+	return edit(ran.paths, func() error {
+		now, err := read(ran.paths)
+		if errors.Is(err, os.ErrNotExist) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if now.problem != nil {
+			return now.problem
+		}
+		if !now.spec.made.Equal(ran.spec.made) {
+			return nil
+		}
+		off := false
+		now.spec.Enabled = &off
+		return writeState(now.paths, now.spec)
+	})
 }
 
 func (kind *Kind) start(found scheduled) (string, []string, error) {
@@ -264,7 +286,7 @@ func statusOf(found scheduled, now time.Time) Status {
 	if found.runs() {
 		status.NextRoundAt = status.Next(when, now)
 	}
-	status.Pending = found.pending(status.RunID)
+	status.Pending = found.pending(status.Record)
 	status.Running = rounds.PreviousActive(found.paths, status.RunID)
 	return status
 }
@@ -338,7 +360,7 @@ func Create(baseDir string, spec Spec, replace, dropComments bool) (warnings []s
 			return err
 		case len(manifest.Jobs) == 0 && len(existing.jobs.Jobs) > 0:
 			return fmt.Errorf("the queue of project %s is empty, and schedule %s has jobs, which this would remove; add jobs to the queue first, or change only the time on the Scheduled page", spec.From, spec.Name)
-		case !replace && existing.problem == nil && existing.pending(records[spec.Name].RunID):
+		case !replace && existing.problem == nil && existing.pending(records[spec.Name]):
 			return fmt.Errorf("%w: schedule %s, %d in number", ErrPending, spec.Name, len(existing.jobs.Jobs))
 		case !replace && !(existing.problem == nil && len(existing.jobs.Jobs) == 0 && existing.spec.From == spec.From):
 			return ErrExists
@@ -352,6 +374,7 @@ func Create(baseDir string, spec Spec, replace, dropComments bool) (warnings []s
 		case spec.Enabled == nil && !spec.Once && !existing.spec.Once:
 			spec.Enabled = existing.spec.Enabled
 		}
+		spec.made = time.Now()
 		save := func() error {
 			// The state goes first: a schedule to be off never appears on.
 			if err := writeState(paths, spec); err != nil {

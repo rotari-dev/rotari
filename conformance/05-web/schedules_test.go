@@ -375,6 +375,15 @@ func TestWebRunsAScheduleOnce(t *testing.T) {
 	if left := queued(); strings.Contains(left, "next") {
 		t.Errorf("the next jobs stayed in the queue: %s", left)
 	}
+	// Turned off before its time, it still holds jobs that have not run, though the
+	// name has a round from before.
+	schedulesOf(t, e.HTTPPostJSON(base+"/api/schedules", change(e, "tonight", "change", map[string]any{"enabled": false})))
+	e.MustRotari("add", "-p", "exp", "--", "echo", "third")
+	delete(create, "replace")
+	if pending := e.HTTPPostJSON(base+"/api/schedules", create); pending.Status != 409 || !strings.Contains(pending.Body, "have not run yet") {
+		t.Errorf("replacing jobs that have not run under a name used before = %d %s", pending.Status, pending.Body)
+	}
+	support.WaitForSupervisors(t, e.Base)
 }
 
 // A definition written by hand in a project runs, though another project's is

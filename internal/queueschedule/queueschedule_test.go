@@ -289,3 +289,140 @@ func TestScheduleMadeAgainWaitsForItsTime(t *testing.T) {
 		}
 	}
 }
+
+// localQueueOf gives the project a queue of one job for this host.
+func localQueueOf(t *testing.T, baseDir, project string) {
+	t.Helper()
+	queueOf(t, baseDir, project)
+	path := filepath.Join(baseDir, "projects", project, "queue.json")
+	if err := os.WriteFile(path, []byte(`{"commands":[{"id":"j1","name":"eval","command":["python","eval.py"]}]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Jobs taken to run once are pending until they ran themselves: a round of an
+// earlier schedule of the name does not count, also once the new one is off.
+func TestJobsToRunOncePendUnderANameUsedBefore(t *testing.T) {
+	baseDir := t.TempDir()
+	queueOf(t, baseDir, "exp")
+	spec := Spec{Name: "tonight", Directory: baseDir, At: "22:00", Once: true, From: "exp"}
+	paths, err := state.ResolveProjectPaths(baseDir, spec.Name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Create(baseDir, spec, false, false); err != nil {
+		t.Fatal(err)
+	}
+	off := false
+	turnOff := func() {
+		t.Helper()
+		if err := Update(baseDir, spec.Name, Change{Enabled: &off}, false); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ran := func() {
+		t.Helper()
+		if err := rounds.SaveRecords(paths, map[string]periodic.Record{spec.Name: {LastRoundAt: time.Now(), RunID: "r1"}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	pending := func() bool { return Inspect(baseDir, time.Now()).Schedules[0].Pending }
+	turnOff()
+	if !pending() {
+		t.Error("jobs that never ran are not pending")
+	}
+	ran()
+	if pending() {
+		t.Error("jobs that ran are pending")
+	}
+
+	queueOf(t, baseDir, "exp")
+	if _, err := Create(baseDir, spec, true, false); err != nil {
+		t.Fatal(err)
+	}
+	turnOff()
+	if !pending() {
+		t.Error("jobs under a name used before are not pending once turned off")
+	}
+	queueOf(t, baseDir, "exp")
+	if _, err := Create(baseDir, spec, false, false); !errors.Is(err, ErrPending) {
+		t.Errorf("Create over them = %v, want ErrPending", err)
+	}
+	ran()
+	if pending() {
+		t.Error("they are still pending after their round")
+	}
+}
+
+// A schedule to run once that is replaced or deleted while its round starts
+// does not turn off the one that took its name, whose jobs have not run.
+func TestARoundTurnsOffOnlyTheScheduleItIsOf(t *testing.T) {
+	for how, replace := range map[string]func(baseDir string, spec Spec) error{
+		"kept": func(string, Spec) error { return nil },
+		"replaced": func(baseDir string, spec Spec) error {
+			_, err := Create(baseDir, spec, true, false)
+			return err
+		},
+		"deleted": func(baseDir string, spec Spec) error { return Delete(baseDir, spec.Name) },
+	} {
+		t.Run(how, func(t *testing.T) {
+			baseDir, bin := t.TempDir(), t.TempDir()
+			localQueueOf(t, baseDir, "exp")
+			now := time.Now()
+			spec := Spec{Name: "tonight", Directory: baseDir, At: now.Add(-time.Minute).Format("15:04"), Once: true, From: "exp"}
+			if _, err := Create(baseDir, spec, false, false); err != nil {
+				t.Fatal(err)
+			}
+			paths, err := state.ResolveProjectPaths(baseDir, spec.Name)
+			if err != nil {
+				t.Fatal(err)
+			}
+			// As if it had been made two days ago, its time has come.
+			due := periodic.Record{DailyAt: spec.At, DailySince: now.AddDate(0, 0, -2)}
+			if err := rounds.SaveRecords(paths, map[string]periodic.Record{spec.Name: due}); err != nil {
+				t.Fatal(err)
+			}
+			// The round's import waits until the schedule has been changed.
+			rotari := filepath.Join(bin, "rotari")
+			script := "#!/bin/sh\ncd '" + bin + "'\nif [ \"$1\" = import ]; then\n  : > importing\n  while [ ! -e go ]; do sleep 0.02; done\n  echo '{\"jobs\": [{\"id\": \"a\"}]}'\nelse\n  echo '{\"run_id\": \"r1\"}'\nfi\n"
+			if err := os.WriteFile(rotari, []byte(script), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			kind := NewKind(func() []string { return []string{baseDir} }, rotari, func(string) error { return nil })
+			var logged []string
+			kind.Logf = func(format string, args ...any) { logged = append(logged, fmt.Sprintf(format, args...)) }
+			passed := make(chan string, 1)
+			go func() { passed <- kind.Pass(baseDir, time.Now()) }()
+			for deadline := time.Now().Add(20 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+				if _, err := os.Stat(filepath.Join(bin, "importing")); err == nil {
+					break
+				}
+				if time.Now().After(deadline) {
+					t.Fatal("the round did not start")
+				}
+			}
+			localQueueOf(t, baseDir, "exp")
+			changeErr := replace(baseDir, spec)
+			if err := os.WriteFile(filepath.Join(bin, "go"), nil, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if problem := <-passed; problem != "" || changeErr != nil {
+				t.Fatalf("Pass = %q, change = %v", problem, changeErr)
+			}
+			if len(logged) != 1 || !strings.Contains(logged[0], "started run r1") {
+				t.Errorf("logged = %q", logged)
+			}
+			schedules := Inspect(baseDir, time.Now()).Schedules
+			if how == "deleted" {
+				if len(schedules) != 0 {
+					t.Errorf("schedules = %+v", schedules)
+				}
+				return
+			}
+			got := schedules[0]
+			if kept := how == "kept"; got.RunID != "r1" || got.Enabled == kept || got.Pending != (how == "replaced") {
+				t.Errorf("after the round = %+v", got)
+			}
+		})
+	}
+}
