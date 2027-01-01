@@ -60,7 +60,7 @@ directly, treat a missing optional file as an incomplete result, not as a
 success.
 
 A project that runs on a schedule also has `workflow.yaml`, its
-[workflow definition](WORKFLOW_MANIFESTS.md#workflow-definitions), and
+[workflow definition](SCHEDULES.md#write-a-workflow-definition-by-hand), and
 `workflow-state.json`, whether it is on; see [Schedules](#schedules).
 
 ### Run and state
@@ -149,50 +149,10 @@ saved-result sources use the newest-started settled run.
 
 ### Schedules
 
-Three things hold jobs, and they differ in how long they keep them:
-
-| | What it is | Kept in | Lasts |
-| --- | --- | --- | --- |
-| Queue | The draft of the next run | `queue.json` | Until a run takes its jobs |
-| Workflow definition | Jobs, and when and where to run them | `workflow.yaml` | Until you delete it |
-| Run | The record of one execution | `runs/<run-id>/` | Unchanged once finished |
-
-A schedule is a project with a workflow definition. It is a project of its own,
-not a setting of the one whose queue you scheduled. Scheduling the queue of
-project `exp` as `nightly` makes the project `nightly`, with a copy of the
-jobs:
-
-```mermaid
-flowchart TB
-  subgraph exp ["Project exp: where you work"]
-    queue[("Queue<br/>draft of the next run")]
-    runs[("Runs you started")]
-  end
-  subgraph nightly ["Project nightly: the schedule"]
-    definition[("Workflow definition<br/>when, where, and a copy of the jobs")]
-    rounds[("Runs, one for each round")]
-  end
-  queue -- "rotari run<br/>takes the jobs" --> runs
-  queue -- "Schedule…<br/>copies the jobs" --> definition
-  definition -- "rotari web, each time:<br/>copies the jobs into a new run" --> rounds
-  definition -. "Edit jobs<br/>copies them back" .-> queue
-```
-
-- **Scheduling copies, running takes.** The queue of `exp` keeps its jobs when
-  you schedule it, and loses them when you run it. A schedule that runs
-  [once](RUNNING.md#run-a-queue-on-a-schedule) is the exception: it takes them,
-  as a run does.
-- **The two are then apart.** What you add to the queue of `exp` reaches
-  `nightly` only when you schedule it again under that name, which replaces
-  the jobs there.
-- **The queue of `nightly` is for the rounds.** Each round puts its jobs there
-  for the moment it starts, so leave it empty: with other jobs in it, no round
-  starts.
-- **One project can have several schedules,** such as `nightly` and `weekly`,
-  each a project with its own copy.
-
-See [Run a queue on a schedule](RUNNING.md#run-a-queue-on-a-schedule) for how
-to make one.
+A queue is the draft of one run, which takes its jobs. A schedule keeps jobs to
+run again and again: it is a project of its own with a workflow definition,
+`workflow.yaml`, that holds a copy of a queue's jobs and when to run them. See
+[Running jobs on a schedule](SCHEDULES.md#what-is-kept-where) for a diagram.
 
 ### Reusing results across runs
 

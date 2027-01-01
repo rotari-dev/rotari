@@ -223,9 +223,9 @@ What separates rotari from all of them:
   reconciliation, but it does not provide file-based dependency discovery,
   conditional workflow logic, or general output passing between jobs.
 - **Simple schedules, no workflow triggers** (the difference from the
-  orchestrators). `rotari web` can run a queue daily at a time or at an
-  interval, while it runs
-  ([Run a queue on a schedule](RUNNING.md#run-a-queue-on-a-schedule)). There are
+  orchestrators). `rotari web` can run a queue daily at a time, at an
+  interval, or once, while it runs
+  ([Running jobs on a schedule](SCHEDULES.md)). There are
   no cron expressions, event triggers, chains of schedules, or making up of
   every missed round. The same schedule runs rotari's own
   check of hosts ([scheduled probes](RUNNING.md#scheduled-probes)) and the

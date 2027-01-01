@@ -1226,79 +1226,8 @@ schedules are kept and can be edited, but none is submitted.
 
 ## Run a queue on a schedule
 
-`rotari web` can run a queue again and again, such as an evaluation every
-night. Fill a project's queue with `rotari add` as usual. Then, in the Web UI,
-open the project and press **Schedule…** above its queue, or open **Scheduled**,
-press **Schedule a queue**, and choose the project:
-
-- **Name:** any name, such as `nightly-eval`. The runs go into a project of
-  this name, apart from the one you work in.
-- **Directory:** where the jobs run, as if you typed `rotari run` there.
-- **When:** daily at a time of the machine `rotari web` runs on, every so
-  long, such as `6h` (at least `10m`), or once at a time.
-
-The jobs are copied at that moment, and stay in the queue unless the schedule
-runs once: what you do with the queue later changes
-nothing in the schedule. [Schedules](CONCEPTS.md#schedules) shows what is
-copied where. An empty queue can be scheduled too, to set the time first:
-nothing runs until you add jobs to it and schedule it again under the same
-name. The **Scheduled** page lists it with its last and next
-round, and turns it on or off, changes its time, or deletes it, which keeps the
-runs. The page of the schedule's project shows the same above its queue. To
-change the jobs, press **Edit jobs**: they are put back in the
-queue they came from, which must be empty, and **Schedule…** with the same name
-replaces them.
-
-- **Once** runs the jobs the next time it is that time, such as tonight at
-  `22:00`, and then turns the schedule off. To collect jobs over the day and
-  run them at night, add them to the queue and schedule it once when you are
-  done. The jobs leave the queue, as with `rotari run`, so you can collect the
-  next ones there; after the run, schedule them under the same name. Until it
-  has run, the page asks before you replace or delete the schedule, since its
-  jobs may be in no queue any more.
-- **Every round runs every job.** Nothing is carried from the round before.
-- **A round is skipped** while the one before it is still running, or was
-  interrupted and not yet continued or unlocked. The page says so, and the
-  sidebar marks it.
-- **Nothing runs while `rotari web` is stopped.** If it was stopped at the time
-  of a daily round, one round starts when it is back, however many were
-  missed. `rotari web --detach` keeps it running.
-- **Settings:** a job runs with the environment it was added with if it has one
-  of its own, else with that of `rotari web`. The `config.toml` and
-  `notifications.toml` of the project you scheduled do not apply to the
-  schedule's own project; the page warns when there are some, so that you can
-  copy them. To stop a schedule's notifications, turn off the bell on its row;
-  it is [the bell of its project](NOTIFICATIONS.md#turn-notifications-off-for-a-project-or-state-directory).
-- **A round that could not start,** such as when the scheduler refuses it, is
-  tried again 10 minutes later. A job that fails is an ordinary failed run.
-- **What it needs:** scheduling a queue from the page needs
-  `--allow-terminal`, since it runs any command as you; running it needs
-  `--allow-exec`, on by default.
-
-The jobs and the time are in `projects/NAME/workflow.yaml` of the state
-directory, a [workflow definition](WORKFLOW_MANIFESTS.md#workflow-definitions).
-You can edit it, or write one by hand in a new project's directory; the server
-finds it within a minute. It must be yours and writable by no one else:
-
-```yaml
-version: 2
-directory: /home/me/exp
-triggers:
-  - schedule: {at: "02:00"}      # or {interval: 6h}, or {at: "02:00", once: true}
-jobs:
-  - name: eval
-    command: [python, eval.py]
-```
-
-The [schedule example](https://github.com/rotari-dev/rotari/blob/main/examples/schedule.sh)
-writes one and runs its first round.
-
-Give it a project of its own: a round does not start while the project's queue
-holds jobs, and `retry` and `show` take the latest run, which may then be a
-round's. Whether the schedule is on, and the project it was made from, are in
-`workflow-state.json` beside it. A definition that cannot be read does not
-run; the page and the server's log say why, and other schedules go on.
-Deleting the project ends its schedule.
+`rotari web` can run a queue every night, every few hours, or once at a time.
+See [Running jobs on a schedule](SCHEDULES.md).
 
 ## Smoke runs
 

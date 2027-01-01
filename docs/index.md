@@ -13,6 +13,8 @@ LSF, Sun Grid Engine, or HTCondor cluster while keeping commands, results, and l
 - [Concepts](CONCEPTS.md): projects, queues, runs, IDs, and state.
 - [Running and controlling jobs](RUNNING.md): define jobs, start and wait for
   runs, and control arrays, dependencies, retries, timeouts, and interruptions.
+- [Running jobs on a schedule](SCHEDULES.md): run a queue every night, every few
+  hours, or once at a time.
 - [Recovering failed runs](RECOVERING.md): rerun failed jobs, optionally after editing them.
 - [Executors and schedulers](EXECUTORS.md): local, SSH, Slurm, PBS, LSF, SGE, and HTCondor execution backends.
 - [Inspecting runs and jobs](INSPECT.md): status, logs, run readiness, and history.

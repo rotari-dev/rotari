@@ -74,7 +74,7 @@ No. Rotari has no accounts, permissions, quotas, or fair-share scheduling. Use a
 
 Rotari provides dependencies, parallel execution, retries, logs, history, array jobs, local/SSH/Slurm/PBS/LSF/SGE/HTCondor execution, a Web UI, completion webhooks, and an optional declarative workflow manifest.
 
-The manifest is a constrained representation of the existing queue, not a programming language: commands remain argument arrays. Rotari does not provide file freshness checks, artifact caching, event triggers for your jobs, data lineage, RBAC, or per-user quotas. `rotari web` can run a queue every day or every few hours ([Run a queue on a schedule](RUNNING.md#run-a-queue-on-a-schedule)), without calendars or chains of schedules. Use tools such as Snakemake, `make`, or Airflow when those features are needed.
+The manifest is a constrained representation of the existing queue, not a programming language: commands remain argument arrays. Rotari does not provide file freshness checks, artifact caching, event triggers for your jobs, data lineage, RBAC, or per-user quotas. `rotari web` can run a queue every day, every few hours, or once at a time ([Running jobs on a schedule](SCHEDULES.md)), without calendars or chains of schedules. Use tools such as Snakemake, `make`, or Airflow when those features are needed.
 
 ### What's the difference between a project, a queue, and a run?
 

@@ -330,7 +330,7 @@ the [FAQ](FAQ.md#is-rotari-web-safe-to-expose-beyond-127001).
   server runs on.
 - **Scheduled:** **Scheduled** in the sidebar (live server, and samples in the demo) lists what
   `rotari web` runs at set times, in one table: your
-  [scheduled queues](RUNNING.md#run-a-queue-on-a-schedule), the
+  [scheduled queues](SCHEDULES.md), the
   [scheduled probes](RUNNING.md#scheduled-probes) of every state directory, and
   the clusters on which it
   [continues interrupted runs](RECOVERING.md#continue-runs-of-a-cluster-automatically).

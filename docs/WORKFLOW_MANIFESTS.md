@@ -246,34 +246,10 @@ names are rejected.
 
 ## Workflow definitions
 
-A workflow definition is a manifest's jobs with what starts them. It stays in
-its project, as `projects/NAME/workflow.yaml` in the state directory, and
-`rotari web` starts a run of the jobs each time a trigger fires. A queue, in
-contrast, is the draft of one run, which takes it.
-
-```yaml
-version: 2
-directory: /home/me/exp
-triggers:
-  - schedule: {at: "02:00"}
-jobs:
-  - name: eval
-    command: [python, eval.py]
-```
-
-- `version` is `2`, and the file is YAML.
-- `directory` is the absolute path the jobs run in.
-- `triggers` lists what starts a run. For now it takes one trigger, a
-  `schedule` with either `at`, a time of day of the server's host, or
-  `interval`, at least `10m`. `once: true` beside `at` turns the schedule off
-  when it has started one run.
-- `jobs` is as in a manifest, without results of earlier runs. With `jobs: []`
-  nothing runs until you add some.
-
-**Schedule…** above a project's queue writes one for you; see
-[Run a queue on a schedule](RUNNING.md#run-a-queue-on-a-schedule). `rotari
-import` refuses a definition, since a queue cannot hold its triggers. To import
-its jobs alone, give a copy `version: 1` without `directory` and `triggers`.
+A workflow definition is a manifest's jobs with what starts them, such as a time
+of day. It is `version: 2`, stays in its project as `workflow.yaml`, and
+`rotari web` runs it. `rotari import` refuses one. See
+[Write a workflow definition by hand](SCHEDULES.md#write-a-workflow-definition-by-hand).
 
 ## Provenance and status editing
 
