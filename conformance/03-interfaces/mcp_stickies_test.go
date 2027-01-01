@@ -75,4 +75,16 @@ func TestMCPCLIStickiesToolsShareNotesWithTheCLI(t *testing.T) {
 	if !strings.Contains(inbox, "the loss curve") {
 		t.Fatalf("rotari notifications lacks the sticky message: %s", inbox)
 	}
+
+	code, stdout, stderr = mcpCLICall(t, e, workdir, "stickies_update", map[string]any{"id": id, "text": "settled"}, "--json")
+	var updated changed
+	if err := json.Unmarshal([]byte(stdout), &updated); code != 0 || err != nil || updated.Result.Note.Text != "settled" {
+		t.Fatalf("stickies_update: exit %d (%v) stdout=%q stderr=%q", code, err, stdout, stderr)
+	}
+	if code, stdout, stderr := mcpCLICall(t, e, workdir, "stickies_remove", map[string]any{"id": id}); code != 0 {
+		t.Fatalf("stickies_remove: exit %d stdout=%q stderr=%q", code, stdout, stderr)
+	}
+	if left := e.MustRotari("stickies", "list").Stdout; strings.Contains(left, id) {
+		t.Errorf("the note is still listed after stickies_remove:\n%s", left)
+	}
 }

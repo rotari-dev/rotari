@@ -1287,9 +1287,9 @@ does not promise to detect a lost remote client.
   [`cmd/rotari/wait.go`](../cmd/rotari/wait.go); checked by
   `TestWaitAnyReturnsWhenTheFirstRunEnds` in
   [`conformance/03-interfaces/wait_test.go`](../conformance/03-interfaces/wait_test.go).
-- **CLI-33** An unknown command under `stickies` or `server` reports the
-  available subcommands. `stickies --json` additionally points to
-  `stickies list --json`. An unknown top-level command exits 1 naming a
+- **CLI-33** An unknown command under `notes`, `stickies`, or `server` reports the
+  available subcommands. `notes --json` and `stickies --json` additionally point to
+  their `list --json`. An unknown top-level command exits 1 naming a
   close command or the available ones, whatever options follow it, `--help`
   included: options are read only for commands that exist. Implemented in
   [`cmd/rotari/cli_spec.go`](../cmd/rotari/cli_spec.go) and
@@ -1854,43 +1854,47 @@ as the CLI and hold no rules of their own.
   `TestRunToolsPassWatchDirs`, `TestRunToolsPreviewAndStartASmokeRun`,
   `TestMCPCLIToolsPassOnlyOptionsTheCLIDefines`, and
   `TestMCPRunWatchDirsReachTheRun`.
-- **MCP-18** The CLI-profile `note` runs `rotari note` (RUN-16) with the run
-  or attempt it names and the text as positional values after `--` (MCP-15).
-  The text is one value, kept with its newlines, so a note added through
-  the listener reads as it was given; the CLI trims it and applies the note
-  limits. Exactly one of `run_id` and `attempt_id` is required, and an
-  attempt ID given as `run_id` or a run ID given as `attempt_id` is refused
-  before the CLI runs, since `rotari note` would otherwise choose the target
-  by the ID's form. Like the CLI, the tool has no dry run and no
-  `if_revision`: a note changes no result. A call whose response is lost
-  after dispatch reports `outcome: unknown`; calling again could add the
-  note twice, so check `show` first. With `format: json`, the result holds
-  `added`, the CLI's message, and the target ID. Implemented in
-  [`internal/mcp/cli.go`](../internal/mcp/cli.go); covered by
-  `TestCLINoteNamesItsTargetAndKeepsTheText`,
+- **MCP-18** The CLI-profile `notes_list`, `notes_add`, `notes_update`,
+  `notes_append`, and `notes_remove` run the matching `rotari notes`
+  subcommand (RUN-16, WEB-114) with `--json`, so the result holds the note IDs
+  that the tools that change a note take. `page` names a page, a run ID, or an
+  attempt ID, as `--page` does. IDs and text are positional values after `--`
+  (MCP-15), and the text is one value, kept with its newlines. `notes_update`
+  takes `title`, `text`, or both; an empty `title` removes the title, and a
+  call with neither is refused. Blank text and an empty `id` are refused before
+  the CLI runs. Like the CLI, the tools have no dry run and no `if_revision`: a
+  note changes no result. A write whose response is lost after dispatch reports
+  `outcome: unknown` and says to check `notes_list`, since calling again could
+  add a note or line twice. Implemented in
+  [`internal/mcp/cli_page_notes.go`](../internal/mcp/cli_page_notes.go), with
+  the sticky-note tools (MCP-19); covered by
+  `TestCLIPageNoteToolsRunTheirSubcommand`,
+  `TestCLIPageNoteWriteTimeoutPointsToTheList`,
   `TestMCPCLIToolsPassOnlyOptionsTheCLIDefines`, and
-  `TestMCPCLINoteAddsNotesToARunAndAnAttempt`.
-- **MCP-19** The CLI-profile `stickies_list`, `stickies_add`, and
-  `stickies_append` run `rotari stickies list`, `add`, and `append` (WEB-62,
+  `TestMCPCLINotesOnARunAnAttemptAndAPage`.
+- **MCP-19** The CLI-profile `stickies_list`, `stickies_add`,
+  `stickies_update`, `stickies_append`, and `stickies_remove` run the matching
+  `rotari stickies` subcommand (WEB-62,
   WEB-68 to WEB-71) with `--json`, so the result holds the note IDs that
-  `stickies_append` takes. The argv builder places the subcommand, which only
+  the tools that change a note take. The argv builder places the subcommand, which only
   the tool's code names, before the options, and refuses a subcommand the
   command does not define and a command with subcommands built without one;
   the ID and text are positional values after `--` (MCP-15). Each tool takes
   only the inputs its subcommand reads: `basedir`, and for `stickies_list`
   `page`, `search`, and `all_basedirs` (not with `basedir`); for
   `stickies_add` `project`, `page`, `notify`, and `text`; for
-  `stickies_append` `id`, `page`, and `text`. Blank text is refused before
+  `stickies_update` and `stickies_append` `id`, `page`, and `text`; for
+  `stickies_remove` `id` and `page`. Blank text is refused before
   the CLI runs; the CLI's own checks (unknown or ambiguous ID, length, page)
   report as its errors, and a `notify` whose inbox entry fails after the note
   is saved returns the CLI's exit 1 and its partial-success error (WEB-69). A
   write whose response is lost after dispatch, or whose JSON is truncated,
   reports `outcome: unknown` and says to check `stickies_list`, since
   calling again would add a second note or line. Implemented in
-  [`internal/mcp/cli.go`](../internal/mcp/cli.go) and
+  [`internal/mcp/cli_page_notes.go`](../internal/mcp/cli_page_notes.go) and
   [`internal/mcp/cliargs.go`](../internal/mcp/cliargs.go); covered by
-  `TestCLIStickiesToolsRunTheirSubcommand`,
-  `TestCLIStickiesWriteTimeoutPointsToTheList`,
+  `TestCLIPageNoteToolsRunTheirSubcommand`,
+  `TestCLIPageNoteWriteTimeoutPointsToTheList`,
   `TestCLIArgumentsPlaceOnlyADefinedSubcommandFirst`,
   `TestMCPCLIToolsPassOnlyOptionsTheCLIDefines`, and
   `TestMCPCLIStickiesToolsShareNotesWithTheCLI`.
@@ -1923,35 +1927,39 @@ as the CLI and hold no rules of their own.
   [`internal/mcp/write.go`](../internal/mcp/write.go); covered by
   `TestRetryPreviewsCarriedAttemptInCLIAndMCP` and
   `TestPlanRevisionIncludesCarriedProvenanceAndVerdict`.
-- **MCP-22** The agent profile's `rotari_note` adds a note to the
-  registered run (`run_id`) or job attempt (`attempt_id`) it names, as
-  `rotari note` does (RUN-16), through `queueops.AddNote`. A note changes no
-  result or project revision, so the tool has no preview and no
-  `if_revision`, unlike the profile's other writes (MCP-1). Exactly one of
-  `run_id` and `attempt_id` is required; an attempt ID given as `run_id`, an
-  ID that is not an attempt ID given as `attempt_id`, or empty text is
-  refused before anything is written. The run is found from the attempt
-  ID's run. The result names the project, run, and, for an attempt, its job
-  and attempt, with the note's time; errors name no state directory
-  (MCP-3). Calling again after a lost response adds the note twice, so check
-  `rotari_run_summary` first. Implemented in
-  [`internal/mcp/note.go`](../internal/mcp/note.go); covered by
-  `TestNoteToolAddsANoteToARunOrAnAttempt` and
-  `TestMCPAgentNoteAddsNotesToARunAndAnAttempt`.
+- **MCP-22** The agent profile's `rotari_notes_list`, `rotari_notes_add`,
+  `rotari_notes_update`, `rotari_notes_append`, and `rotari_notes_remove` read
+  and write notes as `rotari notes` does (RUN-16, WEB-114), through the `notes`
+  package. `page` is a page, a run ID, or an attempt ID; the last two find
+  their state directory by the run, and a `basedir_ref` given with them must
+  be that one. Any other target needs the `basedir_ref` of
+  `rotari_list_projects`; without `page`, a note goes on the `project`'s page
+  or the home page. The tools that change a note find its page by its ID
+  unless `page` is given. Listing covers every registered state directory
+  unless one is named. A note changes no result or project revision, so there
+  is no preview and no `if_revision`, unlike the profile's other writes
+  (MCP-1). A note is stored as given; every answer redacts paths and hostnames
+  in its text, and errors name no state directory (MCP-3). A refused call
+  writes nothing. Calling again after a lost response can add the note twice,
+  so check `rotari_notes_list` first. Implemented in
+  [`internal/mcp/page_notes.go`](../internal/mcp/page_notes.go), with the
+  sticky-note tools (MCP-23); covered by
+  `TestAgentNoteToolsOnARunAnAttemptAndAPage` and
+  `TestMCPAgentNotesOnARunAndAnAttempt`.
 - **MCP-23** The agent profile's `rotari_stickies_list`,
-  `rotari_stickies_add`, and `rotari_stickies_append` read and write the
-  sticky notes of Web UI pages as `rotari stickies list`, `add`, and
-  `append` do, through the `stickies` package, so the CLI, the Web UI, and
+  `rotari_stickies_add`, `rotari_stickies_update`, `rotari_stickies_append`,
+  and `rotari_stickies_remove` read and write the
+  sticky notes of Web UI pages as the `rotari stickies` subcommands do, through the `stickies` package, so the CLI, the Web UI, and
   both MCP profiles see the same notes. They name a state directory by the
   `basedir_ref` of `rotari_list_projects` and return no path: listing
   covers every registered state directory unless one is named, and
   redacts paths and hostnames in the text as run notes are redacted
   (MCP-22); a note is stored as given. Without `page`, a note goes on the
-  `project`'s page or the home page (`stickies.PageOf`, which the CLI uses
-  too); append finds the note's page by its ID and refuses an ID on no page
+  `project`'s page or the home page (`pagekey.Of`, which the CLI uses
+  too); the tools that change a note find its page by its ID and refuse an ID on no page
   or on several. Like notes, they change no project revision and have no
   preview; a lost response may have written, so list before calling again.
-  Implemented in [`internal/mcp/stickies.go`](../internal/mcp/stickies.go);
+  Implemented in [`internal/mcp/page_notes.go`](../internal/mcp/page_notes.go);
   covered by `TestAgentStickyToolsLeaveAndReadNotes` and
   `TestMCPAgentStickiesLeaveAndReadNotes`.
 - **MCP-24** The agent profile's `rotari_host_report` returns the report of

@@ -84,9 +84,9 @@ func TestLineageCarriesCodeChangesAndNotes(t *testing.T) {
 		return &model.RunSources{Sources: []model.SourceRevision{{Root: "/repo", VCS: "git", CommitID: commit}}}
 	}
 	runs := []Run{
-		{ID: "a", Sources: sources("1"), Notes: []model.RunNote{{Text: "first"}}},
+		{ID: "a", Sources: sources("1"), Notes: []model.Note{{Text: "first"}}},
 		{ID: "b", Sources: sources("1")},
-		{ID: "c", Sources: sources("2"), Notes: []model.RunNote{{Text: "after the fix"}}},
+		{ID: "c", Sources: sources("2"), Notes: []model.Note{{Text: "after the fix"}}},
 	}
 	entries := Lineage(runs)
 	if entries[0].CodeChange != "" || entries[1].CodeChange != SourceUnchanged || entries[2].CodeChange != SourceChanged {

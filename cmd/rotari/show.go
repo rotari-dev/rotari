@@ -2026,11 +2026,11 @@ func showJobAttemptInPhase(writer io.Writer, paths state.ProjectPaths, phase pro
 		fmt.Fprintf(writer, "%s unreadable (%v)\n", cyan("Note:"), err)
 	} else {
 		for _, note := range model.RunNotesFor(notes, jobID) {
-			label := note.Text
+			label := note.FullText()
 			if note.AttemptID != selectedAttemptID {
 				label += " (attempt " + note.AttemptID + ")"
 			}
-			fmt.Fprintf(writer, "%s %s %s\n", cyan("Note:"), model.FormatDisplayTimestamp(note.At), strings.ReplaceAll(label, "\n", "\n  "))
+			fmt.Fprintf(writer, "%s %s %s\n", cyan("Note:"), model.FormatDisplayTimestamp(note.CreatedAt), strings.ReplaceAll(label, "\n", "\n  "))
 		}
 	}
 	if neverRan {
@@ -2762,7 +2762,7 @@ func lastLines(data []byte, n int) []byte {
 
 // writeRunNotes prints a run's notes, oldest first, naming the job of a job
 // note by its name when the run's snapshot has one.
-func writeRunNotes(writer io.Writer, notes []model.RunNote, specs map[string]model.JobSpec) {
+func writeRunNotes(writer io.Writer, notes []model.Note, specs map[string]model.JobSpec) {
 	for _, note := range notes {
 		fmt.Fprintf(writer, "%s %s\n", cyan("Note:"), model.FormatRunNote(note, noteJobLabel(specs[note.JobID])))
 	}

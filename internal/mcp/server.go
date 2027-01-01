@@ -39,7 +39,7 @@ func NewServer(masterDir string, options Options) *mcpsdk.Server {
 	}, &mcpsdk.ServerOptions{
 		Instructions: "Inspect and run rotari projects. Start with rotari_list_projects to find recent runs and their results, " +
 			"then rotari_run_summary for a run's failures grouped by cause (rotari_wait_run waits for a running one), rotari_get_job_info for one job's evidence, " +
-			"and rotari_compare_runs to see what a later run fixed; rotari_host_report shows whether a host has failed jobs in other runs and projects too; leave what you concluded with rotari_note on the run or one attempt. " +
+			"and rotari_compare_runs to see what a later run fixed; rotari_host_report shows whether a host has failed jobs in other runs and projects too; leave what you concluded with rotari_notes_add on the run or one attempt, and what several runs showed together on the project's page. " +
 			"For a word to whoever opens a Web UI page next, use rotari_stickies_add, and check rotari_stickies_list for notes left for you. Runs are named by run ID; the server finds their state directory " +
 			"and project itself and returns no absolute paths. Paths and hostnames in logs and evidence are redacted where detected. " +
 			"To change a project, preview first (rotari_preview_import, rotari_preview_run), show the user what will happen, " +
@@ -80,40 +80,13 @@ func NewServer(masterDir string, options Options) *mcpsdk.Server {
 		return output, err
 	})
 	addTool(server, masterDir, &mcpsdk.Tool{
-		Name:        "rotari_note",
-		Description: "Add a note to a run (run_id) or to one job attempt (attempt_id), as rotari note does: what a result showed or why the run was made. Notes are appended, never replaced, and change no project revision, so there is no preview; rotari_run_summary and rotari_compare_runs return them. If the outcome is unknown, check rotari_run_summary before calling again, or the note is added twice.",
-		Annotations: &mcpsdk.ToolAnnotations{DestructiveHint: boolPointer(false)},
-	}, func(_ context.Context, input NoteInput) (NoteOutput, error) {
-		return addNote(masterDir, input)
-	})
-	addTool(server, masterDir, &mcpsdk.Tool{
 		Name:        "rotari_host_report",
 		Description: "Gather, per host, how job attempts in the registered state directories (or basedir_ref's, or one project's) ended there within since (default 7d), as rotari host-report does: each executed attempt counted once on its host, failures by cause, the runs whose failures by node flagged the host with the Slurm exclude_option (succeeded_after_flag when a job succeeded there since, or a probe since met every requirement the jobs failed on; probe_passed_after_flag alone means that a probe passed without checking why they failed), and the node facts of its newest rotari probe report. Flagged hosts with no success since come first. It is what the jobs saw on each host when they ran there, not the host's current state. Changes nothing.",
 		Annotations: &mcpsdk.ToolAnnotations{ReadOnlyHint: true},
 	}, func(_ context.Context, input HostReportInput) (HostReportOutput, error) {
 		return hostReport(masterDir, input, time.Now())
 	})
-	addTool(server, masterDir, &mcpsdk.Tool{
-		Name:        "rotari_stickies_list",
-		Description: "List the sticky notes people and agents left on Web UI pages, as rotari stickies list does: every registered state directory's, or one's (basedir_ref), most recently updated first, with their IDs. Paths and hostnames in the text are redacted. Check it for notes left for you. Changes nothing.",
-		Annotations: &mcpsdk.ToolAnnotations{ReadOnlyHint: true},
-	}, func(_ context.Context, input StickiesListInput) (StickiesListOutput, error) {
-		return listStickies(masterDir, input)
-	})
-	addTool(server, masterDir, &mcpsdk.Tool{
-		Name:        "rotari_stickies_add",
-		Description: "Put a sticky note on a Web UI page for whoever opens it next, as rotari stickies add does: a question, or what to look at first; project puts it on the project's page. With notify, it also appears in the Web inbox. Returns the note with its ID. If the outcome is unknown, check rotari_stickies_list before calling again, or the note is added twice.",
-		Annotations: &mcpsdk.ToolAnnotations{DestructiveHint: boolPointer(false)},
-	}, func(_ context.Context, input StickiesAddInput) (StickyChangeOutput, error) {
-		return addSticky(masterDir, input)
-	})
-	addTool(server, masterDir, &mcpsdk.Tool{
-		Name:        "rotari_stickies_append",
-		Description: "Add text on a new line to an existing sticky note, found by its ID, as rotari stickies append does; use it to follow up on a note rather than adding another. Returns the note as saved. If the outcome is unknown, check rotari_stickies_list before calling again, or the line is added twice.",
-		Annotations: &mcpsdk.ToolAnnotations{DestructiveHint: boolPointer(false)},
-	}, func(_ context.Context, input StickiesAppendInput) (StickyChangeOutput, error) {
-		return appendSticky(masterDir, input)
-	})
+	addPageNoteTools(server, masterDir)
 	addTool(server, masterDir, &mcpsdk.Tool{
 		Name:        "rotari_check_project",
 		Description: "Report whether a project's queued run can start: its state (ready, empty, running, locked, or interrupted), queued job count, lock, and declared-output collision warnings, after validating the queue's jobs, dependencies, and executors.",

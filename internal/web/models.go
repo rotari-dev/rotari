@@ -49,7 +49,7 @@ type Run struct {
 	// Notes are the run's notes, oldest first, including those on its jobs.
 	// The run page shows the run's own notes in its report, and a job's
 	// behind the job's Notes button, from Job.NoteLabels.
-	Notes    []model.RunNote `json:"notes,omitempty"`
+	Notes    []model.Note    `json:"notes,omitempty"`
 	Timeline []TimelinePoint `json:"timeline,omitempty"`
 	// Lanes are the jobs' spans for the run page's job timeline.
 	Lanes []JobLane `json:"lanes,omitempty"`

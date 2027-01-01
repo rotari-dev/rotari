@@ -596,40 +596,57 @@ Usage: `rotari show [SELECTOR]`
 | `--filter-matrix` | `NAME` | `CLI only` | select jobs of this matrix, named by its base job name; same as --matrix |
 | `--filter-not-matrix` | `NAME (repeatable)` | `CLI only` | exclude jobs of this matrix, named by its base job name; may be repeated |
 
-### `rotari note`
+### `rotari notes`
 
-add a note to a run or to one job attempt: why it was made or what its result showed
+keep notes in Markdown on Web UI pages, runs, and job attempts: why a run was made, or what its results showed
 
-Usage: `rotari note [RUN_ID|ATTEMPT_ID] TEXT`
-
-| Option | Value | Environment | Description |
-| --- | --- | --- | --- |
-| `--config` | `FILE` | `CLI only` | config file to use |
-| `-b` / `--basedir` | `DIR` | `ROTARI_BASEDIR` | state directory |
-| `-p` / `--project-name` | `NAME` | `ROTARI_PROJECT_NAME` | project name |
-| `-r` / `--run-id` | `ID` | `CLI only` | add the note to this run instead of giving a positional target |
-
-### `rotari stickies`
-
-list the sticky notes on Web UI pages, add one for whoever opens the page next, or add a line to one
-
-Usage: `rotari stickies [TEXT | ID TEXT]`
+Usage: `rotari notes [TEXT | ID [TEXT]]`
 
 | Subcommand | Description |
 | --- | --- |
 | `list` | list the notes of every page, or of one page, read-only |
-| `add` | put a note with TEXT on a page, after the notes already there |
-| `append` | add TEXT on a new line to the note with ID (list shows the IDs), on whichever page holds it |
+| `show` | print the note with ID; --json adds every earlier revision |
+| `add` | put a note with TEXT on a page, a run, or an attempt |
+| `update` | replace the text, the title, or both of the note with ID; what it said stays readable with show --revision |
+| `append` | add TEXT on a new line to the note with ID |
+| `remove` | take the note with ID off its page; its record stays in the notes file |
 
 | Option | Value | Environment | Description |
 | --- | --- | --- | --- |
 | `--config` | `FILE` | `CLI only` | config file to use |
 | `-b` / `--basedir` | `DIR` | `ROTARI_BASEDIR` | state directory |
 | `-p` / `--project-name` | `NAME` | `ROTARI_PROJECT_NAME` | with add, put the note on the project's page, project/NAME, when --page is not given |
-| `--page` | `PAGE` | `CLI only` | the Web UI page, such as /, project/NAME, or project/NAME/run/RUN_ID: with list, list only its notes; with add, put the note on it (without it, the project's page when a project name is given, or else /); with append, look for the note only on it (needed when the ID is on more than one page) |
-| `--search` | `TEXT` | `CLI only` | with list, list only the notes whose text contains every word of TEXT, ignoring case |
-| `--all-basedirs` | `` | `CLI only` | with list, list the notes of every known state directory (the registered ones and the default one), each under its path, as the Web UI's Stickies menu does; cannot be combined with --basedir |
-| `--json` | `` | `ROTARI_STICKIES_JSON` | with list, print the pages and notes as JSON; with add or append, print the note as saved, its page, and its basedir as JSON |
+| `--page` | `PAGE` | `CLI only` | the Web UI page, such as /, project/NAME, or project/NAME/run/RUN_ID, or a run ID, or an attempt ID for the notes on that attempt: with list, only its notes; with add, where the note goes (without it, the project's page when a project name is given, or else /); with the others, look for the note only there (needed when its ID is on more than one page) |
+| `--title` | `TITLE` | `CLI only` | with add and update, the note's title, one line; empty for none |
+| `--revision` | `N` | `CLI only` | with show, print what the note said at revision N, counted from 1, instead of now |
+| `--search` | `TEXT` | `CLI only` | with list, only the notes whose title or text contains every word of TEXT, ignoring case |
+| `--all-basedirs` | `` | `CLI only` | with list, the notes of every known state directory (the registered ones and the default one), each under its path; cannot be combined with --basedir |
+| `--json` | `` | `ROTARI_NOTES_JSON` | print JSON: with list, the pages and their notes; with the others, the note as saved (with remove, as it was), its page, and its basedir |
+
+### `rotari stickies`
+
+keep sticky notes on Web UI pages: a word for whoever opens the page next
+
+Usage: `rotari stickies [TEXT | ID [TEXT]]`
+
+| Subcommand | Description |
+| --- | --- |
+| `list` | list the notes of every page, or of one page, read-only |
+| `show` | print the note with ID |
+| `add` | put a note with TEXT on a page, after the notes already there |
+| `update` | replace the text of the note with ID |
+| `append` | add TEXT on a new line to the note with ID |
+| `remove` | delete the note with ID |
+
+| Option | Value | Environment | Description |
+| --- | --- | --- | --- |
+| `--config` | `FILE` | `CLI only` | config file to use |
+| `-b` / `--basedir` | `DIR` | `ROTARI_BASEDIR` | state directory |
+| `-p` / `--project-name` | `NAME` | `ROTARI_PROJECT_NAME` | with add, put the note on the project's page, project/NAME, when --page is not given |
+| `--page` | `PAGE` | `CLI only` | the Web UI page, such as /, project/NAME, or project/NAME/run/RUN_ID, or a run ID or an attempt ID for the run's page: with list, only its notes; with add, where the note goes (without it, the project's page when a project name is given, or else /); with the others, look for the note only there (needed when its ID is on more than one page) |
+| `--search` | `TEXT` | `CLI only` | with list, only the notes whose text contains every word of TEXT, ignoring case |
+| `--all-basedirs` | `` | `CLI only` | with list, the notes of every known state directory (the registered ones and the default one), each under its path; cannot be combined with --basedir |
+| `--json` | `` | `ROTARI_STICKIES_JSON` | print JSON: with list, the pages and their notes; with the others, the note as saved (with remove, as it was), its page, and its basedir |
 | `--notify` | `` | `CLI only` | with add, also put the note in the Web inbox as a notification |
 
 ### `rotari status`
@@ -874,7 +891,7 @@ Usage: `rotari run [RUN_ID]`
 | `--to-project` | `NAME` | `CLI only` | start the run in this project instead, creating it if needed, from the selected jobs of the saved run (--run-id, else the latest run); all of them execute there and no result is carried |
 | `--run-name` | `NAME` | `ROTARI_RUN_NAME` | run name label |
 | `--actor` | `LABEL` | `ROTARI_ACTOR` | who starts the run, such as an agent's name; recorded with the run and shown by show, runs, lineage, and the Web Activity page |
-| `--note` | `TEXT` | `CLI only` | why this run is made; recorded with the run and shown by show and lineage; add more later with rotari note |
+| `--note` | `TEXT` | `CLI only` | why this run is made; recorded with the run and shown by show and lineage; add more later with rotari notes add |
 | `--local-concurrency` | `N` | `ROTARI_RUN_LOCAL_CONCURRENCY` | most local jobs running at once; 0 or unset: no limit |
 | `--batch-concurrency` | `N` | `ROTARI_RUN_BATCH_CONCURRENCY` | most jobs submitted at once to each other executor (SSH, Slurm, PBS, LSF, SGE, HTCondor) without its own --<executor>-concurrency; 0 or unset: no limit |
 | `--total-concurrency` | `N` | `ROTARI_RUN_TOTAL_CONCURRENCY` | most of the run's jobs running or submitted at once, on every executor; 0 or unset: no limit; to count the jobs of every run of a project, basedir, or masterdir, set total in the config table [concurrency.project], [concurrency.basedir], or [concurrency.global] |
@@ -975,7 +992,7 @@ Usage: `rotari retry [RUN_ID]`
 | `--to-project` | `NAME` | `CLI only` | start the run in this project instead, creating it if needed, from the selected jobs of the saved run (--run-id, else the latest run); all of them execute there and no result is carried |
 | `--run-name` | `NAME` | `ROTARI_RUN_NAME` | run name label |
 | `--actor` | `LABEL` | `ROTARI_ACTOR` | who starts the run, such as an agent's name; recorded with the run and shown by show, runs, lineage, and the Web Activity page |
-| `--note` | `TEXT` | `CLI only` | why this run is made; recorded with the run and shown by show and lineage; add more later with rotari note |
+| `--note` | `TEXT` | `CLI only` | why this run is made; recorded with the run and shown by show and lineage; add more later with rotari notes add |
 | `--local-concurrency` | `N` | `ROTARI_RUN_LOCAL_CONCURRENCY` | most local jobs running at once; 0 or unset: no limit |
 | `--batch-concurrency` | `N` | `ROTARI_RUN_BATCH_CONCURRENCY` | most jobs submitted at once to each other executor (SSH, Slurm, PBS, LSF, SGE, HTCondor) without its own --<executor>-concurrency; 0 or unset: no limit |
 | `--total-concurrency` | `N` | `ROTARI_RUN_TOTAL_CONCURRENCY` | most of the run's jobs running or submitted at once, on every executor; 0 or unset: no limit; to count the jobs of every run of a project, basedir, or masterdir, set total in the config table [concurrency.project], [concurrency.basedir], or [concurrency.global] |
@@ -1123,7 +1140,7 @@ serve rotari's tools over MCP on stdio or a Unix socket, or connect to a residen
 
 Modes: each process runs in one mode. With neither --listen nor --connect, rotari mcp serves one MCP client on its stdin/stdout and exits when that client disconnects. --listen is the server side: it keeps running and serves many clients on a Unix socket instead of stdin/stdout; it prints where it listens and how to connect on start. --connect is the client side: it relays its stdin/stdout to a running listener, so an MCP client can start rotari mcp --connect as its stdio server. --call TOOL and --list-tools are client sides for shells and scripts: each connects as --connect does, makes one request, prints the result, and exits. --endpoint only tells the client side where the listener is; without it, the client uses the listener recorded under the master directory. Stdio servers and a listener can run at the same time as separate processes, but only one listener may serve a master directory.
 
-Tool sets: --tools chooses which tools a server offers. agent (the default on stdin/stdout) offers rotari_* tools that read runs, add notes to them, and preview each change to a project before making it. cli (the default with --listen) offers add, change, run, retry, continue, status, show, cancel, unlock, usage, host_report, note, stickies_list, stickies_add and stickies_append, shaped like the CLI commands. Run and retry return a new run ID at once; continue returns the interrupted run's existing ID. A client uses the listener's tool set.
+Tool sets: --tools chooses which tools a server offers. agent (the default on stdin/stdout) offers rotari_* tools that read runs, add notes to them, and preview each change to a project before making it. cli (the default with --listen) offers add, change, run, retry, continue, status, show, cancel, unlock, usage, host_report, and list, add, update, append and remove for both notes_ and stickies_, shaped like the CLI commands. Run and retry return a new run ID at once; continue returns the interrupted run's existing ID. A client uses the listener's tool set.
 
 Addresses: --listen with no value uses MASTERDIR/mcp/HOST.sock; --listen unix:/absolute/path chooses the socket. --endpoint takes unix:/absolute/path on the listener's host, or ssh:HOST:/absolute/path from another host. TCP and HTTP are not supported, because the owner-only socket is the access control.
 
@@ -1156,7 +1173,7 @@ rotari guide short-jobs explains this workflow.
 | `--arguments` | `JSON` | `CLI only` | with --call: the tool's arguments as a JSON object, or - to read them from stdin |
 | `--json` | `` | `CLI only` | with --call or --list-tools: print the structured result, or the tool list, as JSON |
 | `--endpoint` | `ENDPOINT` | `CLI only` | where the client side finds the listener: unix:/absolute/path on its host, or ssh:HOST:/absolute/path from another host (TCP is not supported) |
-| `--tools` | `PROFILE` | `CLI only` | which tools a server offers: agent (rotari_* tools with previews; default on stdin/stdout) or cli (add, change, run, retry, continue, status, show, cancel, unlock, usage, host_report, note, stickies_list, stickies_add, stickies_append; default with --listen); not with --connect, --call, or --list-tools (choices: agent, cli) |
+| `--tools` | `PROFILE` | `CLI only` | which tools a server offers: agent (rotari_* tools with previews; default on stdin/stdout) or cli (add, change, run, retry, continue, status, show, cancel, unlock, usage, host_report, notes_* and stickies_*; default with --listen); not with --connect, --call, or --list-tools (choices: agent, cli) |
 
 ### `rotari completion`
 

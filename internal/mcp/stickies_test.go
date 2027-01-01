@@ -23,45 +23,7 @@ func TestAgentStickyToolsLeaveAndReadNotes(t *testing.T) {
 	baseDir := t.TempDir()
 	writeRunFixture(t, masterDir, baseDir, state.NewRunID(time.Now()), "log-line")
 	ref := basedirregistry.Ref(baseDir)
-	ctx := context.Background()
-	clientTransport, serverTransport := mcpsdk.NewInMemoryTransports()
-	serverSession, err := NewServer(masterDir, Options{}).Connect(ctx, serverTransport, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer serverSession.Close()
-	session, err := mcpsdk.NewClient(&mcpsdk.Implementation{Name: "test-client", Version: "1.0.0"}, nil).Connect(ctx, clientTransport, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer session.Close()
-	call := func(name string, arguments map[string]any, output any) (string, string) {
-		t.Helper()
-		result, err := session.CallTool(ctx, &mcpsdk.CallToolParams{Name: name, Arguments: arguments})
-		if err != nil {
-			t.Fatal(err)
-		}
-		encoded, err := json.Marshal(result.StructuredContent)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if result.IsError {
-			text := ""
-			for _, content := range result.Content {
-				if part, ok := content.(*mcpsdk.TextContent); ok {
-					text += part.Text
-				}
-			}
-			return text, string(encoded)
-		}
-		if output != nil {
-			if err := json.Unmarshal(encoded, output); err != nil {
-				t.Fatal(err)
-			}
-		}
-		return "", string(encoded)
-	}
-
+	call := connectAgent(t, masterDir)
 	var added struct {
 		BaseDirRef string `json:"basedir_ref"`
 		Page       string `json:"page"`
@@ -101,6 +63,18 @@ func TestAgentStickyToolsLeaveAndReadNotes(t *testing.T) {
 	if note.ID != added.Note.ID || !strings.HasSuffix(note.Text, "\ndone: it converged") || strings.Contains(raw, baseDir) {
 		t.Fatalf("listed note = %+v (%s), want the appended note with its path redacted", note, raw)
 	}
+	if message, raw := call("rotari_stickies_update", map[string]any{"basedir_ref": ref, "id": added.Note.ID, "text": "answered in " + baseDir}, nil); message != "" || strings.Contains(raw, baseDir) {
+		t.Fatalf("update = %q %s, want it done and its path redacted", message, raw)
+	}
+	if stored, err := stickies.Find(baseDir, "project/demo", added.Note.ID); err != nil || stored.Text != "answered in "+baseDir {
+		t.Fatalf("stored note after the update = %+v, %v", stored, err)
+	}
+	if message, _ := call("rotari_stickies_remove", map[string]any{"basedir_ref": ref, "id": added.Note.ID}, nil); message != "" {
+		t.Fatalf("remove = %q", message)
+	}
+	if stored, err := stickies.Load(baseDir, "project/demo"); err != nil || len(stored) != 0 {
+		t.Fatalf("stored notes after the removal = %+v, %v", stored, err)
+	}
 	for _, refused := range []struct {
 		tool      string
 		arguments map[string]any
@@ -113,5 +87,50 @@ func TestAgentStickyToolsLeaveAndReadNotes(t *testing.T) {
 		if message, _ := call(refused.tool, refused.arguments, nil); !strings.Contains(message, refused.want) || strings.Contains(message, baseDir) {
 			t.Errorf("%s %v = %q, want a refusal mentioning %q without the path", refused.tool, refused.arguments, message, refused.want)
 		}
+	}
+}
+
+// connectAgent starts an agent-profile server on masterDir and returns a call
+// that decodes a tool's result into output and returns the error text, if the
+// tool refused, and the structured content as JSON.
+func connectAgent(t *testing.T, masterDir string) func(name string, arguments map[string]any, output any) (string, string) {
+	t.Helper()
+	ctx := context.Background()
+	clientTransport, serverTransport := mcpsdk.NewInMemoryTransports()
+	serverSession, err := NewServer(masterDir, Options{}).Connect(ctx, serverTransport, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = serverSession.Close() })
+	session, err := mcpsdk.NewClient(&mcpsdk.Implementation{Name: "test-client", Version: "1.0.0"}, nil).Connect(ctx, clientTransport, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = session.Close() })
+	return func(name string, arguments map[string]any, output any) (string, string) {
+		t.Helper()
+		result, err := session.CallTool(ctx, &mcpsdk.CallToolParams{Name: name, Arguments: arguments})
+		if err != nil {
+			t.Fatal(err)
+		}
+		encoded, err := json.Marshal(result.StructuredContent)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if result.IsError {
+			text := ""
+			for _, content := range result.Content {
+				if part, ok := content.(*mcpsdk.TextContent); ok {
+					text += part.Text
+				}
+			}
+			return text, string(encoded)
+		}
+		if output != nil {
+			if err := json.Unmarshal(encoded, output); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return "", string(encoded)
 	}
 }

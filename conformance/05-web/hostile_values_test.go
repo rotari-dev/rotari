@@ -245,7 +245,7 @@ func buildHostileSite(t *testing.T, hostileValue string) hostileSite {
 	e.Rotari("run", "-p", project, "--quiet")
 	note := e.Rotari("runs", "-p", project, "--json")
 	run := hostileRunID(t, note.Stdout)
-	e.MustRotari("note", "-p", project, run, hostileValue+"\n\n[link](javascript:window.__injected=1)")
+	e.MustRotari("notes", "add", "--page", run, hostileValue+"\n\n[link](javascript:window.__injected=1)")
 	var shown struct {
 		Summary struct {
 			Results []struct {
@@ -267,7 +267,7 @@ func buildHostileSite(t *testing.T, hostileValue string) hostileSite {
 	if attempt == "" {
 		t.Fatalf("show --json has no attempt for job %q: %+v", firstJob, shown.Summary.Results)
 	}
-	e.MustRotari("note", attempt, "**job note** "+hostileValue+"\n\n[bad](javascript:window.__injected=1)")
+	e.MustRotari("notes", "add", "--page", attempt, "**job note** "+hostileValue+"\n\n[bad](javascript:window.__injected=1)")
 	e.Rotari("retry", "-p", project, "--quiet")
 	add("--job-name", "pending-job", "-e", "slurm", "--executor-option", "option-"+hostileValue)
 

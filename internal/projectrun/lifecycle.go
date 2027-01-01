@@ -193,7 +193,11 @@ func (runner Runner) Begin(paths state.ProjectPaths, start Start) (err error) {
 		return fmt.Errorf("failed to save run recovery state: %w", recoveryErr)
 	}
 	if start.Note != "" {
-		if err := state.AppendRunNote(runDir, model.RunNote{At: runner.timestamp(), Text: start.Note}); err != nil {
+		id, err := state.NewNoteID()
+		if err == nil {
+			err = state.AppendNoteRecord(runDir, model.NoteRecord{ID: id, At: runner.timestamp(), Text: start.Note})
+		}
+		if err != nil {
 			return fmt.Errorf("failed to save run note: %w", err)
 		}
 	}

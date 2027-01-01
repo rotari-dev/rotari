@@ -2564,7 +2564,7 @@ starting, or a lease that cannot be probed, makes it fail rather than start anot
 `TestLogTailFollowsTruncationAndReplacement` and `TestEnded`.
 
 **WEB-62** A sticky note is `{id, text, color, x, y, width, height, created_at, updated_at}` on a page, kept in `<basedir>/stickies.json` as a map from the page
-key to its notes, apart from run notes (`rotari note`) and with no effect on a job, run, status, or selection. The page
+key to its notes, apart from notes (`rotari notes`, WEB-114) and with no effect on a job, run, status, or selection. The page
 key is the Web UI route without the `/_basedir/ID` prefix, `/` for the basedir's All projects page (served at `/projects/`,
 WEB-89), and `home` for Home, kept in the startup basedir; it is an arbitrary string and never a
 path. `GET /api/stickies?page=KEY` returns `{"page", "notes"}`, with no notes for a page that has none. `POST
@@ -2663,6 +2663,34 @@ that points at `rotari stickies list`, and one on more than one page is an error
 "note"}` with the note as saved. A missing `ID` or `TEXT`, an empty or blank
 `TEXT`, an empty `PAGE`, text that would be longer than 4000 characters, and the options `append` does not take (`-p`,
 `--notify`, and the `list`-only `--search` and `--all-basedirs`) are errors (exit 1), and nothing is saved.
+
+`rotari stickies show`, `update`, and `remove` find a note the same way. `update` replaces its text and keeps its colour,
+position, and size; `remove` records the ID as deleted, as a deletion in the browser does, so a page still showing the
+note does not save it again. Each prints the note, with `--json` as `append` does.
+
+**WEB-114** Notes are Markdown on any page of the Web UI, where a sticky (WEB-62) is a word at a glance. Both take the
+same page keys and the same CLI subcommands: `rotari notes list`, `show`, `add`, `update`, `append`, and `remove`.
+`--page` takes a page key, a run ID, or an attempt ID, whose note is on its run's page and names the job and attempt; the
+last two find the run in any registered basedir. Without `--page`, `add` uses the page of the project given with `-p`, or
+`/`; the others look for the ID on every page of the basedir, and refuse one that is on none or on several. A note has an
+`id`, an optional one-line `title` of at most 200 characters, `text` of 1 to 4000, `created_at`, `updated_at`, and a
+`revision` from 1. A run's notes are in its directory (RUN-16) and go with it; every other page's are in
+`<basedir>/notes.jsonl`, written the same way: only by appending, with changes made one at a time under
+`<basedir>/notes.lock`. Changing a note to what it already says adds no revision. A run that is not there has no page to
+put a note on. No job, run, status, or selection depends on notes.
+
+`GET /api/notes?page=KEY` answers `{"page", "notes"}`; with `id` too, `{"page", "note", "revisions"}`, every content the
+note has had, oldest first; and without `page`, `{"pages": [...]}`, every page with notes, the last updated first. `q`
+keeps the notes whose title and text contain every word. `POST` adds a note, `PUT` replaces the title or text it gives of
+the note with `id`, and `DELETE` removes it; each needs `page` and answers `{"page", "note"}`. A read-only server answers
+them 403. The **Notes** button of every live page counts that page's notes and opens them, rendered as WEB-28 says, with
+forms to add, edit, and remove them, their earlier revisions, and the notes on other pages. Those are read only when the
+user opens that list, since reading them opens a file of each run. A form being filled in is not redrawn by a refresh. A
+static export has no Notes button; its run pages show their run's notes. Implemented in
+[internal/notes](../internal/notes/notes.go), [cmd/rotari/notes.go](../cmd/rotari/notes.go),
+[internal/webui/notes.go](../internal/webui/notes.go), and
+[web_app_notes.js](../internal/webui/assets/web_app_notes.js); covered by
+[conformance/05-web/notes_test.go](../conformance/05-web/notes_test.go) and the tests of those packages.
 
 **WEB-72** A save with `seen` marks every stored ID in `seen` omitted from `notes` as deleted on that page. A later save with
 `seen` cannot restore a deleted ID, even if an older browser still sends the note; the server's answer omits it, and

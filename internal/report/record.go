@@ -25,15 +25,18 @@ func writeReportSources(builder *strings.Builder, sources []model.SourceRevision
 // writeReportNotes writes notes under heading, oldest first, each as its
 // time and its text as written, which may be Markdown. A note on an attempt
 // other than currentAttemptID names that attempt.
-func writeReportNotes(builder *strings.Builder, heading string, notes []model.RunNote, currentAttemptID string) {
+func writeReportNotes(builder *strings.Builder, heading string, notes []model.Note, currentAttemptID string) {
 	if len(notes) == 0 {
 		return
 	}
 	fmt.Fprintf(builder, "\n%s Notes\n", heading)
 	for _, note := range notes {
-		label := model.FormatDisplayTimestamp(note.At)
+		label := model.FormatDisplayTimestamp(note.CreatedAt)
 		if note.AttemptID != "" && note.AttemptID != currentAttemptID {
 			label += " (attempt `" + note.AttemptID + "`)"
+		}
+		if note.Title != "" {
+			label += " " + note.Title
 		}
 		fmt.Fprintf(builder, "\n**%s**\n\n%s\n", label, strings.TrimSpace(note.Text))
 	}

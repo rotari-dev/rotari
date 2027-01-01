@@ -16,8 +16,8 @@ func TestLineageNotesFollowSummary(t *testing.T) {
 	for index := range lines {
 		lines[index] = fmt.Sprintf("lineage-note-%03d", index+1)
 	}
-	e.MustRotari("note", run.RunID, strings.Join(lines, "\n"))
-	e.MustRotari("note", run.BadAttempt, "attempt note")
+	e.MustRotari("notes", "add", "--page", run.RunID, strings.Join(lines, "\n"))
+	e.MustRotari("notes", "add", "--page", run.BadAttempt, "attempt note")
 	output := e.MustRotari("lineage", run.RunID).Stdout
 	first40 := strings.Split(output, "\n")
 	if len(first40) < 40 {

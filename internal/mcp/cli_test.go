@@ -546,9 +546,7 @@ func TestEveryCLIToolSupportsJSONOutput(t *testing.T) {
 		switch invocation.Args[0] {
 		case "cancel":
 			return CLIResult{Stdout: "Cancellation requested\n"}, nil
-		case "note":
-			return CLIResult{Stdout: "Added a note to run run-1.\n"}, nil
-		case "stickies":
+		case "notes", "stickies":
 			return CLIResult{Stdout: `{"basedir":"/b","page":"/","note":{"id":"s1"}}`}, nil
 		}
 		stdout := `{}`
@@ -589,16 +587,23 @@ func TestEveryCLIToolSupportsJSONOutput(t *testing.T) {
 		{"cancel", map[string]any{"run_id": "run-1"}},
 		{"unlock", map[string]any{}},
 		{"usage", map[string]any{"by": []any{"project"}}},
-		{"note", map[string]any{"run_id": "run-1", "text": "checked"}},
+		{"notes_list", map[string]any{}},
+		{"notes_add", map[string]any{"page": "run-1", "text": "checked"}},
+		{"notes_update", map[string]any{"id": "s1", "text": "checked again"}},
+		{"notes_append", map[string]any{"id": "s1", "text": "and here"}},
+		{"notes_remove", map[string]any{"id": "s1"}},
 		{"stickies_list", map[string]any{}},
 		{"stickies_add", map[string]any{"text": "look here"}},
+		{"stickies_update", map[string]any{"id": "s1", "text": "look there"}},
 		{"stickies_append", map[string]any{"id": "s1", "text": "and here"}},
+		{"stickies_remove", map[string]any{"id": "s1"}},
 	} {
 		arguments := make(map[string]any, len(common)+len(test.args))
 		for key, value := range common {
-			// The sticky-note tools always return JSON and take no project
-			// but stickies_add's.
-			if !strings.HasPrefix(test.name, "stickies_") || key == "cwd" {
+			// The notes and sticky-note tools always return JSON and take
+			// no project but the add tools'.
+			pageNotes := strings.HasPrefix(test.name, "notes_") || strings.HasPrefix(test.name, "stickies_")
+			if !pageNotes || key == "cwd" {
 				arguments[key] = value
 			}
 		}
@@ -632,6 +637,8 @@ func containsSequence(values []string, want string) bool {
 	return false
 }
 
+var pageNotesSubcommands = []string{"list", "show", "add", "update", "append", "remove"}
+
 // testCLICommand defines, for these tests, the options the CLI-shaped tools
 // pass. cmd/rotari checks the tools against the CLI's own definitions.
 func testCLICommand(name string) (CLICommand, bool) {
@@ -662,8 +669,10 @@ func testCLICommand(name string) (CLICommand, bool) {
 			"failed-logs": flag, "report": flag, "stage": value, "tail": value, "no-pager": flag,
 		}},
 		"cancel": {Positional: true, Options: map[string]CLIOption{"yes": flag, "job-name": repeated, "stage": value}},
-		"note":   {Positional: true},
-		"stickies": {Positional: true, Subcommands: []string{"list", "add", "append"}, Options: map[string]CLIOption{
+		"notes": {Positional: true, Subcommands: pageNotesSubcommands, Options: map[string]CLIOption{
+			"page": value, "search": value, "all-basedirs": flag, "title": value, "revision": value,
+		}},
+		"stickies": {Positional: true, Subcommands: pageNotesSubcommands, Options: map[string]CLIOption{
 			"page": value, "search": value, "all-basedirs": flag, "notify": flag,
 		}},
 		"unlock": {Positional: true, Options: map[string]CLIOption{"run-id": value, "assume-stopped": flag, "dry-run": flag}},
@@ -693,74 +702,11 @@ func testRunCall(t *testing.T) cliCall {
 	return cliCall{command: "run", args: args, mutating: true}
 }
 
-// TestCLINoteNamesItsTargetAndKeepsTheText checks that note passes the run or
-// attempt and the text as positional values after "--", the text as one
-// value exactly as given, and refuses a call that names no target, both
-// targets, an ID of the other kind, or blank text before invoking the CLI.
-func TestCLINoteNamesItsTargetAndKeepsTheText(t *testing.T) {
-	ctx := context.Background()
-	cwd, err := filepath.Abs(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	var invocations []CLIInvocation
-	server := NewCLIServer(t.TempDir(), Options{CLICommand: testCLICommand, RunCLI: func(_ context.Context, invocation CLIInvocation) (CLIResult, error) {
-		invocations = append(invocations, invocation)
-		return CLIResult{Stdout: "Added a note.\n"}, nil
-	}})
-	clientTransport, serverTransport := mcpsdk.NewInMemoryTransports()
-	serverSession, err := server.Connect(ctx, serverTransport, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer serverSession.Close()
-	client, err := mcpsdk.NewClient(&mcpsdk.Implementation{Name: "test-client", Version: "1.0.0"}, nil).Connect(ctx, clientTransport, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer client.Close()
-
-	text := "-x fixed\nsecond  line"
-	for _, test := range []struct {
-		name      string
-		arguments map[string]any
-		want      []string
-		refused   string
-	}{
-		{"run", map[string]any{"run_id": "run-1", "text": text, "basedir": "/b"}, []string{"note", "--basedir=/b", "--", "run-1", text}, ""},
-		{"attempt", map[string]any{"attempt_id": "att_1", "text": text}, []string{"note", "--", "att_1", text}, ""},
-		{"no target", map[string]any{"text": text}, nil, "run_id or attempt_id is required"},
-		{"both targets", map[string]any{"run_id": "run-1", "attempt_id": "att_1", "text": text}, nil, "give run_id or attempt_id, not both"},
-		{"attempt as run", map[string]any{"run_id": "att_1", "text": text}, nil, "run_id must be a run ID; give an attempt ID as attempt_id"},
-		{"run as attempt", map[string]any{"attempt_id": "run-1", "text": text}, nil, "attempt_id must be an attempt ID (att_...); give a run ID as run_id"},
-		{"blank text", map[string]any{"run_id": "run-1", "text": " \n"}, nil, "text must not be empty"},
-	} {
-		invocations = nil
-		test.arguments["cwd"] = cwd
-		result, err := client.CallTool(ctx, &mcpsdk.CallToolParams{Name: "note", Arguments: test.arguments})
-		if err != nil {
-			t.Fatalf("%s: %v", test.name, err)
-		}
-		if test.refused != "" {
-			if !result.IsError || result.StructuredContent.(map[string]any)["error"] != test.refused || len(invocations) != 0 {
-				t.Errorf("%s: result %#v, %d invocations; want the refusal %q before the CLI runs", test.name, result.StructuredContent, len(invocations), test.refused)
-			}
-			continue
-		}
-		if result.IsError || len(invocations) != 1 {
-			t.Fatalf("%s: result %#v, %d invocations", test.name, result.StructuredContent, len(invocations))
-		}
-		if got := invocations[0].Args; !reflect.DeepEqual(got, test.want) || !invocations[0].Mutating {
-			t.Errorf("%s: argv %q mutating=%v; want %q, mutating", test.name, got, invocations[0].Mutating, test.want)
-		}
-	}
-}
-
-// TestCLIStickiesToolsRunTheirSubcommand checks that each sticky-note tool
-// runs its own stickies subcommand first, always with --json, passes the ID
+// TestCLIPageNoteToolsRunTheirSubcommand checks that each notes and sticky-note
+// tool runs its own subcommand first, always with --json, passes the ID
 // and text after "--" so they stay values, and refuses missing input before
 // invoking the CLI.
-func TestCLIStickiesToolsRunTheirSubcommand(t *testing.T) {
+func TestCLIPageNoteToolsRunTheirSubcommand(t *testing.T) {
 	ctx := context.Background()
 	cwd, err := filepath.Abs(t.TempDir())
 	if err != nil {
@@ -799,6 +745,22 @@ func TestCLIStickiesToolsRunTheirSubcommand(t *testing.T) {
 		{"stickies_add", map[string]any{"text": " "}, nil, false, "text must not be empty"},
 		{"stickies_append", map[string]any{"id": "-i", "text": text}, []string{"stickies", "append", "--json", "--", "-i", text}, true, ""},
 		{"stickies_append", map[string]any{"id": "s1", "text": ""}, nil, false, "text must not be empty"},
+		{"stickies_update", map[string]any{"id": "-i", "text": text, "page": "-p"}, []string{"stickies", "update", "--json", "--page=-p", "--", "-i", text}, true, ""},
+		{"stickies_remove", map[string]any{"id": "-i"}, []string{"stickies", "remove", "--json", "--", "-i"}, true, ""},
+		{"stickies_remove", map[string]any{"id": ""}, nil, false, "id is required; stickies_list shows the notes and their IDs"},
+		{"notes_list", map[string]any{"basedir": "/b", "page": "run-1", "search": "-s"}, []string{"notes", "list", "--basedir=/b", "--json", "--page=run-1", "--search=-s"}, false, ""},
+		{"notes_list", map[string]any{"all_basedirs": true, "basedir": "/b"}, nil, false, "all_basedirs cannot be combined with basedir"},
+		{"notes_add", map[string]any{"page": "att_1", "title": "-t", "text": text}, []string{"notes", "add", "--json", "--page=att_1", "--title=-t", "--", text}, true, ""},
+		{"notes_add", map[string]any{"project": "demo", "text": text}, []string{"notes", "add", "--json", "--project-name=demo", "--", text}, true, ""},
+		{"notes_add", map[string]any{"page": "run-1", "text": " \n"}, nil, false, "text must not be empty"},
+		{"notes_update", map[string]any{"id": "-i", "text": text}, []string{"notes", "update", "--json", "--", "-i", text}, true, ""},
+		{"notes_update", map[string]any{"id": "n1", "title": ""}, []string{"notes", "update", "--json", "--title=", "--", "n1"}, true, ""},
+		{"notes_update", map[string]any{"id": "n1"}, nil, false, "give a new title or text"},
+		{"notes_update", map[string]any{"id": "n1", "title": "t", "text": " "}, nil, false, "text must not be empty"},
+		{"notes_update", map[string]any{"id": "", "text": "x"}, nil, false, "id is required; notes_list shows the notes and their IDs"},
+		{"notes_append", map[string]any{"id": "-i", "text": text}, []string{"notes", "append", "--json", "--", "-i", text}, true, ""},
+		{"notes_append", map[string]any{"id": "n1", "text": ""}, nil, false, "text must not be empty"},
+		{"notes_remove", map[string]any{"id": "-i"}, []string{"notes", "remove", "--json", "--", "-i"}, true, ""},
 	} {
 		invocations = nil
 		test.arguments["cwd"] = cwd
@@ -824,24 +786,26 @@ func TestCLIStickiesToolsRunTheirSubcommand(t *testing.T) {
 	}
 }
 
-// TestCLIStickiesWriteTimeoutPointsToTheList checks that a sticky-note write
-// whose response is lost says to check stickies_list, not status or show.
-func TestCLIStickiesWriteTimeoutPointsToTheList(t *testing.T) {
-	args := newCLIArguments(testCLICommand, "stickies")
-	args.Subcommand("add")
-	args.Positional("x")
-	output := invokeCLITool(context.Background(), func(_ context.Context, _ CLIInvocation) (CLIResult, error) {
-		return CLIResult{}, context.DeadlineExceeded
-	}, cliCommonInput{CWD: t.TempDir()}, cliCall{command: "stickies", args: args, mutating: true})
-	if output["outcome"] != "unknown" || !strings.Contains(output["error"].(string), "inspect stickies_list before retrying") {
-		t.Fatalf("timed-out sticky write = %#v; want an unknown outcome pointing to stickies_list", output)
+// TestCLIPageNoteWriteTimeoutPointsToTheList checks that a write whose
+// response is lost says to check the command's own list, not status or show.
+func TestCLIPageNoteWriteTimeoutPointsToTheList(t *testing.T) {
+	for _, command := range []string{"notes", "stickies"} {
+		args := newCLIArguments(testCLICommand, command)
+		args.Subcommand("add")
+		args.Positional("x")
+		output := invokeCLITool(context.Background(), func(_ context.Context, _ CLIInvocation) (CLIResult, error) {
+			return CLIResult{}, context.DeadlineExceeded
+		}, cliCommonInput{CWD: t.TempDir()}, cliCall{command: command, args: args, mutating: true})
+		if want := "inspect " + command + "_list before retrying"; output["outcome"] != "unknown" || !strings.Contains(output["error"].(string), want) {
+			t.Errorf("timed-out %s write = %#v; want an unknown outcome with %q", command, output, want)
+		}
 	}
 }
 
 func TestCLIArgumentsPlaceOnlyADefinedSubcommandFirst(t *testing.T) {
 	args := newCLIArguments(testCLICommand, "stickies")
-	args.Subcommand("remove")
-	if _, err := args.Build(); err == nil || !strings.Contains(err.Error(), `has no subcommand "remove"`) {
+	args.Subcommand("move")
+	if _, err := args.Build(); err == nil || !strings.Contains(err.Error(), `has no subcommand "move"`) {
 		t.Fatalf("Build() with an undefined subcommand: %v", err)
 	}
 	args = newCLIArguments(testCLICommand, "stickies")

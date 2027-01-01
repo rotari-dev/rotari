@@ -14,7 +14,8 @@ func TestCommandGroupsGuideMistypedSubcommands(t *testing.T) {
 		args []string
 		want []string
 	}{
-		{args: []string{"stickies", "--json"}, want: []string{"unknown stickies command: --json", "available commands: list, add, append", "rotari stickies list --json"}},
+		{args: []string{"notes", "--json"}, want: []string{"unknown notes command: --json", "available commands: list, show, add, update, append, remove", "rotari notes list --json"}},
+		{args: []string{"stickies", "--json"}, want: []string{"unknown stickies command: --json", "available commands: list, show, add, update, append, remove", "rotari stickies list --json"}},
 		{args: []string{"server", "--json"}, want: []string{"unknown server command: --json", "available commands: status, list, shutdown"}},
 		// An unknown command is reported before its options are read, so
 		// asking it for help, or giving it any option, does not crash.

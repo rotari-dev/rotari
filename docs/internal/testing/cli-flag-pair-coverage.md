@@ -12,7 +12,7 @@ near Go's default ten-minute test timeout:
 - [pairedits](../../../conformance/03-interfaces/pairedits/): restored mutation
   and edit adapters and their effect witnesses.
 - [pairruns](../../../conformance/03-interfaces/pairruns/): `run`/`retry`
-  previews, `unlock`, `wait`, and `note`.
+  previews, `unlock`, `wait`, and `notes`.
 - [pairweb](../../../conformance/03-interfaces/pairweb/): safe static exports;
   it never starts an HTTP server.
 - [pairjobcontrol](../../../conformance/03-interfaces/pairjobcontrol/):
@@ -25,7 +25,7 @@ implementation imports. The staged rollout is tracked in the
 
 ## Current layers
 
-- `TestCLIFlagPairInventory` enumerates all 14,402 unordered flag-name pairs
+- `TestCLIFlagPairInventory` enumerates all 14,432 unordered flag-name pairs
   from the command schema. Sorted flag-name fingerprints require an explicit
   coverage review when a command or flag is added, removed, or renamed. This
   is not exhaustive value coverage; changes to descriptions/types without a
@@ -170,10 +170,12 @@ implementation imports. The staged rollout is tracked in the
   notifications, closes stdin after the final reply, and requires a clean
   bounded exit, empty stderr, and an unchanged fixture. No MCP tool is called,
   so tool-side effects and masterdir precedence inside tools remain untested.
-- `TestCLIFlagPairNote` adds a note to the finished fixture run with each of
-  the six `note` pairs in both orders from the restored fixture, and checks
-  that each invocation appends exactly its note. Notes carry the time they
-  were added, so the orders are compared by note text, not byte for byte.
+- `TestCLIFlagPairNotes` runs `notes add`, `list`, and `show` with each of the
+  36 `notes` pairs in both orders. A pair a subcommand does not take must be
+  refused and write nothing. Each `add` starts from the restored fixture and
+  must append exactly its note to the page the options name. Notes carry the
+  time they were added, so its orders are compared by note text, not byte for
+  byte; `list` and `show` must print the same in both.
 - `TestCLIFlagPairUnlock` executes all 21 `unlock` pairs in both orders from
   an identical synthetic interrupted state. It uses a stale local lock for an
   already-finished fixture run, so no process or scheduler is running. Each
@@ -218,7 +220,7 @@ only robustness/order coverage; they do not claim a semantic ignore oracle.
 
 ## Deferred command adapters
 
-Every pair is inventoried. Of the 14,402 pairs, 13,738 have adapters and
+Every pair is inventoried. Of the 14,432 pairs, 13,768 have adapters and
 664 are deferred.
 
 | Commands | Pairs | Required next work |
@@ -232,10 +234,11 @@ Every pair is inventoried. Of the 14,402 pairs, 13,738 have adapters and
 | `resubmit` | 300 | An adapter on the job-control fixture's live run that resets each selected job to a final failure (or keeps it running for `--cancel`) before every invocation, and compares the jobs each order resubmitted and the options their next attempts received |
 | `schema`, `completion`, `guide`, `version`, `env`, `init` | 0 | Fewer than two advertised flags; subcommand/positional coverage is separate |
 
-The 8,527 executed pairs consist of 1,428 read-only, 42 file-output, 179
+The 8,560 executed pairs consist of 1,428 read-only, 42 file-output, 179
 queue-mutation, 1,782 edit, 4,422 run/retry previews, 21 unlock, 45 wait,
-6 gc/server, 1 MCP, 66 web static-export, 532 job-control, and 3 note pairs,
-as `TestCLIFlagPairInventory` reported on 2026-11-01; it is authoritative when
+6 gc/server, 1 MCP, 66 web static-export, 532 job-control, and 36 notes pairs,
+as `TestCLIFlagPairInventory` reported on 2026-11-01, with the notes pairs of
+2027-01-01; it is authoritative when
 these counts drift. When the edit adapter had 1,648 pairs, its loop accepted
 1,309 and explicitly rejected 339 pairs in 3,296 invocations; one run took 43s
 on the edit loop alone.

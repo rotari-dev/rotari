@@ -68,4 +68,17 @@ func TestMCPAgentStickiesLeaveAndReadNotes(t *testing.T) {
 	if message := session.call("rotari_stickies_append", map[string]any{"basedir_ref": ref, "id": "missing", "text": "x"}, nil); !strings.Contains(message, "no sticky note missing") {
 		t.Fatalf("append to a missing note = %q, want a refusal", message)
 	}
+
+	if message := session.call("rotari_stickies_update", map[string]any{"basedir_ref": ref, "id": added.Note.ID, "text": "settled"}, nil); message != "" {
+		t.Fatal(message)
+	}
+	if list := e.MustRotari("stickies", "list").Stdout; !strings.Contains(list, "settled") || strings.Contains(list, "diverged") {
+		t.Errorf("rotari stickies list after the update:\n%s", list)
+	}
+	if message := session.call("rotari_stickies_remove", map[string]any{"basedir_ref": ref, "id": added.Note.ID}, nil); message != "" {
+		t.Fatal(message)
+	}
+	if list := e.MustRotari("stickies", "list").Stdout; !strings.Contains(list, "No sticky notes found.") {
+		t.Errorf("rotari stickies list after the removal:\n%s", list)
+	}
 }

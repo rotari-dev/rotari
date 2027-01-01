@@ -3640,7 +3640,7 @@ function runJobActions(q, run, runID, j, probed) {
       '" data-action="showNotes">Notes (' +
       noteLabels.length +
       ")</button>"
-    : '<button class="view-notes" disabled title="No notes on this job; add one with rotari note ATTEMPT_ID TEXT">Notes</button>';
+    : '<button class="view-notes" disabled title="No notes on this job; add one with rotari notes add --page ATTEMPT_ID TEXT">Notes</button>';
   const probeAttempt = shownAttempt(j);
   const probesControl = !probed
     ? ""
@@ -3759,8 +3759,9 @@ function runNotesHTML(run) {
       .map(
         (note) =>
           '<div class="run-note"><div class="run-note-meta">Note · ' +
-          esc(note.at ? formatDateTime(note.at) : "") +
+          esc(note.created_at ? formatDateTime(note.created_at) : "") +
           '</div><div class="run-note-body">' +
+          (note.title ? "<h3>" + esc(note.title) + "</h3>" : "") +
           renderMarkdown(note.text) +
           "</div></div>",
       )

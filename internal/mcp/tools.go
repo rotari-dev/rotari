@@ -356,13 +356,13 @@ func sourcesWithoutPaths(sources []model.SourceRevision) []model.SourceRevision 
 
 // notesWithoutPaths redacts paths and hostnames in notes, as in evidence
 // lines.
-func notesWithoutPaths(notes []model.RunNote) []model.RunNote {
+func notesWithoutPaths(notes []model.Note) []model.Note {
 	if notes == nil {
 		return nil
 	}
-	shown := make([]model.RunNote, len(notes))
+	shown := make([]model.Note, len(notes))
 	for index, note := range notes {
-		note.Text = report.RedactPatterns(note.Text)
+		note.Title, note.Text = report.RedactPatterns(note.Title), report.RedactPatterns(note.Text)
 		shown[index] = note
 	}
 	return shown

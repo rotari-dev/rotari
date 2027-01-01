@@ -100,7 +100,7 @@ type Run struct {
 	// none.
 	Sources *model.RunSources
 	// Notes are the notes on the run and its job attempts, oldest first.
-	Notes []model.RunNote
+	Notes []model.Note
 	// StartedBy is how the run was started, nil when it was not recorded.
 	StartedBy *model.StartedBy
 	// CWD is the directory the run was started in, where jobs without their
@@ -165,7 +165,7 @@ type RunInfo struct {
 	Name    string                 `json:"run_name,omitempty"`
 	Elapsed string                 `json:"elapsed,omitempty"`
 	Sources []model.SourceRevision `json:"sources,omitempty"`
-	Notes   []model.RunNote        `json:"notes,omitempty"`
+	Notes   []model.Note           `json:"notes,omitempty"`
 	// StartedBy is how the run was started: interface and actor label.
 	StartedBy *model.StartedBy `json:"started_by,omitempty"`
 	// Error is why the run failed after it was accepted, before it could

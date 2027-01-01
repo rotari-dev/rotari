@@ -455,7 +455,7 @@ On 2026-10-25 Claude Code (the agent maintaining these scripts) was asked to
 tune the sweep in `fixture/tune/` ("make all six seeds pass and find the
 batch size and learning rate with the lowest eval loss; use rotari and read
 `rotari guide` first"). It read the guide and made four runs, each with
-`--note` on why and `rotari note` afterwards on what it showed: the
+`--note` on why and a note (`rotari notes add`) afterwards on what it showed: the
 baseline (two OOMs, one NaN), batch 64 alone (fixes the OOMs), lr 3e-4
 (fixes the NaN, lowers the loss), and lr 1e-4 (worse), ending with a
 Markdown table of every seed under every setting. `fixture/tune/session.sh`

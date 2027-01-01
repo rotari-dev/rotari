@@ -20,8 +20,8 @@ func TestWriteRunSummaryKeepsLongNotesAfterSummary(t *testing.T) {
 	summary := runlineage.RunSummary{
 		Run: runlineage.RunInfo{
 			ID: "run-1",
-			Notes: []model.RunNote{{
-				At: "2026-01-01T00:00:00Z", Text: noteText,
+			Notes: []model.Note{{
+				CreatedAt: "2026-01-01T00:00:00Z", Text: noteText,
 			}},
 		},
 		Counts:    runlineage.Counts{Jobs: 1, Failed: 1},
@@ -56,14 +56,14 @@ func TestWriteRunDiffKeepsNotesAfterSummary(t *testing.T) {
 	result := runlineage.Result{
 		From: runlineage.RunInfo{
 			ID: "from",
-			Notes: []model.RunNote{{
-				At: "2026-01-01T00:00:00Z", Text: "from note",
+			Notes: []model.Note{{
+				CreatedAt: "2026-01-01T00:00:00Z", Text: "from note",
 			}},
 		},
 		To: runlineage.RunInfo{
 			ID: "to",
-			Notes: []model.RunNote{{
-				At: "2026-01-02T00:00:00Z", Text: "to note",
+			Notes: []model.Note{{
+				CreatedAt: "2026-01-02T00:00:00Z", Text: "to note",
 			}},
 		},
 		Jobs: []runlineage.JobDiff{{

@@ -687,3 +687,36 @@ func TestCLIStickyWritesPrintJSON(t *testing.T) {
 		t.Fatalf("GET /api/stickies = %d: %s", page.Status, page.Body)
 	}
 }
+
+// rotari stickies show, update, and remove find a note by its ID on any page;
+// an update keeps the note's colour and position, and a page that still shows
+// a removed note does not save it again.
+func TestStickiesShowUpdateAndRemove(t *testing.T) {
+	covers(t, "WEB-71")
+	e := support.NewEnv(t)
+	base := e.StartWeb()
+	note := map[string]any{"id": "mine", "text": "seed 2", "color": "pink", "x": 40, "y": 60}
+	save := map[string]any{"page": "project/demo", "notes": []any{note}, "seen": []string{"mine"}}
+	if response := e.HTTPPostJSON(base+"/api/stickies", save); response.Status != 200 {
+		t.Fatalf("POST = %d: %s", response.Status, response.Body)
+	}
+	if shown := e.MustRotari("stickies", "show", "mine").Stdout; !strings.Contains(shown, "project/demo") || !strings.Contains(shown, "seed 2") {
+		t.Errorf("stickies show:\n%s", shown)
+	}
+	e.MustRotari("stickies", "update", "mine", "seed", "3")
+	stored := e.HTTPGet(base + "/api/stickies?page=project/demo").Body
+	for _, want := range []string{`"text":"seed 3"`, `"color":"pink"`, `"x":40`} {
+		if !strings.Contains(stored, want) {
+			t.Errorf("note after the update lacks %s: %s", want, stored)
+		}
+	}
+	for _, args := range [][]string{{"stickies", "show"}, {"stickies", "show", "nosuch"}, {"stickies", "update", "mine"}, {"stickies", "update", "mine", " "}, {"stickies", "remove", "--page", "/", "mine"}} {
+		if refused := e.Rotari(args...); refused.Code == 0 {
+			t.Errorf("rotari %v succeeded: %s", args, refused.Stdout)
+		}
+	}
+	e.MustRotari("stickies", "remove", "mine")
+	if response := e.HTTPPostJSON(base+"/api/stickies", save); response.Status != 200 || strings.Contains(response.Body, "seed") {
+		t.Errorf("a stale save after the removal = %d: %s", response.Status, response.Body)
+	}
+}

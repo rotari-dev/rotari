@@ -283,7 +283,7 @@ Execute queued commands, optionally selecting jobs from a run; jobs that depend 
 | `to_project` | `str` | start the run in this project instead, creating it if needed, from the selected jobs of the saved run (--run-id, else the latest run); all of them execute there and no result is carried |
 | `run_name` | `str` | run name label |
 | `actor` | `str` | who starts the run, such as an agent's name; recorded with the run and shown by show, runs, lineage, and the Web Activity page |
-| `note` | `str` | why this run is made; recorded with the run and shown by show and lineage; add more later with rotari note |
+| `note` | `str` | why this run is made; recorded with the run and shown by show and lineage; add more later with rotari notes add |
 | `local_concurrency` | `str` | most local jobs running at once; 0 or unset: no limit |
 | `batch_concurrency` | `str` | most jobs submitted at once to each other executor (SSH, Slurm, PBS, LSF, SGE, HTCondor) without its own --<executor>-concurrency; 0 or unset: no limit |
 | `total_concurrency` | `str` | most of the run's jobs running or submitted at once, on every executor; 0 or unset: no limit; to count the jobs of every run of a project, basedir, or masterdir, set total in the config table [concurrency.project], [concurrency.basedir], or [concurrency.global] |
@@ -380,7 +380,7 @@ Run failed and unfinished jobs; with --job-id, run those jobs; jobs that depend 
 | `to_project` | `str` | start the run in this project instead, creating it if needed, from the selected jobs of the saved run (--run-id, else the latest run); all of them execute there and no result is carried |
 | `run_name` | `str` | run name label |
 | `actor` | `str` | who starts the run, such as an agent's name; recorded with the run and shown by show, runs, lineage, and the Web Activity page |
-| `note` | `str` | why this run is made; recorded with the run and shown by show and lineage; add more later with rotari note |
+| `note` | `str` | why this run is made; recorded with the run and shown by show and lineage; add more later with rotari notes add |
 | `local_concurrency` | `str` | most local jobs running at once; 0 or unset: no limit |
 | `batch_concurrency` | `str` | most jobs submitted at once to each other executor (SSH, Slurm, PBS, LSF, SGE, HTCondor) without its own --<executor>-concurrency; 0 or unset: no limit |
 | `total_concurrency` | `str` | most of the run's jobs running or submitted at once, on every executor; 0 or unset: no limit; to count the jobs of every run of a project, basedir, or masterdir, set total in the config table [concurrency.project], [concurrency.basedir], or [concurrency.global] |
@@ -461,16 +461,27 @@ Run failed and unfinished jobs; with --job-id, run those jobs; jobs that depend 
 | `dry_run` | `bool` | print what the command would change, and the queue and plan revision, without writing |
 | `if_revision` | `str` | apply only if the queue and plan revision is still this one, as printed by --dry-run |
 
-## `Rotari.note`
+## `Rotari.notes`
 
 ```python
-Rotari.note(target: rotari.client.Run | str, text: str) -> rotari.client.CommandResult
+Rotari.notes(*, page: rotari.client.Run | str | None = None, search: str | None = None, all_basedirs: bool = False, config: str | None = None) -> dict[str, object]
+Rotari.show_note(note_id: str, *, page: rotari.client.Run | str | None = None, config: str | None = None) -> dict[str, object]
+Rotari.add_note(text: str, *, page: rotari.client.Run | str | None = None, title: str | None = None, config: str | None = None) -> dict[str, object]
+Rotari.update_note(note_id: str, text: str | None = None, *, title: str | None = None, page: rotari.client.Run | str | None = None, config: str | None = None) -> dict[str, object]
+Rotari.append_note(note_id: str, text: str, *, page: rotari.client.Run | str | None = None, config: str | None = None) -> dict[str, object]
+Rotari.remove_note(note_id: str, *, page: rotari.client.Run | str | None = None, config: str | None = None) -> dict[str, object]
 ```
 
-Add a note to a run or to one job attempt: why it was made or what its result showed.
+Keep notes in Markdown on Web UI pages, runs, and job attempts: why a run was made, or what its results showed.
 
 | Option | Value | Description |
 | --- | --- | --- |
+| `config` | `str` | config file to use |
+| `page` | `str` | the Web UI page, such as /, project/NAME, or project/NAME/run/RUN_ID, or a run ID, or an attempt ID for the notes on that attempt: with list, only its notes; with add, where the note goes (without it, the project's page when a project name is given, or else /); with the others, look for the note only there (needed when its ID is on more than one page) |
+| `title` | `str` | with add and update, the note's title, one line; empty for none |
+| `revision` | `str` | with show, print what the note said at revision N, counted from 1, instead of now |
+| `search` | `str` | with list, only the notes whose title or text contains every word of TEXT, ignoring case |
+| `all_basedirs` | `bool` | with list, the notes of every known state directory (the registered ones and the default one), each under its path; cannot be combined with --basedir |
 
 ## `Rotari.reset`
 
@@ -719,19 +730,22 @@ List the notifications runs recorded for the Web inbox across known state direct
 ## `Rotari.stickies`
 
 ```python
-Rotari.stickies(*, page: str | None = None, search: str | None = None, all_basedirs: bool = False, config: str | None = None) -> dict[str, object]
-Rotari.add_sticky(text: str, *, page: str | None = None, notify: bool = False, config: str | None = None) -> dict[str, object]
-Rotari.append_sticky(note_id: str, text: str, *, page: str | None = None, config: str | None = None) -> dict[str, object]
+Rotari.stickies(*, page: rotari.client.Run | str | None = None, search: str | None = None, all_basedirs: bool = False, config: str | None = None) -> dict[str, object]
+Rotari.show_sticky(note_id: str, *, page: rotari.client.Run | str | None = None, config: str | None = None) -> dict[str, object]
+Rotari.add_sticky(text: str, *, page: rotari.client.Run | str | None = None, notify: bool = False, config: str | None = None) -> dict[str, object]
+Rotari.update_sticky(note_id: str, text: str, *, page: rotari.client.Run | str | None = None, config: str | None = None) -> dict[str, object]
+Rotari.append_sticky(note_id: str, text: str, *, page: rotari.client.Run | str | None = None, config: str | None = None) -> dict[str, object]
+Rotari.remove_sticky(note_id: str, *, page: rotari.client.Run | str | None = None, config: str | None = None) -> dict[str, object]
 ```
 
-List the sticky notes on Web UI pages, add one for whoever opens the page next, or add a line to one.
+Keep sticky notes on Web UI pages: a word for whoever opens the page next.
 
 | Option | Value | Description |
 | --- | --- | --- |
 | `config` | `str` | config file to use |
-| `page` | `str` | the Web UI page, such as /, project/NAME, or project/NAME/run/RUN_ID: with list, list only its notes; with add, put the note on it (without it, the project's page when a project name is given, or else /); with append, look for the note only on it (needed when the ID is on more than one page) |
-| `search` | `str` | with list, list only the notes whose text contains every word of TEXT, ignoring case |
-| `all_basedirs` | `bool` | with list, list the notes of every known state directory (the registered ones and the default one), each under its path, as the Web UI's Stickies menu does; cannot be combined with --basedir |
+| `page` | `str` | the Web UI page, such as /, project/NAME, or project/NAME/run/RUN_ID, or a run ID or an attempt ID for the run's page: with list, only its notes; with add, where the note goes (without it, the project's page when a project name is given, or else /); with the others, look for the note only there (needed when its ID is on more than one page) |
+| `search` | `str` | with list, only the notes whose text contains every word of TEXT, ignoring case |
+| `all_basedirs` | `bool` | with list, the notes of every known state directory (the registered ones and the default one), each under its path; cannot be combined with --basedir |
 | `notify` | `bool` | with add, also put the note in the Web inbox as a notification |
 
 <!-- END GENERATED CLI OPTIONS -->

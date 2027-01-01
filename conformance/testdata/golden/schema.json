@@ -1578,12 +1578,49 @@
           "value_name": "NAME"
         },
         {
-          "name": "run-id",
-          "short": "r",
-          "value_name": "ID"
+          "name": "page",
+          "value_name": "PAGE"
+        },
+        {
+          "name": "title",
+          "value_name": "TITLE"
+        },
+        {
+          "name": "revision",
+          "value_name": "N"
+        },
+        {
+          "name": "search",
+          "value_name": "TEXT"
+        },
+        {
+          "name": "all-basedirs"
+        },
+        {
+          "name": "json"
         }
       ],
-      "name": "note"
+      "name": "notes",
+      "subcommands": [
+        {
+          "name": "list"
+        },
+        {
+          "name": "show"
+        },
+        {
+          "name": "add"
+        },
+        {
+          "name": "update"
+        },
+        {
+          "name": "append"
+        },
+        {
+          "name": "remove"
+        }
+      ]
     },
     {
       "flags": [
@@ -1625,10 +1662,19 @@
           "name": "list"
         },
         {
+          "name": "show"
+        },
+        {
           "name": "add"
         },
         {
+          "name": "update"
+        },
+        {
           "name": "append"
+        },
+        {
+          "name": "remove"
         }
       ]
     },

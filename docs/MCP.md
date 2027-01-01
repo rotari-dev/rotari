@@ -171,10 +171,16 @@ host. Every call needs `cwd`, an absolute directory on that host.
 | `show` | `selector`, `run_id`, `job_id`, or `job_name`; `failed`, `unfinished`, `success`, `stage`, `logs`, `failed_logs`, `tail`, `report` |
 | `cancel` | `run_id`; optionally `job_ids`, `job_names`, or `stage` |
 | `unlock` | `run_id`, `assume_stopped`, `dry_run` |
-| `note` | `run_id` or `attempt_id`, and `text`: adds a note to the run or to one job attempt, as `rotari note` does; a lost response may have added it, so check `show` before calling again |
+| `notes_list` | `page`, `search`, `all_basedirs`: the notes on Web UI pages, runs, and job attempts with their IDs, as `rotari notes list --json` gives them |
+| `notes_add` | `text`, and `page` (a page, a run ID, or an attempt ID) or `project`, `title`: adds a note in Markdown and returns it with its ID; a lost response may have added it, so check `notes_list` before calling again |
+| `notes_update` | `id`, and `text`, `title`, or both, optionally `page`: replaces them; what the note said before is kept |
+| `notes_append` | `id`, `text`, optionally `page`: adds a line to a note |
+| `notes_remove` | `id`, optionally `page`: takes a note off its page |
 | `stickies_list` | `page`, `search`, `all_basedirs`: the sticky notes on Web UI pages with their IDs, as `rotari stickies list --json` gives them |
 | `stickies_add` | `text`, and `project` or `page`, `notify`: puts a sticky note on a page for whoever opens it next, and returns it with its ID |
+| `stickies_update` | `id`, `text`, optionally `page`: replaces a sticky note's text, which is not kept |
 | `stickies_append` | `id`, `text`, optionally `page`: adds a line to a sticky note |
+| `stickies_remove` | `id`, optionally `page`: deletes a sticky note |
 | `host_report` | `since`, `all` (text only; JSON lists every host) |
 | `usage` | `by` (required array of `project`, `script`, `stage`, `job-name`, `run-id`, `job-id`, or tag keys), `run_id` (requires `project`), `since`, `estimate`, `attempts`, `success` |
 
@@ -298,8 +304,14 @@ importing a manifest and starting a run are in
 | `rotari_host_report` | optional `basedir_ref`, `project`, and `since` (default `7d`) | per host, how job attempts in the registered state directories ended there: counts by outcome and cause, its newest failures with the host's load and memory as each finished (`node_at_finish`), the runs whose failures by node flagged the host with the Slurm `exclude_option` (`succeeded_after_flag` when a job succeeded there since, or a probe since met every requirement the jobs failed on; `probe_passed_after_flag` alone means that a probe passed without checking why they failed), and the node facts of its newest `rotari probe` report; what jobs saw, not the hosts' current state | `rotari host-report --json` |
 | `rotari_stickies_list` | optional `basedir_ref`, `page`, and `search` | the sticky notes people and agents left on Web UI pages, with their IDs, most recently updated first, for every registered state directory or the one named; paths and hostnames in the text are redacted | `rotari stickies list` |
 | `rotari_stickies_add` | `basedir_ref`, `text`, and `project` or `page`, optional `notify` | puts a sticky note on the page (the project's page, or `/` without either) for whoever opens it next and returns it with its ID; `notify` also adds it to the Web inbox; a lost response may have added it, so check `rotari_stickies_list` before calling again | `rotari stickies add` |
+| `rotari_stickies_update` | `basedir_ref`, `id`, `text`, optional `page` | replaces the note's text, which is not kept | `rotari stickies update` |
 | `rotari_stickies_append` | `basedir_ref`, `id`, `text`, optional `page` | adds a line to the note with that ID, on the page given or the one that holds it | `rotari stickies append` |
-| `rotari_note` | `run_id` or `attempt_id`, and `text` | adds a note to the run or to one job attempt, kept as given, and returns the project, run, job, attempt, and time; a note changes no result, so it needs no preview, and `rotari_run_summary` and `rotari_compare_runs` return it; a lost response may have added it, so check `rotari_run_summary` before calling again | `rotari note RUN_ID TEXT` / `rotari note ATTEMPT_ID TEXT` |
+| `rotari_stickies_remove` | `basedir_ref`, `id`, optional `page` | deletes the note and returns it | `rotari stickies remove` |
+| `rotari_notes_list` | optional `basedir_ref`, `page`, and `search` | the notes on Web UI pages, runs, and job attempts, with their IDs, most recently updated first, for every registered state directory or the one named; paths and hostnames in the text are redacted | `rotari notes list` |
+| `rotari_notes_add` | `text`, and `page` (a run ID or attempt ID, which needs no `basedir_ref`, or a page) or `basedir_ref` and `project`, optional `title` | adds a note in Markdown, kept as given, and returns it with its ID; a note changes no result, so it needs no preview, and `rotari_run_summary` and `rotari_compare_runs` return a run's; a lost response may have added it, so check `rotari_notes_list` before calling again | `rotari notes add` |
+| `rotari_notes_update` | `id`, `text`, `title`, or both, and `basedir_ref` or `page` | replaces them; what the note said before is kept as an earlier revision | `rotari notes update` |
+| `rotari_notes_append` | `id`, `text`, and `basedir_ref` or `page` | adds a line to the note | `rotari notes append` |
+| `rotari_notes_remove` | `id`, and `basedir_ref` or `page` | takes the note off its page and returns it | `rotari notes remove` |
 
 A typical session lists projects, summarizes the run with failures, inspects
 one job from a failure group's attempt, compares a later run with it, and

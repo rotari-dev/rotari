@@ -14,11 +14,13 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
 	"unicode/utf8"
 
+	"github.com/rotari-dev/rotari/internal/pagekey"
 	"github.com/rotari-dev/rotari/internal/state"
 )
 
@@ -30,7 +32,6 @@ const (
 	MaxPages        = 1000
 	MaxTextRunes    = 4000
 	MaxIDLength     = 64
-	MaxPageKeyBytes = 1024
 	MaxCoordinate   = 1e6
 
 	// Sizes are in pixels; a note of size 0 has the default size.
@@ -75,11 +76,8 @@ type file struct {
 
 // Validate reports why notes cannot be saved for a page.
 func Validate(page string, notes []Note) error {
-	if page == "" {
-		return errors.New("page is required")
-	}
-	if len(page) > MaxPageKeyBytes || !utf8.ValidString(page) {
-		return fmt.Errorf("page must be valid UTF-8 of at most %d bytes", MaxPageKeyBytes)
+	if err := pagekey.Validate(page); err != nil {
+		return err
 	}
 	if len(notes) > MaxNotesPerPage {
 		return fmt.Errorf("a page holds at most %d sticky notes", MaxNotesPerPage)
@@ -163,18 +161,6 @@ func Load(baseDir, page string) ([]Note, error) {
 type Page struct {
 	Page  string `json:"page"`
 	Notes []Note `json:"notes"`
-}
-
-// PageOf returns the page a note without an explicit page goes on: the
-// project's page, project/NAME, or the home page / without a project.
-func PageOf(project string) (string, error) {
-	if project == "" {
-		return "/", nil
-	}
-	if !state.IsValidPathElement(project) {
-		return "", fmt.Errorf("invalid project name %q", project)
-	}
-	return "project/" + project, nil
 }
 
 // Pages returns every page that has notes, ordered by page key.
@@ -386,37 +372,84 @@ func Append(baseDir, page, id, text string) (Note, error) {
 	if strings.TrimSpace(text) == "" {
 		return Note{}, errors.New("sticky note text must not be empty")
 	}
-	notes, err := update(baseDir, page, func(stored []Note, _ map[string]bool) ([]Note, error) {
-		changed := append([]Note(nil), stored...)
-		for index := range changed {
-			if changed[index].ID != id {
-				continue
-			}
-			joined := text
-			switch existing := changed[index].Text; {
-			case existing == "":
-			case strings.HasSuffix(existing, "\n"):
-				joined = existing + text
-			default:
-				joined = existing + "\n" + text
-			}
-			if utf8.RuneCountInString(joined) > MaxTextRunes {
-				return nil, fmt.Errorf("appending would make sticky note %s longer than %d characters", id, MaxTextRunes)
-			}
-			changed[index].Text = joined
-			return changed, nil
+	return changeText(baseDir, page, id, func(existing string) (string, error) {
+		if existing != "" && !strings.HasSuffix(existing, "\n") {
+			existing += "\n"
 		}
-		return nil, fmt.Errorf("no sticky note %s on page %s", id, page)
+		joined := existing + text
+		if utf8.RuneCountInString(joined) > MaxTextRunes {
+			return "", fmt.Errorf("appending would make sticky note %s longer than %d characters", id, MaxTextRunes)
+		}
+		return joined, nil
+	})
+}
+
+// Update replaces the text of the note with id on page, keeping its colour,
+// position, and size, and returns the note as saved.
+func Update(baseDir, page, id, text string) (Note, error) {
+	if strings.TrimSpace(text) == "" {
+		return Note{}, errors.New("sticky note text must not be empty")
+	}
+	return changeText(baseDir, page, id, func(string) (string, error) { return text, nil })
+}
+
+func changeText(baseDir, page, id string, change func(existing string) (string, error)) (Note, error) {
+	notes, err := update(baseDir, page, func(stored []Note, _ map[string]bool) ([]Note, error) {
+		index := indexOf(stored, id)
+		if index < 0 {
+			return nil, noNoteError(page, id)
+		}
+		changed := append([]Note(nil), stored...)
+		text, err := change(changed[index].Text)
+		changed[index].Text = text
+		return changed, err
 	})
 	if err != nil {
 		return Note{}, err
 	}
-	for _, note := range notes {
-		if note.ID == id {
-			return note, nil
-		}
+	index := indexOf(notes, id)
+	if index < 0 {
+		return Note{}, fmt.Errorf("sticky note %s was not saved on page %s", id, page)
 	}
-	return Note{}, fmt.Errorf("sticky note %s was not saved on page %s", id, page)
+	return notes[index], nil
+}
+
+// Find returns the note with id on page.
+func Find(baseDir, page, id string) (Note, error) {
+	notes, err := Load(baseDir, page)
+	if err != nil {
+		return Note{}, err
+	}
+	index := indexOf(notes, id)
+	if index < 0 {
+		return Note{}, noNoteError(page, id)
+	}
+	return notes[index], nil
+}
+
+// Remove deletes the note with id from page and returns it. Like a deletion
+// in the browser, it is recorded, so that a browser still showing the note
+// does not save it again (see SaveSeen).
+func Remove(baseDir, page, id string) (Note, error) {
+	var removed Note
+	_, err := update(baseDir, page, func(stored []Note, deleted map[string]bool) ([]Note, error) {
+		index := indexOf(stored, id)
+		if index < 0 {
+			return nil, noNoteError(page, id)
+		}
+		removed = stored[index]
+		deleted[id] = true
+		return append(append([]Note(nil), stored[:index]...), stored[index+1:]...), nil
+	})
+	return removed, err
+}
+
+func indexOf(notes []Note, id string) int {
+	return slices.IndexFunc(notes, func(note Note) bool { return note.ID == id })
+}
+
+func noNoteError(page, id string) error {
+	return fmt.Errorf("no sticky note %s on page %s", id, page)
 }
 
 // The position of a note added by Add, before its offset; clear of the Web

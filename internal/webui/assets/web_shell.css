@@ -690,6 +690,7 @@ html.stickies-menu-open .content > .topbar {
       .toolbar > form > button,
       .notification-inbox > button,
       #notify-toggle,
+      #notes-button,
       #stickies-button,
       #terminal-button,
       #ports-button,
@@ -708,6 +709,7 @@ html.stickies-menu-open .content > .topbar {
       .toolbar > form > button,
       .notification-inbox > button,
       #notify-toggle,
+      #notes-button,
       #stickies-button,
       #terminal-button,
       #ports-button,
@@ -732,6 +734,17 @@ html.stickies-menu-open .content > .topbar {
     padding: 5px 8px;
   }
 }
+@container topbar (max-width: 1039px) {
+  .content > .topbar .toolbar {
+    flex: 0 1 auto;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 5px;
+  }
+  .content > .topbar .toolbar button {
+    padding: 5px 7px;
+  }
+}
 .content > .topbar .toolbar > form > button {
   --button-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M10 4H5v16h5'/%3E%3Cpath d='M10 12h10M16 8l4 4-4 4'/%3E%3C/svg%3E");
 }
@@ -743,6 +756,9 @@ html.stickies-menu-open .content > .topbar {
 }
 .content > .topbar .toolbar #notify-toggle.notifications-on {
   --button-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 16V11a6 6 0 1 1 12 0v5l1.5 2h-15z'/%3E%3Cpath d='M10 20a2 2 0 0 0 4 0'/%3E%3C/svg%3E");
+}
+.content > .topbar .toolbar #notes-button {
+  --button-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 3h8l5 5v13H6z'/%3E%3Cpath d='M14 3v5h5M9 13h7M9 17h5'/%3E%3C/svg%3E");
 }
 .content > .topbar .toolbar #stickies-button {
   --button-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 4h16v10l-6 6H4z'/%3E%3Cpath d='M20 14h-6v6'/%3E%3C/svg%3E");
@@ -2945,6 +2961,113 @@ html.terminal-open .output-panel.terminal-launch {
 }
 .terminal-fold:hover {
   background: color-mix(in oklab, var(--accent) 14%, transparent);
+}
+
+/* Notes, on the application pages and the Recent jobs page. */
+.notes-dialog {
+  width: min(900px, calc(100vw - 32px));
+  max-height: calc(100vh - 64px);
+  padding: 16px 20px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow-pop);
+  overflow-y: auto;
+}
+.notes-dialog::backdrop {
+  background: var(--overlay);
+}
+.notes-head,
+.note-head,
+.note-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.notes-page,
+.note-time,
+.notes-empty {
+  color: var(--text-2);
+  font-size: 12px;
+}
+.notes-page,
+.note-time {
+  min-width: 0;
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.notes-problem {
+  color: var(--sticky-error);
+  overflow-wrap: anywhere;
+}
+.note-card,
+.note-form {
+  margin-top: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.note-card h2 {
+  margin: 8px 0 0;
+  font-size: 18px;
+}
+.note-body {
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.note-body pre,
+.note-body .markdown-table {
+  overflow-x: auto;
+}
+.note-body table {
+  border-collapse: collapse;
+}
+.note-body :is(th, td) {
+  padding: 4px 10px;
+  border: 1px solid var(--line);
+  text-align: left;
+}
+.note-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.note-form textarea {
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-mono);
+  resize: vertical;
+}
+.note-revisions {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+  color: var(--text-2);
+}
+.notes-others {
+  margin-top: 16px;
+}
+.notes-others input {
+  width: 100%;
+  margin: 8px 0;
+  box-sizing: border-box;
+}
+.notes-other {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  padding: 5px 6px;
+  border-radius: 6px;
+  color: var(--text);
+  text-decoration: none;
+}
+.notes-other:hover,
+.notes-other:focus-visible {
+  background: var(--surface-2);
 }
 
 /* Sticky notes, on the application pages and the Recent jobs page. */

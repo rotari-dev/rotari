@@ -58,8 +58,13 @@ const tooltipHelp = [
     "Inbox",
   ],
   [
+    "#notes-button",
+    "Notes in Markdown on this page, to read: what a run was for, or what its results showed. rotari notes writes them too.",
+    "Notes",
+  ],
+  [
     "#stickies-button",
-    "Notes you can put on any page. Everyone who opens this state directory's Web UI sees them; they change nothing about runs.",
+    "Short notes you can pin on any page. Everyone who opens this state directory's Web UI sees them; they change nothing about runs.",
     "Stickies",
   ],
   [
@@ -156,7 +161,7 @@ const tooltipHelp = [
   [".view-probes", "What rotari probe saw on the node before the job started."],
   [
     ".view-notes",
-    "Notes people and agents left on this job with rotari note.",
+    "Notes people and agents left on this job with rotari notes.",
     "Notes",
   ],
   [

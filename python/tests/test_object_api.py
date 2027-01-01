@@ -248,12 +248,6 @@ def test_control_run_jobs_and_object_shortcuts():
             ["--cancel", "job-1", "job-2"],
         ),
         (lambda: client.resume([job, other]), "resume", ["job-1", "job-2"]),
-        (lambda: run.note("why"), "note", ["run-1", "why"]),
-        (
-            lambda: client.note("att_run-1-job-1-0", "NaN"),
-            "note",
-            ["att_run-1-job-1-0", "NaN"],
-        ),
     ]
     for action, command, ending in cases:
         with patch("subprocess.run", return_value=response("ok")) as invoke:
@@ -597,6 +591,31 @@ def test_real_cli_queue_edits_and_stickies(tmp_path):
     assert any(
         "--literal text" in row["body"] for row in client.notifications(unread=True)
     )
+    sticky = saved["note"]["id"]
+    assert client.update_sticky(sticky, "-replaced")["note"]["text"] == "-replaced"
+    assert client.show_sticky(sticky)["note"]["text"] == "-replaced"
+    client.remove_sticky(sticky)
+    assert client.stickies()["pages"] == []
+
+    note = client.add_note("--literal **text**", title="Results")
+    assert note["page"] == "project/demo"
+    note_id = note["note"]["id"]
+    client.append_note(note_id, "-second line")
+    assert client.update_note(note_id, title="")["note"].get("title") is None
+    shown = client.show_note(note_id)
+    assert shown["note"]["text"] == "--literal **text**\n-second line"
+    assert [item["revision"] for item in shown["revisions"]] == [1, 2, 3]
+    with pytest.raises(ValueError, match="text or title"):
+        client.update_note(note_id)
+    on_run = first.add_note("why", title="On the run")
+    assert on_run["page"] == f"project/demo/run/{first.id}"
+    assert first.notes() == [on_run["note"]]
+    assert client.notes(page=first, search="RUN why")["pages"][0]["notes"] == [
+        on_run["note"]
+    ]
+    client.remove_note(on_run["note"]["id"])
+    assert first.notes() == []
+    assert len(client.notes()["pages"]) == 1
 
 
 def test_real_cli_concurrent_project_wait(tmp_path):

@@ -26,7 +26,7 @@ COMMANDS = (
     "copy",
     "run",
     "retry",
-    "note",
+    "notes",
     "reset",
     "wait",
     "show",
@@ -96,11 +96,11 @@ def render() -> str:
     for name in COMMANDS:
         command = next(item for item in CLI_SCHEMA["commands"] if item["name"] == name)
         description = command["description"]
-        methods = (
-            ("stickies", "add_sticky", "append_sticky")
-            if name == "stickies"
-            else (name,)
-        )
+        methods = (name,)
+        if name in ("notes", "stickies"):
+            note = {"notes": "note", "stickies": "sticky"}[name]
+            verbs = ("show", "add", "update", "append", "remove")
+            methods += tuple(f"{verb}_{note}" for verb in verbs)
         if name == "basedirs":
             description = "list registered state directories as CLI text"
         sections.extend(

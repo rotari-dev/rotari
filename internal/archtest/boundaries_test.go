@@ -52,6 +52,16 @@ var boundaryRules = []boundaryRule{
 	{
 		pkg:     "internal/stickies",
 		reason:  "stickies keeps Web UI sticky notes in the basedir and holds no run, job, or HTTP rules",
+		allowed: []string{"internal/pagekey", "internal/state"},
+	},
+	{
+		pkg:     "internal/notes",
+		reason:  "notes keeps the notes of Web UI pages and holds no run, job, or HTTP rules",
+		allowed: []string{"internal/model", "internal/pagekey", "internal/state"},
+	},
+	{
+		pkg:     "internal/pagekey",
+		reason:  "pagekey names Web UI pages and reads nothing",
 		allowed: []string{"internal/state"},
 	},
 	{

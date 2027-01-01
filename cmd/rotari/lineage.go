@@ -680,12 +680,12 @@ const lineageNoteWidth = 60
 
 // lineageNote is the first note on the run itself, on one line, shortened
 // for the run history; "-" when there is none.
-func lineageNote(notes []model.RunNote) string {
+func lineageNote(notes []model.Note) string {
 	runNotes := model.RunNotesFor(notes, "")
 	if len(runNotes) == 0 {
 		return "-"
 	}
-	text := joblist.ShortenText(strings.Join(strings.Fields(runNotes[0].Text), " "), lineageNoteWidth)
+	text := joblist.ShortenText(strings.Join(strings.Fields(runNotes[0].FullText()), " "), lineageNoteWidth)
 	if more := len(runNotes) - 1; more > 0 {
 		text = fmt.Sprintf("%s (+%d more)", text, more)
 	}

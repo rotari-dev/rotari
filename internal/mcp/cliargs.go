@@ -81,6 +81,14 @@ func (arguments *cliArguments) Value(name, value string) {
 	arguments.options = append(arguments.options, "--"+name+"="+value)
 }
 
+// Given adds --name=value when value is given, even if it is empty.
+func (arguments *cliArguments) Given(name string, value *string) {
+	if value == nil || !arguments.option(name, true, false) {
+		return
+	}
+	arguments.options = append(arguments.options, "--"+name+"="+*value)
+}
+
 // Values adds --name=value for each value.
 func (arguments *cliArguments) Values(name string, values []string) {
 	if len(values) == 0 {

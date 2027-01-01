@@ -18,7 +18,7 @@ import (
 var runStateFiles = []string{
 	"summary.json", "commands.json", "context.json", state.RunClientStatusFileName,
 	state.CarriedResultsFileName, state.RunSourcesFileName, state.ProgressFileName,
-	state.LoadSamplesFileName, state.RunNotesFileName, state.StaleLockRemovalFileName,
+	state.LoadSamplesFileName, state.NotesFileName, state.StaleLockRemovalFileName,
 	state.HeartbeatFileName, state.CancelsFileName,
 }
 

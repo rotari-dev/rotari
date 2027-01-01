@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/rotari-dev/rotari/internal/pagekey"
 )
 
 func TestSaveLoadRoundTripAndRemoval(t *testing.T) {
@@ -49,7 +51,7 @@ func TestSaveRejectsInvalidNotes(t *testing.T) {
 		"negative x":     {"p", []Note{{ID: "a", Color: "yellow", X: -1}}},
 		"long text":      {"p", []Note{{ID: "a", Color: "yellow", Text: strings.Repeat("x", MaxTextRunes+1)}}},
 		"too many notes": {"p", make([]Note, MaxNotesPerPage+1)},
-		"long page":      {strings.Repeat("p", MaxPageKeyBytes+1), []Note{ok}},
+		"long page":      {strings.Repeat("p", pagekey.MaxBytes+1), []Note{ok}},
 	} {
 		if _, err := Save(t.TempDir(), test.page, test.notes); err == nil {
 			t.Errorf("%s: Save() succeeded", name)
@@ -385,5 +387,59 @@ func TestAppendAddsALineToTheNote(t *testing.T) {
 	other, _ := Load(dir, "q")
 	if other[0].Text != "same id" {
 		t.Fatalf("Append() on p changed the note with the same id on q: %#v", other)
+	}
+}
+
+func TestUpdateReplacesOnlyTheText(t *testing.T) {
+	dir := t.TempDir()
+	const old = "2020-06-15T12:00:00Z"
+	stored := Note{ID: "a", Text: "first", Color: "pink", X: 5, Y: 6, Width: 300, Height: 200, CreatedAt: old}
+	if _, err := Save(dir, "p", []Note{stored}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := Update(dir, "p", "a", "second")
+	if err != nil || got.UpdatedAt == old {
+		t.Fatalf("Update() = %#v, %v; want a new update time", got, err)
+	}
+	want := stored
+	want.Text, want.UpdatedAt = "second", got.UpdatedAt
+	if found, err := Find(dir, "p", "a"); err != nil || got != want || found != want {
+		t.Fatalf("Update() = %#v, Find() = %#v, %v; want %#v", got, found, err, want)
+	}
+	for name, test := range map[string]struct{ page, id, text string }{
+		"blank text":   {"p", "a", " \n"},
+		"unknown id":   {"p", "none", "x"},
+		"unknown page": {"q", "a", "x"},
+		"too long":     {"p", "a", strings.Repeat("x", MaxTextRunes+1)},
+	} {
+		if note, err := Update(dir, test.page, test.id, test.text); err == nil {
+			t.Errorf("%s: Update() = %#v, want an error", name, note)
+		}
+	}
+	if found, err := Find(dir, "p", "a"); err != nil || found != want {
+		t.Fatalf("a refused Update() changed the note: %#v, %v", found, err)
+	}
+}
+
+// Remove takes only the named note, and a browser that still shows it does
+// not bring it back.
+func TestRemoveIsNotUndoneByAStaleSave(t *testing.T) {
+	dir := t.TempDir()
+	initial, err := Save(dir, "p", []Note{{ID: "a", Text: "keep", Color: "yellow"}, {ID: "b", Text: "gone", Color: "pink"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if removed, err := Remove(dir, "p", "b"); err != nil || removed != initial[1] {
+		t.Fatalf("Remove() = %#v, %v; want the note as it was", removed, err)
+	}
+	if _, err := Remove(dir, "p", "b"); err == nil {
+		t.Error("Remove() of a note already removed succeeded")
+	}
+	if _, err := Find(dir, "p", "b"); err == nil {
+		t.Error("Find() returned a removed note")
+	}
+	got, err := SaveSeen(dir, "p", initial, []string{"a", "b"})
+	if err != nil || len(got) != 1 || got[0].ID != "a" {
+		t.Fatalf("a stale save after Remove() = %#v, %v", got, err)
 	}
 }

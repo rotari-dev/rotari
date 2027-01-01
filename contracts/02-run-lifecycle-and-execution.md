@@ -1055,14 +1055,16 @@
 - **RUN-16** A run can carry notes: why it was made, and what its results
   showed. `run --note TEXT` and `retry --note TEXT` (and the MCP
   `rotari_start_run` `note`) record the run's first note when it starts; a
-  dry run shows the note and records nothing. `rotari note RUN_ID TEXT`
-  (also `rotari note -r RUN_ID TEXT`) adds a
-  note to a run, and `rotari note ATTEMPT_ID TEXT` to one job attempt of it,
-  while the run is active or after it finished; the resident MCP listener's
-  `note` tool (MCP-18) and the agent profile's `rotari_note` (MCP-22) do the
-  same. Notes are kept in the run's
+  dry run shows the note and records nothing. `rotari notes add --page RUN_ID
+  TEXT` adds a note to a run, and `--page ATTEMPT_ID` to one job attempt of it,
+  while the run is active or after it finished; the same command, the Web UI,
+  Python, and both MCP profiles (MCP-18, MCP-22) change and remove notes and
+  put them on every other page too (WEB-114). Notes are kept in the run's
   `notes.jsonl`, the one run file that changes after a run finishes, and only
-  by appending: a note never changes a result, so `note` takes neither
+  by appending: an update or a removal is a further line, so what a note said
+  before stays readable, and a removed note does not come back. A line written
+  before notes had an ID gets one from its line number and content. A note
+  never changes a result, so `notes` takes neither
   `--dry-run` nor `--if-revision` (CLI-7). A note is trimmed and must have 1
   to 4000 characters. `show` for a run lists every note, naming a job note's
   job; `show -j` lists that job's notes; `lineage RUN` and `lineage RUN_A
@@ -1075,11 +1077,12 @@
   without notes; the run's own notes appear, rendered as Markdown, in the
   run report behind the run page's `Report` button, and job notes are rendered
   as Markdown in their modal. The Web renderer escapes raw HTML and permits
-  only HTTP(S) links. Adding
-  is `queueops.AddNote` in
-  [`internal/queueops/note.go`](../internal/queueops/note.go). Covered by
+  only HTTP(S) links. Implemented in
+  [`internal/notes`](../internal/notes/notes.go), with the file in
+  [`internal/state/notes.go`](../internal/state/notes.go) and the record in
+  [`internal/model/note.go`](../internal/model/note.go). Covered by
   [`conformance/02-lifecycle/notes_test.go`](../conformance/02-lifecycle/notes_test.go)
-  and `TestMCPCLINoteAddsNotesToARunAndAnAttempt`.
+  and `TestMCPCLINotesOnARunAnAttemptAndAPage`.
 - **RUN-17** A run records how it was started, as `started_by` in its
   `context.json`: the interface its request came through (`cli` for `run` and
   `retry`, `mcp` for `rotari_start_run`), always, and an actor label only

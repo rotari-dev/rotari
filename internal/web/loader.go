@@ -27,7 +27,7 @@ type QueueLoader struct {
 	Jobs        func(runID string, summary model.RunSummary) ([]Job, error)
 	Context     func(runID string) (model.RunContext, error)
 	Sources     func(runID string) (model.RunSources, bool, error)
-	Notes       func(runID string) ([]model.RunNote, error)
+	Notes       func(runID string) ([]model.Note, error)
 	Samples     func(runID string) []model.LoadSample
 	// Smoke reads a run's smoke record, nil for a run that is no smoke run.
 	Smoke func(runID string) (*SmokeRun, error)
@@ -74,7 +74,7 @@ func LoadQueueState(loader QueueLoader) (QueueState, error) {
 			context = model.RunContext{}
 		}
 		context.LoadSamples = loader.Samples(runID)
-		var notes []model.RunNote
+		var notes []model.Note
 		if loader.Notes != nil {
 			if loaded, notesErr := loader.Notes(runID); notesErr == nil {
 				notes = loaded
@@ -469,7 +469,7 @@ func sourceLabels(sources []model.SourceRevision) []string {
 	return labels
 }
 
-func jobNoteLabels(notes []model.RunNote, job Job) []string {
+func jobNoteLabels(notes []model.Note, job Job) []string {
 	var labels []string
 	for _, note := range model.RunNotesFor(notes, job.ID) {
 		attemptID := note.AttemptID

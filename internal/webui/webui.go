@@ -572,6 +572,7 @@ func (s site) baseHandler() http.Handler {
 	mux.HandleFunc("/api/history-search", s.handleHistorySearch)
 	mux.HandleFunc("/api/history-search-options", s.handleHistorySearchOptions)
 	mux.HandleFunc("/api/history-search-diagnoses", s.handleHistorySearchDiagnoses)
+	mux.HandleFunc("/api/notes", s.handleNotes(baseDir, allowControl))
 	mux.HandleFunc("/api/stickies", func(writer http.ResponseWriter, request *http.Request) {
 		switch request.Method {
 		case http.MethodGet:
@@ -2040,7 +2041,7 @@ func (s site) loadWebRunDetailWithInspection(paths stateinternal.ProjectPaths, r
 		Sources: func(id string) (model.RunSources, bool, error) {
 			return stateinternal.LoadRunSources(filepath.Join(paths.RunsDir, id))
 		},
-		Notes: func(id string) ([]model.RunNote, error) {
+		Notes: func(id string) ([]model.Note, error) {
 			return stateinternal.LoadRunNotes(filepath.Join(paths.RunsDir, id))
 		},
 		Samples: func(id string) []model.LoadSample {
@@ -2545,7 +2546,7 @@ func (s site) loadWebQueueState(paths stateinternal.ProjectPaths) (webprojection
 		Sources: func(runID string) (model.RunSources, bool, error) {
 			return stateinternal.LoadRunSources(filepath.Join(paths.RunsDir, runID))
 		},
-		Notes: func(runID string) ([]model.RunNote, error) {
+		Notes: func(runID string) ([]model.Note, error) {
 			return stateinternal.LoadRunNotes(filepath.Join(paths.RunsDir, runID))
 		},
 		Samples: func(runID string) []model.LoadSample {

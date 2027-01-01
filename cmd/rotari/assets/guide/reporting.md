@@ -1,15 +1,23 @@
-# rotari guide reporting: run notes, result tables, and sticky notes
+# rotari guide reporting: notes, result tables, and sticky notes
 
 Read this when you have read a run's results and leave them for the people
 and agents who come later, or want to leave a word for the person who opens
 the Web UI next.
 
-## Run notes
+## Notes
 
 Start each run or retry with `--note "why this run"`, such as what you
 changed and what you expect. When you have read the results, add what they
-showed: `rotari note RUN_ID "what you concluded"`, or
-`rotari note ATTEMPT_ID "..."` for one job.
+showed: `rotari notes add --page RUN_ID "what you concluded"`, or
+`--page ATTEMPT_ID` for one job.
+
+What spans several runs goes on the project's page, with a title:
+`rotari notes add -p PROJECT --title "LR sweep" "..."`. Keep one such note
+current rather than adding another each time: `rotari notes update ID "..."`
+replaces its text and keeps what it said before, `rotari notes append ID
+"..."` adds a line, and `rotari notes list` shows the IDs. Read a note with
+`rotari notes show ID` before you replace it, since someone may have edited
+it. In the Web UI, each page's **Notes** button opens its notes.
 
 In the concluding run note, gather the results you read (metrics, output
 files) into a Markdown table with one row per job name, passed as one

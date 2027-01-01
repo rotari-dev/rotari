@@ -663,33 +663,46 @@ The Python client intentionally leaves interactive viewers, long-running
 servers and administrative operations such as deleting history to the CLI.
 There is no background polling thread.
 
-## Adding notes
+## Notes and sticky notes
 
-`run.note(text)` adds a note to that run. The equivalent
-`project.note(run, text)` accepts a `Run` or run ID. To add a note to one
-job attempt, pass its attempt ID to `project.note()`:
+Notes are Markdown to read on a run or any other page of the Web UI
+([Notes on any page](INSPECT.md#notes-on-any-page)); sticky notes are a word
+at a glance. Both have the same methods, which return dicts:
 
 ```python
-run.note("Compare the validation scores")
+run.add_note("warmup makes lr 0.1 trainable", title="LR sweep")
 attempt_id = project.show(job, run=run)["jobs"][0]["attempt_id"]
-project.note(attempt_id, "Validation loss was 0.12")
+project.add_note("Validation loss was 0.12", page=attempt_id)
+
+saved = project.add_note("| lr | loss |\n| --- | --- |\n| 0.1 | 0.12 |", title="Results")
+note_id = saved["note"]["id"]
+project.append_note(note_id, "Batch size 64 is no better.")
+project.update_note(note_id, title="Results so far")
+project.show_note(note_id)["revisions"]
+project.remove_note(note_id)
 ```
 
-The attempt ID is available in the job details and identifies one attempt,
-not the job's reusable ID. These calls return `CommandResult`.
+| Notes | Sticky notes | |
+| --- | --- | --- |
+| `notes()` | `stickies()` | every page's notes, or `page=`'s, with their IDs |
+| `show_note(id)` | `show_sticky(id)` | one note |
+| `add_note(text)` | `add_sticky(text)` | on `page`, or else the project's page, or else the state directory's |
+| `update_note(id, text)` | `update_sticky(id, text)` | replace the text; a note keeps what it said before |
+| `append_note(id, text)` | `append_sticky(id, text)` | add a line |
+| `remove_note(id)` | `remove_sticky(id)` | take it off its page |
 
-### Sticky notes
+`page` is a page such as `project/NAME`, a `Run`, a run ID, or an attempt ID,
+which identifies one attempt, not the job's reusable ID. `run.notes()` lists
+one run's. Methods that take a note's ID look on every page of the basedir
+unless you pass `page=...`.
 
 ```python
 saved = project.add_sticky("Check the validation scores", notify=True)
-project.append_sticky(saved["note"]["id"], "Results are ready.")
 pages = project.stickies(search="validation")["pages"]
 ```
 
-These methods return dicts. `add_sticky()` defaults to the project's page
-or the home page if no project is specified. Listing and appending work
-across pages of the basedir unless you pass `page=...`. Use
-`Rotari().stickies(all_basedirs=True)` without a bound basedir to list
+Use `Rotari().stickies(all_basedirs=True)`, or `notes(all_basedirs=True)`,
+without a bound basedir to list
 notes across directories. Reading `notifications()` does not mark them read.
 
 ## Output checks and other options

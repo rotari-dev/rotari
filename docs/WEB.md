@@ -446,8 +446,10 @@ the [FAQ](FAQ.md#is-rotari-web-safe-to-expose-beyond-127001).
 - **Config:** see [Configuration](CONFIGURATION.md).
 - **Notifications:** see
   [Notifications](NOTIFICATIONS.md#browser-notifications).
+- **Notes:** Markdown to read on a page, such as what a sweep showed. See
+  [Notes and stickies](#notes-and-stickies).
 - **Stickies:** notes on a page, kept in the state directory, so every browser
-  sees them. They are separate from run notes and change nothing about runs. A
+  sees them. They are separate from [notes](#notes-and-stickies) and change nothing about runs. A
   read-only server cannot change them, and a static export has none.
   Each note shows when it was last updated: when its text or colour last
   changed, not when it was moved or resized.
@@ -469,11 +471,11 @@ the [FAQ](FAQ.md#is-rotari-web-safe-to-expose-beyond-127001).
   stickies add -p NAME "TEXT"` puts one on a project's page (`--page` picks
   any page; with neither, the state directory's All projects page), so an agent or a script can leave
   a word for whoever opens it. `rotari stickies append ID "TEXT"` adds a line
-  to a note; `rotari stickies list` shows each note's ID (`--page` picks the
-  page when the ID is on more than one). With `--json`, `add` and `append`
+  to a note, `update ID "TEXT"` replaces its text, `show ID` prints it, and
+  `remove ID` deletes it; `rotari stickies list` shows each note's ID (`--page` picks the
+  page when the ID is on more than one). With `--json`, they
   print the note as saved, with its ID. An agent connected to the resident
-  MCP listener uses the `stickies_list`, `stickies_add`, and
-  `stickies_append` tools ([MCP](MCP.md#cli-tools)).
+  MCP listener uses the `stickies_*` tools ([MCP](MCP.md#cli-tools)).
   A note put or changed while the page is open shows up there within about
   10 seconds, once the page has nothing of its own left to save, or with the
   page's next save; saving the page never drops it, and moving a note does
@@ -779,6 +781,28 @@ end its shells and ask first when anything runs in them; without a terminal,
 Signing out, stopping `rotari web`, or restarting the host ends every shell. For
 work that must survive signing out or a stopped server, use `rotari run`, or
 `tmux` inside the shell.
+
+## Notes and stickies
+
+Both are left on a page of the Web UI, by people or by agents, for whoever
+reads it next. A **sticky** is a word seen at a glance, pinned over the page; a
+**note** is Markdown to read, such as a table of results.
+
+**Notes** in the top bar counts the page's notes and opens them. There you can
+add, edit, and remove them, read what a note said before (**History**), and
+search the notes on other pages of the state directory, each a link to its
+page. A note is at most 4000 characters; raw HTML in it is shown as text, and
+links open only HTTP(S) addresses. A run's page also shows the run's notes at
+its top and in its report.
+
+Anyone who can change runs in the Web UI can change any note; a read-only
+server only shows them. A static export has the notes of its runs, and no
+Notes button. A change made elsewhere shows up within about 10 seconds.
+
+`rotari notes` and `rotari stickies` do the same from the command line, with
+the same subcommands (`list`, `show`, `add`, `update`, `append`, `remove`) and
+the same `--page`: see [Notes on any page](INSPECT.md#notes-on-any-page).
+Agents use the matching [MCP tools](MCP.md).
 
 ## Artifacts
 

@@ -36,11 +36,11 @@ func TestRunReportRecordsSourcesNotesAndJobTable(t *testing.T) {
 	run := web.Run{
 		RunSummary: model.RunSummary{RunID: "run-1", Status: "failed", ExitCode: 1},
 		Sources:    []model.SourceRevision{{VCS: "git", Root: "/work/repo", CommitID: "b32d3ad88f5c0000"}},
-		Notes: []model.RunNote{
-			{At: "2026-10-10T11:20:19Z", Text: "Sweep **LR** with\n- warmup on"},
-			{At: "2026-10-10T11:21:00Z", JobID: "a", AttemptID: "att-a-1", Text: "diverged at step 12"},
-			{At: "2026-10-10T11:22:00Z", JobID: "a", AttemptID: "att-a-0", Text: "first try ran out of memory"},
-			{At: "2026-10-10T11:23:00Z", JobID: "b", AttemptID: "att-b-0", Text: "baseline"},
+		Notes: []model.Note{
+			{CreatedAt: "2026-10-10T11:20:19Z", Text: "Sweep **LR** with\n- warmup on"},
+			{CreatedAt: "2026-10-10T11:21:00Z", JobID: "a", AttemptID: "att-a-1", Text: "diverged at step 12"},
+			{CreatedAt: "2026-10-10T11:22:00Z", JobID: "a", AttemptID: "att-a-0", Text: "first try ran out of memory"},
+			{CreatedAt: "2026-10-10T11:23:00Z", JobID: "b", AttemptID: "att-b-0", Text: "baseline"},
 		},
 		Jobs: []web.Job{
 			{ID: "a", Name: "train-LR0.1", AttemptID: "att-a-1", ExecutionStatus: "failed", Environment: []string{"LR=0.1", "BS=32", "SEED=7"},

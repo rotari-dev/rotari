@@ -2692,44 +2692,9 @@ CLI_SCHEMA: dict[str, Any] = {
             "positional": "[SELECTOR]",
         },
         {
-            "description": "add a note to a run or to one job attempt: why it was "
-            "made or what its result showed",
-            "flags": [
-                {
-                    "command_line_only": True,
-                    "description": "config file to use",
-                    "name": "config",
-                    "value_name": "FILE",
-                },
-                {
-                    "description": "state directory",
-                    "environment": "ROTARI_BASEDIR",
-                    "name": "basedir",
-                    "short": "b",
-                    "value_name": "DIR",
-                },
-                {
-                    "description": "project name",
-                    "environment": "ROTARI_PROJECT_NAME",
-                    "name": "project-name",
-                    "short": "p",
-                    "value_name": "NAME",
-                },
-                {
-                    "command_line_only": True,
-                    "description": "add the note to this run instead of giving a "
-                    "positional target",
-                    "name": "run-id",
-                    "short": "r",
-                    "value_name": "ID",
-                },
-            ],
-            "name": "note",
-            "positional": "[RUN_ID|ATTEMPT_ID] TEXT",
-        },
-        {
-            "description": "list the sticky notes on Web UI pages, add one for "
-            "whoever opens the page next, or add a line to one",
+            "description": "keep notes in Markdown on Web UI pages, runs, and job "
+            "attempts: why a run was made, or what its results "
+            "showed",
             "flags": [
                 {
                     "command_line_only": True,
@@ -2755,35 +2720,149 @@ CLI_SCHEMA: dict[str, Any] = {
                 {
                     "command_line_only": True,
                     "description": "the Web UI page, such as /, project/NAME, or "
-                    "project/NAME/run/RUN_ID: with list, list "
-                    "only its notes; with add, put the note on it "
-                    "(without it, the project's page when a "
-                    "project name is given, or else /); with "
-                    "append, look for the note only on it (needed "
-                    "when the ID is on more than one page)",
+                    "project/NAME/run/RUN_ID, or a run ID, or an "
+                    "attempt ID for the notes on that attempt: "
+                    "with list, only its notes; with add, where "
+                    "the note goes (without it, the project's "
+                    "page when a project name is given, or else "
+                    "/); with the others, look for the note only "
+                    "there (needed when its ID is on more than "
+                    "one page)",
                     "name": "page",
                     "value_name": "PAGE",
                 },
                 {
                     "command_line_only": True,
-                    "description": "with list, list only the notes whose text "
+                    "description": "with add and update, the note's title, one "
+                    "line; empty for none",
+                    "name": "title",
+                    "value_name": "TITLE",
+                },
+                {
+                    "command_line_only": True,
+                    "description": "with show, print what the note said at "
+                    "revision N, counted from 1, instead of now",
+                    "name": "revision",
+                    "value_name": "N",
+                },
+                {
+                    "command_line_only": True,
+                    "description": "with list, only the notes whose title or "
+                    "text contains every word of TEXT, ignoring "
+                    "case",
+                    "name": "search",
+                    "value_name": "TEXT",
+                },
+                {
+                    "command_line_only": True,
+                    "description": "with list, the notes of every known state "
+                    "directory (the registered ones and the "
+                    "default one), each under its path; cannot be "
+                    "combined with --basedir",
+                    "name": "all-basedirs",
+                },
+                {
+                    "description": "print JSON: with list, the pages and their "
+                    "notes; with the others, the note as saved "
+                    "(with remove, as it was), its page, and its "
+                    "basedir",
+                    "environment": "ROTARI_NOTES_JSON",
+                    "name": "json",
+                },
+            ],
+            "name": "notes",
+            "positional": "[TEXT | ID [TEXT]]",
+            "subcommands": [
+                {
+                    "description": "list the notes of every page, or of "
+                    "one page, read-only",
+                    "name": "list",
+                },
+                {
+                    "description": "print the note with ID; --json adds "
+                    "every earlier revision",
+                    "name": "show",
+                },
+                {
+                    "description": "put a note with TEXT on a page, a run, "
+                    "or an attempt",
+                    "name": "add",
+                },
+                {
+                    "description": "replace the text, the title, or both "
+                    "of the note with ID; what it said "
+                    "stays readable with show --revision",
+                    "name": "update",
+                },
+                {
+                    "description": "add TEXT on a new line to the note with ID",
+                    "name": "append",
+                },
+                {
+                    "description": "take the note with ID off its page; "
+                    "its record stays in the notes file",
+                    "name": "remove",
+                },
+            ],
+        },
+        {
+            "description": "keep sticky notes on Web UI pages: a word for whoever "
+            "opens the page next",
+            "flags": [
+                {
+                    "command_line_only": True,
+                    "description": "config file to use",
+                    "name": "config",
+                    "value_name": "FILE",
+                },
+                {
+                    "description": "state directory",
+                    "environment": "ROTARI_BASEDIR",
+                    "name": "basedir",
+                    "short": "b",
+                    "value_name": "DIR",
+                },
+                {
+                    "description": "with add, put the note on the project's "
+                    "page, project/NAME, when --page is not given",
+                    "environment": "ROTARI_PROJECT_NAME",
+                    "name": "project-name",
+                    "short": "p",
+                    "value_name": "NAME",
+                },
+                {
+                    "command_line_only": True,
+                    "description": "the Web UI page, such as /, project/NAME, or "
+                    "project/NAME/run/RUN_ID, or a run ID or an "
+                    "attempt ID for the run's page: with list, "
+                    "only its notes; with add, where the note "
+                    "goes (without it, the project's page when a "
+                    "project name is given, or else /); with the "
+                    "others, look for the note only there (needed "
+                    "when its ID is on more than one page)",
+                    "name": "page",
+                    "value_name": "PAGE",
+                },
+                {
+                    "command_line_only": True,
+                    "description": "with list, only the notes whose text "
                     "contains every word of TEXT, ignoring case",
                     "name": "search",
                     "value_name": "TEXT",
                 },
                 {
                     "command_line_only": True,
-                    "description": "with list, list the notes of every known "
-                    "state directory (the registered ones and the "
-                    "default one), each under its path, as the "
-                    "Web UI's Stickies menu does; cannot be "
+                    "description": "with list, the notes of every known state "
+                    "directory (the registered ones and the "
+                    "default one), each under its path; cannot be "
                     "combined with --basedir",
                     "name": "all-basedirs",
                 },
                 {
-                    "description": "with list, print the pages and notes as "
-                    "JSON; with add or append, print the note as "
-                    "saved, its page, and its basedir as JSON",
+                    "description": "print JSON: with list, the pages and their "
+                    "notes; with the others, the note as saved "
+                    "(with remove, as it was), its page, and its "
+                    "basedir",
                     "environment": "ROTARI_STICKIES_JSON",
                     "name": "json",
                 },
@@ -2795,24 +2874,28 @@ CLI_SCHEMA: dict[str, Any] = {
                 },
             ],
             "name": "stickies",
-            "positional": "[TEXT | ID TEXT]",
+            "positional": "[TEXT | ID [TEXT]]",
             "subcommands": [
                 {
                     "description": "list the notes of every page, or of "
                     "one page, read-only",
                     "name": "list",
                 },
+                {"description": "print the note with ID", "name": "show"},
                 {
                     "description": "put a note with TEXT on a page, after "
                     "the notes already there",
                     "name": "add",
                 },
                 {
-                    "description": "add TEXT on a new line to the note "
-                    "with ID (list shows the IDs), on "
-                    "whichever page holds it",
+                    "description": "replace the text of the note with ID",
+                    "name": "update",
+                },
+                {
+                    "description": "add TEXT on a new line to the note with ID",
                     "name": "append",
                 },
+                {"description": "delete the note with ID", "name": "remove"},
             ],
         },
         {
@@ -4011,7 +4094,7 @@ CLI_SCHEMA: dict[str, Any] = {
                     "command_line_only": True,
                     "description": "why this run is made; recorded with the run "
                     "and shown by show and lineage; add more "
-                    "later with rotari note",
+                    "later with rotari notes add",
                     "name": "note",
                     "value_name": "TEXT",
                 },
@@ -4702,7 +4785,7 @@ CLI_SCHEMA: dict[str, Any] = {
                     "command_line_only": True,
                     "description": "why this run is made; recorded with the run "
                     "and shown by show and lineage; add more "
-                    "later with rotari note",
+                    "later with rotari notes add",
                     "name": "note",
                     "value_name": "TEXT",
                 },
@@ -5735,10 +5818,9 @@ CLI_SCHEMA: dict[str, Any] = {
                     "tools with previews; default on "
                     "stdin/stdout) or cli (add, change, run, "
                     "retry, continue, status, show, cancel, "
-                    "unlock, usage, host_report, note, "
-                    "stickies_list, stickies_add, "
-                    "stickies_append; default with --listen); not "
-                    "with --connect, --call, or --list-tools",
+                    "unlock, usage, host_report, notes_* and "
+                    "stickies_*; default with --listen); not with "
+                    "--connect, --call, or --list-tools",
                     "name": "tools",
                     "value_name": "PROFILE",
                     "values": ["agent", "cli"],
@@ -5767,10 +5849,11 @@ CLI_SCHEMA: dict[str, Any] = {
             "runs, add notes to them, and preview each change to a project "
             "before making it. cli (the default with --listen) offers add, "
             "change, run, retry, continue, status, show, cancel, unlock, "
-            "usage, host_report, note, stickies_list, stickies_add and "
-            "stickies_append, shaped like the CLI commands. Run and retry "
-            "return a new run ID at once; continue returns the interrupted "
-            "run's existing ID. A client uses the listener's tool set.\n"
+            "usage, host_report, and list, add, update, append and remove "
+            "for both notes_ and stickies_, shaped like the CLI commands. "
+            "Run and retry return a new run ID at once; continue returns "
+            "the interrupted run's existing ID. A client uses the "
+            "listener's tool set.\n"
             "\n"
             "Addresses: --listen with no value uses "
             "MASTERDIR/mcp/HOST.sock; --listen unix:/absolute/path chooses "
@@ -6845,6 +6928,13 @@ CLI_SCHEMA: dict[str, Any] = {
             "description": "Default for rotari show --wide.",
             "job": False,
             "name": "ROTARI_SHOW_WIDE",
+        },
+        {
+            "array": False,
+            "cli_default": True,
+            "description": "Default for rotari notes --json.",
+            "job": False,
+            "name": "ROTARI_NOTES_JSON",
         },
         {
             "array": False,

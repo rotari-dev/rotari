@@ -135,12 +135,18 @@ func TestMCPCLIToolsPassOnlyOptionsTheCLIDefines(t *testing.T) {
 		{"unlock", map[string]any{"run_id": "-r", "assume_stopped": true, "dry_run": true, "format": "json"}},
 		{"usage", map[string]any{"run_id": "-r", "by": []string{"project", "script"}, "since": "1d", "estimate": true, "attempts": true, "success": true, "format": "json"}},
 		{"host_report", map[string]any{"since": "1d", "all": true}},
-		{"note", map[string]any{"run_id": "-r", "text": "-t\nmore"}},
-		{"note", map[string]any{"attempt_id": "att_-a", "text": "--help", "format": "json"}},
+		{"notes_list", map[string]any{"basedir": "-b", "page": "-p", "search": "-s"}},
+		{"notes_list", map[string]any{"all_basedirs": true}},
+		{"notes_add", map[string]any{"basedir": "-b", "project": "-p", "page": "-g", "title": "-t", "text": "-t\nmore"}},
+		{"notes_update", map[string]any{"basedir": "-b", "page": "-g", "id": "-c", "title": "-t", "text": "--help"}},
+		{"notes_append", map[string]any{"basedir": "-b", "page": "-g", "id": "-c", "text": "-j1"}},
+		{"notes_remove", map[string]any{"basedir": "-b", "page": "-g", "id": "-c"}},
 		{"stickies_list", map[string]any{"basedir": "-b", "page": "-p", "search": "-s"}},
 		{"stickies_list", map[string]any{"all_basedirs": true}},
 		{"stickies_add", map[string]any{"basedir": "-b", "project": "-p", "page": "-g", "notify": true, "text": "--help"}},
+		{"stickies_update", map[string]any{"basedir": "-b", "page": "-g", "id": "-c", "text": "--help"}},
 		{"stickies_append", map[string]any{"basedir": "-b", "page": "-g", "id": "-c", "text": "-j1"}},
+		{"stickies_remove", map[string]any{"basedir": "-b", "page": "-g", "id": "-c"}},
 	}
 	tools, err := client.ListTools(ctx, nil)
 	if err != nil {
@@ -175,8 +181,8 @@ func TestMCPCLIToolsPassOnlyOptionsTheCLIDefines(t *testing.T) {
 	for _, call := range calls {
 		arguments := map[string]any{}
 		for key, value := range common {
-			// The sticky-note tools take only the inputs they list.
-			if (!strings.HasPrefix(call.tool, "stickies_") || key == "cwd") &&
+			// The notes and sticky-note tools take only the inputs they list.
+			if (!strings.HasPrefix(call.tool, "stickies_") && !strings.HasPrefix(call.tool, "notes_") || key == "cwd") &&
 				(call.tool != "change" || key != "format") {
 				arguments[key] = value
 			}

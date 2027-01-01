@@ -68,7 +68,7 @@ A project that runs on a schedule also has `workflow.yaml`, its
 Each run records its own command snapshot, success/failure status, logs, and
 metadata. The run empties the queue when it starts, and when it finishes, the
 runner updates the project state and leaves the completed run immutable,
-except for notes that `rotari note` appends, which makes retry loops and inspection easy to
+except for notes that `rotari notes` appends, which makes retry loops and inspection easy to
 reason about without losing the earlier outcome.
 
 ```mermaid

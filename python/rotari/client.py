@@ -43,11 +43,13 @@ _JOB_VARIABLES = {
 }
 _NEW_WORK_COMMANDS = {"add", "run"}
 _TARGET_OPTIONS = {"--run-id", "--job-id", "--queue"}
+_PAGE_NOTE_COMMANDS = {"notes", "stickies"}
 _JSON_COMMANDS = {
     "check",
     "info",
     "jobs",
     "lineage",
+    "notes",
     "notifications",
     "runs",
     "show",
@@ -169,8 +171,6 @@ def _python_option_name(command: str, name: str) -> str:
 
 def _include_signature_flag(command: str, flag: Mapping[str, object]) -> bool:
     if flag["name"] in {"basedir", "project-name"}:
-        return False
-    if command == "note" and flag["name"] in {"config", "run-id"}:
         return False
     if command == "jobs" and flag["name"] in {"format", "wide"}:
         return False
@@ -469,8 +469,16 @@ class Run(CommandResult):
     def cancel(self, *, wait: bool = False) -> CommandResult:
         return self._project().cancel(self, wait=wait)
 
-    def note(self, text: str) -> CommandResult:
-        return self._project().note(self, text)
+    def notes(self, *, search: str | None = None) -> list[dict[str, object]]:
+        """Return the notes on the run and its attempts, last updated first."""
+
+        pages = self._project().notes(page=self, search=search)["pages"]
+        return pages[0]["notes"] if pages else []
+
+    def add_note(self, text: str, *, title: str | None = None) -> dict[str, object]:
+        """Add a Markdown note to the run."""
+
+        return self._project().add_note(text, page=self, title=title)
 
     def _project(self) -> Rotari:
         if self._client is None:
@@ -541,8 +549,8 @@ class Rotari:
 
         if not arguments:
             raise ValueError("a rotari subcommand is required")
-        # Sticky commands parse flags only after list/add/append.
-        start = 2 if arguments[0] == "stickies" else 1
+        # Note and sticky commands parse flags only after their verb.
+        start = 2 if arguments[0] in _PAGE_NOTE_COMMANDS else 1
         argv = [
             self.executable,
             *arguments[:start],
@@ -1026,48 +1034,174 @@ class Rotari:
             return self._json_object("lineage", options)
         return self._json_rows("lineage", options)
 
+    def notes(
+        self,
+        *,
+        page: Run | str | None = None,
+        search: str | None = None,
+        all_basedirs: bool = False,
+        config: str | None = None,
+    ) -> dict[str, object]:
+        """List notes by page, optionally across all basedirs.
+
+        Here and in the methods below, ``page`` is a page such as
+        ``"project/NAME"``, a run, a run ID, or an attempt ID.
+        """
+
+        return self._page_note(
+            "notes",
+            "list",
+            page=page,
+            search=search,
+            all_basedirs=all_basedirs,
+            config=config,
+        )
+
+    def show_note(
+        self, note_id: str, *, page: Run | str | None = None, config: str | None = None
+    ) -> dict[str, object]:
+        """Return a note with every revision of its title and text."""
+
+        return self._page_note("notes", "show", note_id, page=page, config=config)
+
+    def add_note(
+        self,
+        text: str,
+        *,
+        page: Run | str | None = None,
+        title: str | None = None,
+        config: str | None = None,
+    ) -> dict[str, object]:
+        """Add a Markdown note, by default to the project's page."""
+
+        return self._page_note(
+            "notes", "add", text, page=page, title=title, config=config
+        )
+
+    def update_note(
+        self,
+        note_id: str,
+        text: str | None = None,
+        *,
+        title: str | None = None,
+        page: Run | str | None = None,
+        config: str | None = None,
+    ) -> dict[str, object]:
+        """Replace a note's text, title, or both; the old revision is kept."""
+
+        if text is None and title is None:
+            raise ValueError("text or title is required")
+        words = (note_id,) if text is None else (note_id, text)
+        return self._page_note(
+            "notes", "update", *words, page=page, title=title, config=config
+        )
+
+    def append_note(
+        self,
+        note_id: str,
+        text: str,
+        *,
+        page: Run | str | None = None,
+        config: str | None = None,
+    ) -> dict[str, object]:
+        """Append a line to a note and return the updated note."""
+
+        return self._page_note(
+            "notes", "append", note_id, text, page=page, config=config
+        )
+
+    def remove_note(
+        self, note_id: str, *, page: Run | str | None = None, config: str | None = None
+    ) -> dict[str, object]:
+        """Take a note off its page and return it as it was."""
+
+        return self._page_note("notes", "remove", note_id, page=page, config=config)
+
     def stickies(
         self,
         *,
-        page: str | None = None,
+        page: Run | str | None = None,
         search: str | None = None,
         all_basedirs: bool = False,
         config: str | None = None,
     ) -> dict[str, object]:
         """List sticky notes by page, optionally across all basedirs."""
 
-        return self._sticky(
-            "list", page=page, search=search, all_basedirs=all_basedirs, config=config
+        return self._page_note(
+            "stickies",
+            "list",
+            page=page,
+            search=search,
+            all_basedirs=all_basedirs,
+            config=config,
         )
+
+    def show_sticky(
+        self, note_id: str, *, page: Run | str | None = None, config: str | None = None
+    ) -> dict[str, object]:
+        """Return a sticky note and its location."""
+
+        return self._page_note("stickies", "show", note_id, page=page, config=config)
 
     def add_sticky(
         self,
         text: str,
         *,
-        page: str | None = None,
+        page: Run | str | None = None,
         notify: bool = False,
         config: str | None = None,
     ) -> dict[str, object]:
         """Add a sticky note and return the saved note and its location."""
 
-        return self._sticky("add", "--", text, page=page, notify=notify, config=config)
+        return self._page_note(
+            "stickies", "add", text, page=page, notify=notify, config=config
+        )
+
+    def update_sticky(
+        self,
+        note_id: str,
+        text: str,
+        *,
+        page: Run | str | None = None,
+        config: str | None = None,
+    ) -> dict[str, object]:
+        """Replace a sticky note's text and return the updated note."""
+
+        return self._page_note(
+            "stickies", "update", note_id, text, page=page, config=config
+        )
 
     def append_sticky(
         self,
         note_id: str,
         text: str,
         *,
-        page: str | None = None,
+        page: Run | str | None = None,
         config: str | None = None,
     ) -> dict[str, object]:
         """Append a line to a sticky note and return the updated note."""
 
-        return self._sticky("append", "--", note_id, text, page=page, config=config)
+        return self._page_note(
+            "stickies", "append", note_id, text, page=page, config=config
+        )
 
-    def _sticky(self, action: str, *args: str, **options: object) -> dict[str, object]:
-        arguments = build_command_arguments("stickies", {**options, "json": True}, args)
+    def remove_sticky(
+        self, note_id: str, *, page: Run | str | None = None, config: str | None = None
+    ) -> dict[str, object]:
+        """Delete a sticky note and return it as it was."""
+
+        return self._page_note("stickies", "remove", note_id, page=page, config=config)
+
+    def _page_note(
+        self, command: str, action: str, *args: str, **options: object
+    ) -> dict[str, object]:
+        page = options.get("page")
+        if isinstance(page, Run):
+            options["page"] = page.id
+        words = ("--", *args) if args else ()
+        arguments = build_command_arguments(command, {**options, "json": True}, words)
         arguments.insert(1, action)
-        return self._decode_object(self.command(*arguments), f"stickies {action}")
+        return self._decode_object(self.command(*arguments), f"{command} {action}")
 
     def list_runs(self) -> list[Run]:
         """List the project's saved runs, the last started first."""
@@ -1357,14 +1491,6 @@ class Rotari:
 
         return self._control("cancel", target, options)
 
-    def note(self, target: Run | str, text: str) -> CommandResult:
-        """Add a note to a run, or to one job attempt given its attempt ID."""
-
-        target_id = target.id if isinstance(target, Run) else target
-        if not target_id:
-            raise ValueError("a run or attempt ID is required")
-        return self.command("note", target_id, text)
-
     def resubmit(
         self, target: Job | str | Sequence[Job | str] | None = None, **options: object
     ) -> CommandResult:
@@ -1493,7 +1619,7 @@ class Rotari:
             elif command_arguments[0] in {"add", "change"}:
                 break
         flags -= explicit_flags
-        if command_arguments[0] == "stickies" and (
+        if command_arguments[0] in _PAGE_NOTE_COMMANDS and (
             len(command_arguments) < 2 or command_arguments[1] != "add"
         ):
             flags.discard("project-name")

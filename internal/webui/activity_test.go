@@ -66,7 +66,7 @@ func TestActivityListsRunsAcrossBasedirs(t *testing.T) {
 	if err := stateinternal.WriteJSON(filepath.Join(crossing.RunsDir, "run-crossing", "context.json"), model.RunContext{CWD: "/work/train", Hostname: "node7"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := stateinternal.AppendRunNote(filepath.Join(crossing.RunsDir, "run-crossing"), model.RunNote{At: "1", Text: "beam 8\nmore"}); err != nil {
+	if err := stateinternal.AppendNoteRecord(filepath.Join(crossing.RunsDir, "run-crossing"), model.NoteRecord{At: "1", Text: "beam 8\nmore"}); err != nil {
 		t.Fatal(err)
 	}
 	writeActivityRun(t, first, "eval", "run-inside", "", day.Add(10*time.Hour), day.Add(11*time.Hour))

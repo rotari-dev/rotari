@@ -18,7 +18,7 @@ import (
 
 type statusRun struct {
 	machineRunResult
-	Notes   []model.RunNote        `json:"notes"`
+	Notes   []model.Note           `json:"notes"`
 	Sources []model.SourceRevision `json:"sources"`
 }
 

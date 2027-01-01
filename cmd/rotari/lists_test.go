@@ -227,7 +227,7 @@ func TestListsRunsJSON(t *testing.T) {
 	if err := writeJSON(filepath.Join(paths.RunsDir, "run-done", "context.json"), model.RunContext{CWD: "/work/repo", Hostname: "node7"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := state.AppendRunNote(filepath.Join(paths.RunsDir, "run-done"), model.RunNote{At: "1", Text: "baseline"}); err != nil {
+	if err := state.AppendNoteRecord(filepath.Join(paths.RunsDir, "run-done"), model.NoteRecord{At: "1", Text: "baseline"}); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.MkdirAll(filepath.Join(paths.RunsDir, "run-active"), 0o755); err != nil {

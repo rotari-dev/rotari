@@ -472,31 +472,51 @@ var cliCommandSpecs = []cliCommandSpec{
 		Positional: "[SELECTOR]",
 	},
 	{
-		Name:        "note",
-		Description: "add a note to a run or to one job attempt: why it was made or what its result showed",
-		Flags: append(commonCLIFlags(),
-			cliFlagSpec{Name: "run-id", Description: "add the note to this run instead of giving a positional target", ValueName: "ID", CommandLineOnly: true}),
-		Positional: "[RUN_ID|ATTEMPT_ID] TEXT",
-	},
-	{
-		Name:        "stickies",
-		Description: "list the sticky notes on Web UI pages, add one for whoever opens the page next, or add a line to one",
+		Name:        "notes",
+		Description: "keep notes in Markdown on Web UI pages, runs, and job attempts: why a run was made, or what its results showed",
 		Flags: []cliFlagSpec{
 			{Name: "config", Description: "config file to use", ValueName: "FILE", CommandLineOnly: true},
 			{Name: "basedir", Description: "state directory", ValueName: "DIR"},
 			{Name: "project-name", Description: "with add, put the note on the project's page, project/NAME, when --page is not given", ValueName: "NAME"},
-			{Name: "page", Description: "the Web UI page, such as /, project/NAME, or project/NAME/run/RUN_ID: with list, list only its notes; with add, put the note on it (without it, the project's page when a project name is given, or else /); with append, look for the note only on it (needed when the ID is on more than one page)", ValueName: "PAGE", CommandLineOnly: true},
-			{Name: "search", Description: "with list, list only the notes whose text contains every word of TEXT, ignoring case", ValueName: "TEXT", CommandLineOnly: true},
-			{Name: "all-basedirs", Description: "with list, list the notes of every known state directory (the registered ones and the default one), each under its path, as the Web UI's Stickies menu does; cannot be combined with --basedir", CommandLineOnly: true},
-			{Name: "json", Description: "with list, print the pages and notes as JSON; with add or append, print the note as saved, its page, and its basedir as JSON"},
+			{Name: "page", Description: "the Web UI page, such as /, project/NAME, or project/NAME/run/RUN_ID, or a run ID, or an attempt ID for the notes on that attempt: with list, only its notes; with add, where the note goes (without it, the project's page when a project name is given, or else /); with the others, look for the note only there (needed when its ID is on more than one page)", ValueName: "PAGE", CommandLineOnly: true},
+			{Name: "title", Description: "with add and update, the note's title, one line; empty for none", ValueName: "TITLE", CommandLineOnly: true},
+			{Name: "revision", Description: "with show, print what the note said at revision N, counted from 1, instead of now", ValueName: "N", CommandLineOnly: true},
+			{Name: "search", Description: "with list, only the notes whose title or text contains every word of TEXT, ignoring case", ValueName: "TEXT", CommandLineOnly: true},
+			{Name: "all-basedirs", Description: "with list, the notes of every known state directory (the registered ones and the default one), each under its path; cannot be combined with --basedir", CommandLineOnly: true},
+			{Name: "json", Description: "print JSON: with list, the pages and their notes; with the others, the note as saved (with remove, as it was), its page, and its basedir"},
+		},
+		Subcommands: []cliSubcommandSpec{
+			{Name: "list", Description: "list the notes of every page, or of one page, read-only"},
+			{Name: "show", Description: "print the note with ID; --json adds every earlier revision"},
+			{Name: "add", Description: "put a note with TEXT on a page, a run, or an attempt"},
+			{Name: "update", Description: "replace the text, the title, or both of the note with ID; what it said stays readable with show --revision"},
+			{Name: "append", Description: "add TEXT on a new line to the note with ID"},
+			{Name: "remove", Description: "take the note with ID off its page; its record stays in the notes file"},
+		},
+		Positional: "[TEXT | ID [TEXT]]",
+	},
+	{
+		Name:        "stickies",
+		Description: "keep sticky notes on Web UI pages: a word for whoever opens the page next",
+		Flags: []cliFlagSpec{
+			{Name: "config", Description: "config file to use", ValueName: "FILE", CommandLineOnly: true},
+			{Name: "basedir", Description: "state directory", ValueName: "DIR"},
+			{Name: "project-name", Description: "with add, put the note on the project's page, project/NAME, when --page is not given", ValueName: "NAME"},
+			{Name: "page", Description: "the Web UI page, such as /, project/NAME, or project/NAME/run/RUN_ID, or a run ID or an attempt ID for the run's page: with list, only its notes; with add, where the note goes (without it, the project's page when a project name is given, or else /); with the others, look for the note only there (needed when its ID is on more than one page)", ValueName: "PAGE", CommandLineOnly: true},
+			{Name: "search", Description: "with list, only the notes whose text contains every word of TEXT, ignoring case", ValueName: "TEXT", CommandLineOnly: true},
+			{Name: "all-basedirs", Description: "with list, the notes of every known state directory (the registered ones and the default one), each under its path; cannot be combined with --basedir", CommandLineOnly: true},
+			{Name: "json", Description: "print JSON: with list, the pages and their notes; with the others, the note as saved (with remove, as it was), its page, and its basedir"},
 			{Name: "notify", Description: "with add, also put the note in the Web inbox as a notification", CommandLineOnly: true},
 		},
 		Subcommands: []cliSubcommandSpec{
 			{Name: "list", Description: "list the notes of every page, or of one page, read-only"},
+			{Name: "show", Description: "print the note with ID"},
 			{Name: "add", Description: "put a note with TEXT on a page, after the notes already there"},
-			{Name: "append", Description: "add TEXT on a new line to the note with ID (list shows the IDs), on whichever page holds it"},
+			{Name: "update", Description: "replace the text of the note with ID"},
+			{Name: "append", Description: "add TEXT on a new line to the note with ID"},
+			{Name: "remove", Description: "delete the note with ID"},
 		},
-		Positional: "[TEXT | ID TEXT]",
+		Positional: "[TEXT | ID [TEXT]]",
 	},
 	{
 		Name:        "status",
@@ -700,7 +720,7 @@ var cliCommandSpecs = []cliCommandSpec{
 		Name:        "mcp",
 		Description: "serve rotari's tools over MCP on stdio or a Unix socket, or connect to a resident listener",
 		Notes: "Modes: each process runs in one mode. With neither --listen nor --connect, rotari mcp serves one MCP client on its stdin/stdout and exits when that client disconnects. --listen is the server side: it keeps running and serves many clients on a Unix socket instead of stdin/stdout; it prints where it listens and how to connect on start. --connect is the client side: it relays its stdin/stdout to a running listener, so an MCP client can start rotari mcp --connect as its stdio server. --call TOOL and --list-tools are client sides for shells and scripts: each connects as --connect does, makes one request, prints the result, and exits. --endpoint only tells the client side where the listener is; without it, the client uses the listener recorded under the master directory. Stdio servers and a listener can run at the same time as separate processes, but only one listener may serve a master directory.\n\n" +
-			"Tool sets: --tools chooses which tools a server offers. agent (the default on stdin/stdout) offers rotari_* tools that read runs, add notes to them, and preview each change to a project before making it. cli (the default with --listen) offers add, change, run, retry, continue, status, show, cancel, unlock, usage, host_report, note, stickies_list, stickies_add and stickies_append, shaped like the CLI commands. Run and retry return a new run ID at once; continue returns the interrupted run's existing ID. A client uses the listener's tool set.\n\n" +
+			"Tool sets: --tools chooses which tools a server offers. agent (the default on stdin/stdout) offers rotari_* tools that read runs, add notes to them, and preview each change to a project before making it. cli (the default with --listen) offers add, change, run, retry, continue, status, show, cancel, unlock, usage, host_report, and list, add, update, append and remove for both notes_ and stickies_, shaped like the CLI commands. Run and retry return a new run ID at once; continue returns the interrupted run's existing ID. A client uses the listener's tool set.\n\n" +
 			"Addresses: --listen with no value uses MASTERDIR/mcp/HOST.sock; --listen unix:/absolute/path chooses the socket. --endpoint takes unix:/absolute/path on the listener's host, or ssh:HOST:/absolute/path from another host. TCP and HTTP are not supported, because the owner-only socket is the access control.\n\n" +
 			"--call: --arguments is the tool's arguments as a JSON object, or - to read it from stdin; --list-tools shows each tool's arguments. A cli tool's cwd defaults to the current directory, which must also exist on the listener's host. The tool's text goes to stdout, or to stderr with its exit code when the tool reports an error; --json prints its structured result. Exit status 4 means the connection ended before the tool answered, so check status before repeating a run.\n\n" +
 			"Examples, for agents whose jobs end before their runs do:\n\n" +
@@ -726,7 +746,7 @@ var cliCommandSpecs = []cliCommandSpec{
 			{Name: "arguments", Description: "with --call: the tool's arguments as a JSON object, or - to read them from stdin", ValueName: "JSON", CommandLineOnly: true},
 			{Name: "json", Description: "with --call or --list-tools: print the structured result, or the tool list, as JSON", CommandLineOnly: true},
 			{Name: "endpoint", Description: "where the client side finds the listener: unix:/absolute/path on its host, or ssh:HOST:/absolute/path from another host (TCP is not supported)", ValueName: "ENDPOINT", CommandLineOnly: true},
-			{Name: "tools", Description: "which tools a server offers: agent (rotari_* tools with previews; default on stdin/stdout) or cli (add, change, run, retry, continue, status, show, cancel, unlock, usage, host_report, note, stickies_list, stickies_add, stickies_append; default with --listen); not with --connect, --call, or --list-tools", ValueName: "PROFILE", Values: []string{"agent", "cli"}, CommandLineOnly: true},
+			{Name: "tools", Description: "which tools a server offers: agent (rotari_* tools with previews; default on stdin/stdout) or cli (add, change, run, retry, continue, status, show, cancel, unlock, usage, host_report, notes_* and stickies_*; default with --listen); not with --connect, --call, or --list-tools", ValueName: "PROFILE", Values: []string{"agent", "cli"}, CommandLineOnly: true},
 		},
 	},
 	{
@@ -864,7 +884,7 @@ func runCommandFlags(retry bool) []cliFlagSpec {
 		cliFlagSpec{Name: "to-project", Description: "start the run in this project instead, creating it if needed, from the selected jobs of the saved run (--run-id, else the latest run); all of them execute there and no result is carried", ValueName: "NAME", CommandLineOnly: true},
 		cliFlagSpec{Name: "run-name", Description: "run name label", ValueName: "NAME"},
 		cliFlagSpec{Name: "actor", Description: "who starts the run, such as an agent's name; recorded with the run and shown by show, runs, lineage, and the Web Activity page", ValueName: "LABEL"},
-		cliFlagSpec{Name: "note", Description: "why this run is made; recorded with the run and shown by show and lineage; add more later with rotari note", ValueName: "TEXT", CommandLineOnly: true},
+		cliFlagSpec{Name: "note", Description: "why this run is made; recorded with the run and shown by show and lineage; add more later with rotari notes add", ValueName: "TEXT", CommandLineOnly: true},
 		cliFlagSpec{Name: "local-concurrency", Description: "most local jobs running at once; 0 or unset: no limit", ValueName: "N"},
 		cliFlagSpec{Name: "batch-concurrency", Description: "most jobs submitted at once to each other executor (SSH, Slurm, PBS, LSF, SGE, HTCondor) without its own --<executor>-concurrency; 0 or unset: no limit", ValueName: "N"},
 		cliFlagSpec{Name: "total-concurrency", Description: "most of the run's jobs running or submitted at once, on every executor; 0 or unset: no limit; to count the jobs of every run of a project, basedir, or masterdir, set total in the config table [concurrency.project], [concurrency.basedir], or [concurrency.global]", ValueName: "N"},
@@ -957,8 +977,8 @@ func printUnknownSubcommand(name, input string) int {
 	if len(subcommands) > 0 {
 		printErrorf("available commands: %s", strings.Join(subcommands, ", "))
 	}
-	if name == "stickies" && input == "--json" {
-		printError("use 'rotari stickies list --json'")
+	if (name == "stickies" || name == "notes") && input == "--json" {
+		printErrorf("use 'rotari %s list --json'", name)
 	}
 	return 1
 }

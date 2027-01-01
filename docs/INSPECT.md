@@ -17,8 +17,8 @@ Choose a command by what you want to see:
 | Trace execution history or compare runs | `lineage` |
 | Read all runs in this state directory, including old and interrupted runs | `status --json` |
 
-Use `-r/--run-id` to name a run, for example `rotari status -r RUN_ID`,
-`rotari note -r RUN_ID "first trial"`, or
+Use `-r/--run-id` to name a run (`--page` for `notes`), for example `rotari status -r RUN_ID`,
+`rotari notes add --page RUN_ID "first trial"`, or
 `rotari lineage -r FIRST_RUN_ID -r SECOND_RUN_ID`. For `lineage`, use
 either repeated options or positional IDs, not both.
 
@@ -1271,13 +1271,13 @@ add conclusions after:
 
 ```sh
 rotari run -p sweep --note "lr 0.1 with one epoch of warmup"
-rotari note RUN_ID "warmup makes lr 0.1 trainable; best is bs 48"
-rotari note ATTEMPT_ID "NaN at step 12: the learning rate, not a bug"
+rotari notes add --page RUN_ID "warmup makes lr 0.1 trainable; best is bs 48"
+rotari notes add --page ATTEMPT_ID "NaN at step 12: the learning rate, not a bug"
 ```
 
 `retry --note` works as `run --note` does, and a `--dry-run` preview shows
 the note without recording it. A note on an attempt belongs to that job.
-Notes are only ever added; they never change a run's results. `show` for a
+Notes never change a run's results. `show` for a
 run lists its notes, `show -j` the job's, and `lineage RUN_ID` and
 `lineage RUN_A RUN_B` each run's. On the Web run page, the `Report` button
 shows the run's notes, rendered as Markdown, in the run report (see "JSON and
@@ -1289,6 +1289,34 @@ The run history,
 `lineage -p PROJECT`, shows
 each run's first note in its `NOTE` column, and in its `CODE` column whether
 the code changed since the run before (see below).
+
+### Notes on any page
+
+A note can be on every page of the Web UI, not only a run's. `--page` takes a
+run ID, an attempt ID, or a page: `/` for the state directory's All projects
+page, `project/NAME`, or `project/NAME/run/RUN_ID`. Without it, a note goes on
+the page of the project given with `-p`, or on `/`.
+
+```sh
+rotari notes add -p sweep --title "LR sweep" "$(cat results.md)"
+rotari notes list                      # every page's, with their IDs
+rotari notes append ID "bs 64 is no better"
+rotari notes update ID "$(cat results.md)"
+rotari notes show ID --revision 1      # what it said at first
+rotari notes remove ID
+```
+
+`update`, `append`, `show`, and `remove` find the note by its ID on whichever
+page of the state directory has it. Updating a note keeps what it said before
+as an earlier revision; removing one takes it off its page for good, though
+the text stays in the file it was kept in. A run's notes are in the run's
+directory and go with it; all others are in the state directory's
+`notes.jsonl`. Notes hold up to 4000 characters of Markdown.
+
+In the Web UI, **Notes** in the top bar counts the notes on the page you are
+on and opens them, to read, add, edit, or remove, with their earlier
+revisions and a search of the notes on other pages. See
+[Notes and stickies](WEB.md#notes-and-stickies) for when to use which.
 
 ### Which code a run executed
 

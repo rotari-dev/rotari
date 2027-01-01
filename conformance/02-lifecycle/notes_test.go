@@ -45,9 +45,12 @@ func TestRunNotes(t *testing.T) {
 	if attempt == "" {
 		t.Fatalf("no attempt for task 1 in %+v", shown.Summary.Results)
 	}
-	e.MustRotari("note", attempt, "exit", "1", "is", "expected")
-	e.MustRotari("note", first, "both tasks fail on purpose")
-	for _, bad := range [][]string{{"note", first, "  "}, {"note", "20990101-000000-ffffffff", "x"}, {"note", first}} {
+	e.MustRotari("notes", "add", "--page", attempt, "exit", "1", "is", "expected")
+	e.MustRotari("notes", "add", "--page", first, "both tasks fail on purpose")
+	for _, bad := range [][]string{
+		{"notes", "add", "--page", first, "  "}, {"notes", "add", "--page", "20990101-000000-ffffffff", "x"},
+		{"notes", "add", "--page", first}, {"note", first, "x"},
+	} {
 		if r := e.Rotari(bad...); r.Code == 0 {
 			t.Errorf("%v succeeded: %s", bad, r)
 		}

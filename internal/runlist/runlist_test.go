@@ -349,12 +349,12 @@ func TestReadDetails(t *testing.T) {
 	}}); err != nil {
 		t.Fatal(err)
 	}
-	for _, note := range []model.RunNote{
+	for _, note := range []model.NoteRecord{
 		{At: "1", JobID: "job-1", Text: "a job's note"},
 		{At: "2", Text: "Raise the beam\nto 8"},
 		{At: "3", Text: "second run note"},
 	} {
-		if err := state.AppendRunNote(runDir, note); err != nil {
+		if err := state.AppendNoteRecord(runDir, note); err != nil {
 			t.Fatal(err)
 		}
 	}

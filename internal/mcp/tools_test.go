@@ -381,7 +381,7 @@ func TestRunToolsNameSourcesWithoutPaths(t *testing.T) {
 		}
 	}
 	runDir := filepath.Join(paths.RunsDir, f.firstRun)
-	if err := state.AppendRunNote(runDir, model.RunNote{At: "2026-01-01T00:00:00Z", Text: "data from /home/alice/data"}); err != nil {
+	if err := state.AppendNoteRecord(runDir, model.NoteRecord{At: "2026-01-01T00:00:00Z", Text: "data from /home/alice/data"}); err != nil {
 		t.Fatal(err)
 	}
 	summary, err := runSummary(f.masterDir, RunSummaryInput{RunID: f.firstRun})

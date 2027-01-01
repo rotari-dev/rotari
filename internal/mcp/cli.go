@@ -174,40 +174,6 @@ type unlockToolInput struct {
 	DryRun        bool   `json:"dry_run,omitempty" jsonschema:"change nothing; report whether unlock may recover the run, whether it would finalize or release it, and the evidence about its coordinator and jobs; call it before unlocking"`
 }
 
-type noteToolInput struct {
-	cliCommonInput
-	RunID     string `json:"run_id,omitempty" jsonschema:"exact run ID to add the note to; give this or attempt_id"`
-	AttemptID string `json:"attempt_id,omitempty" jsonschema:"exact attempt ID (att_...) to add the note to one job's attempt; give this or run_id"`
-	Text      string `json:"text" jsonschema:"the note, kept as given (newlines too) and shown by show and lineage; Markdown in reports"`
-}
-
-// The sticky-note tools always return JSON, which holds the IDs that
-// stickies_append needs, so their inputs have no format or max_lines.
-type stickiesListToolInput struct {
-	CWD         string `json:"cwd" jsonschema:"absolute working directory on the MCP server host"`
-	BaseDir     string `json:"basedir,omitempty" jsonschema:"state directory on the MCP server host; not with all_basedirs"`
-	Page        string `json:"page,omitempty" jsonschema:"list only this Web UI page's notes, such as /, project/NAME, or project/NAME/run/RUN_ID"`
-	Search      string `json:"search,omitempty" jsonschema:"list only notes whose text contains every word, ignoring case"`
-	AllBaseDirs bool   `json:"all_basedirs,omitempty" jsonschema:"list the notes of every known state directory, as the Web UI's Stickies menu does"`
-}
-
-type stickiesAddToolInput struct {
-	CWD     string `json:"cwd" jsonschema:"absolute working directory on the MCP server host"`
-	BaseDir string `json:"basedir,omitempty" jsonschema:"state directory on the MCP server host"`
-	Project string `json:"project,omitempty" jsonschema:"put the note on this project's page, project/NAME, when page is not given"`
-	Page    string `json:"page,omitempty" jsonschema:"the Web UI page to put the note on, such as /, project/NAME, or project/NAME/run/RUN_ID; without it and project, /"`
-	Notify  bool   `json:"notify,omitempty" jsonschema:"also put the note in the Web inbox and rotari notifications as an unread message"`
-	Text    string `json:"text" jsonschema:"the note, kept as given (newlines too); at most 4000 characters"`
-}
-
-type stickiesAppendToolInput struct {
-	CWD     string `json:"cwd" jsonschema:"absolute working directory on the MCP server host"`
-	BaseDir string `json:"basedir,omitempty" jsonschema:"state directory on the MCP server host"`
-	ID      string `json:"id" jsonschema:"the note's ID, from stickies_add or stickies_list"`
-	Page    string `json:"page,omitempty" jsonschema:"look for the note only on this page; needed when the ID is on more than one page"`
-	Text    string `json:"text" jsonschema:"text to add on a new line; the note may hold at most 4000 characters"`
-}
-
 type hostReportToolInput struct {
 	cliCommonInput
 	Since string `json:"since,omitempty" jsonschema:"count attempts last seen within this window, such as 24h or 30d (default 7d)"`
@@ -243,7 +209,7 @@ type cliCall struct {
 // every call's arguments are built.
 func NewCLIServer(masterDir string, options Options) *mcpsdk.Server {
 	server := mcpsdk.NewServer(&mcpsdk.Implementation{Name: "rotari", Version: "0.1.0"}, &mcpsdk.ServerOptions{
-		Instructions: "These tools invoke rotari commands on the MCP server host, in the supplied absolute cwd. Jobs default to NONE, not the connecting shell's environment. Check environment with dry_run before starting; ask the user to declare [environment] if needed. Read add's warnings. change edits one queued job, such as its environment, timeout, or one executor option like --mem=56G: preview with dry_run, then apply with if_revision from that preview; restore_run_id replaces the next queue, and retry the edited queue without run_id. add uses the configured executor, local by default, which runs the job on this server host; pass executor slurm (with executor_options) to run it on the cluster. run has no concurrency limit unless one is set: cap it with slurm_concurrency, batch_concurrency, or local_concurrency. The same user who can connect to this socket can run arbitrary commands as that user. Run, retry and continue start asynchronously and return a run_id; inspect status or show before repeating a call whose response was lost. For an interrupted run, preview continue with dry_run before considering unlock and retry. To see why a job failed, call show with the run_id, failed_logs and tail; log output keeps its last lines. Once you have read the results, leave what you concluded with note on the run or on one attempt; for a word to whoever opens a Web UI page next, use stickies_add, and check stickies_list for notes left for you.",
+		Instructions: "These tools invoke rotari commands on the MCP server host, in the supplied absolute cwd. Jobs default to NONE, not the connecting shell's environment. Check environment with dry_run before starting; ask the user to declare [environment] if needed. Read add's warnings. change edits one queued job, such as its environment, timeout, or one executor option like --mem=56G: preview with dry_run, then apply with if_revision from that preview; restore_run_id replaces the next queue, and retry the edited queue without run_id. add uses the configured executor, local by default, which runs the job on this server host; pass executor slurm (with executor_options) to run it on the cluster. run has no concurrency limit unless one is set: cap it with slurm_concurrency, batch_concurrency, or local_concurrency. The same user who can connect to this socket can run arbitrary commands as that user. Run, retry and continue start asynchronously and return a run_id; inspect status or show before repeating a call whose response was lost. For an interrupted run, preview continue with dry_run before considering unlock and retry. To see why a job failed, call show with the run_id, failed_logs and tail; log output keeps its last lines. Once you have read the results, leave what you concluded with notes_add on the run, on one attempt, or for several runs together on the project's page; for a word to whoever opens a Web UI page next, use stickies_add, and check stickies_list for notes left for you.",
 	})
 	// arguments starts command's argv with the options every tool shares.
 	arguments := func(command string, input cliCommonInput) *cliArguments {
@@ -440,81 +406,7 @@ func NewCLIServer(masterDir string, options Options) *mcpsdk.Server {
 		args.Flag("json", input.Format == "json")
 		return run(ctx, input.cliCommonInput, cliCall{command: "unlock", args: args, mutating: !input.DryRun})
 	})
-	addCLITool(server, "note", "Add a note to a run (run_id) or to one job attempt (attempt_id), as rotari note does: what a result showed or why the run was made. Notes are appended, never replaced; show lists them. If the outcome is unknown, check show before calling again, or the note is added twice.", noteToolInput{}, func(ctx context.Context, input noteToolInput) cliCallOutput {
-		target := input.RunID
-		switch {
-		case input.RunID != "" && input.AttemptID != "":
-			return cliInputError("give run_id or attempt_id, not both")
-		case input.AttemptID != "":
-			if !strings.HasPrefix(input.AttemptID, "att_") {
-				return cliInputError("attempt_id must be an attempt ID (att_...); give a run ID as run_id")
-			}
-			target = input.AttemptID
-		case input.RunID == "":
-			return cliInputError("run_id or attempt_id is required")
-		case strings.HasPrefix(input.RunID, "att_"):
-			return cliInputError("run_id must be a run ID; give an attempt ID as attempt_id")
-		}
-		if strings.TrimSpace(input.Text) == "" {
-			return cliInputError("text must not be empty")
-		}
-		args := arguments("note", input.cliCommonInput)
-		args.Positional(target, input.Text)
-		output := run(ctx, input.cliCommonInput, cliCall{command: "note", args: args, mutating: true})
-		if result, ok := output["result"].(map[string]any); ok {
-			if input.AttemptID != "" {
-				result["attempt_id"] = input.AttemptID
-			} else {
-				result["run_id"] = input.RunID
-			}
-		}
-		if input.RunID != "" {
-			output["run_id"] = input.RunID
-		}
-		return output
-	})
-	stickiesCall := func(ctx context.Context, cwd, baseDir, subcommand string, build func(*cliArguments), mutating bool) cliCallOutput {
-		common := cliCommonInput{CWD: cwd, BaseDir: baseDir, Format: "json"}
-		args := newCLIArguments(options.CLICommand, "stickies")
-		args.Subcommand(subcommand)
-		args.Value("basedir", baseDir)
-		args.Flag("json", true)
-		build(args)
-		return run(ctx, common, cliCall{command: "stickies", args: args, mutating: mutating})
-	}
-	addCLITool(server, "stickies_list", "List the sticky notes people and agents left on Web UI pages, as rotari stickies list does, most recently updated first, with their IDs. Changes nothing.", stickiesListToolInput{}, func(ctx context.Context, input stickiesListToolInput) cliCallOutput {
-		if input.AllBaseDirs && input.BaseDir != "" {
-			return cliInputError("all_basedirs cannot be combined with basedir")
-		}
-		return stickiesCall(ctx, input.CWD, input.BaseDir, "list", func(args *cliArguments) {
-			args.Value("page", input.Page)
-			args.Value("search", input.Search)
-			args.Flag("all-basedirs", input.AllBaseDirs)
-		}, false)
-	})
-	addCLITool(server, "stickies_add", "Put a sticky note on a Web UI page for whoever opens it next, as rotari stickies add does: a question, or what to look at first. With notify, it also appears in the Web inbox. Returns the note with its ID. If the outcome is unknown, check stickies_list before calling again, or the note is added twice.", stickiesAddToolInput{}, func(ctx context.Context, input stickiesAddToolInput) cliCallOutput {
-		if strings.TrimSpace(input.Text) == "" {
-			return cliInputError("text must not be empty")
-		}
-		return stickiesCall(ctx, input.CWD, input.BaseDir, "add", func(args *cliArguments) {
-			args.Value("project-name", input.Project)
-			args.Value("page", input.Page)
-			args.Flag("notify", input.Notify)
-			args.Positional(input.Text)
-		}, true)
-	})
-	addCLITool(server, "stickies_append", "Add text on a new line to an existing sticky note, found by its ID, as rotari stickies append does; use it to follow up on a note rather than adding another. Returns the note as saved. If the outcome is unknown, check stickies_list before calling again, or the line is added twice.", stickiesAppendToolInput{}, func(ctx context.Context, input stickiesAppendToolInput) cliCallOutput {
-		if input.ID == "" {
-			return cliInputError("id is required; stickies_list shows the notes and their IDs")
-		}
-		if strings.TrimSpace(input.Text) == "" {
-			return cliInputError("text must not be empty")
-		}
-		return stickiesCall(ctx, input.CWD, input.BaseDir, "append", func(args *cliArguments) {
-			args.Value("page", input.Page)
-			args.Positional(input.ID, input.Text)
-		}, true)
-	})
+	addPageNoteCLITools(server, options.CLICommand, run)
 	addCLITool(server, "host_report", "Gather, per host, how job attempts across the known state directories (or basedir's, or project's) ended there within since (default 7d), as rotari host-report does: failures by cause, runs whose failures by node flagged the host, and node facts from rotari probe reports; what jobs saw, not the hosts' current state.", hostReportToolInput{}, func(ctx context.Context, input hostReportToolInput) cliCallOutput {
 		args := arguments("host-report", input.cliCommonInput)
 		args.Value("since", input.Since)
@@ -778,7 +670,7 @@ func invokeCLITool(ctx context.Context, invoke func(context.Context, CLIInvocati
 					output["outcome"] = "unknown"
 					output["error"] = "the run was dispatched but its run_id was not present in the bounded response; inspect status before retrying"
 				}
-			} else if (command == "add" || command == "stickies") && call.mutating {
+			} else if (command == "add" || isPageNotesCommand(command)) && call.mutating {
 				output["exit_code"] = 4
 				output["is_error"] = true
 				output["outcome"] = "unknown"
@@ -814,8 +706,6 @@ func invokeCLITool(ctx context.Context, invoke func(context.Context, CLIInvocati
 		switch {
 		case !jsonOutput && command == "cancel":
 			output["result"] = map[string]any{"message": strings.TrimSpace(result.Stdout), "accepted": result.ExitCode == 0}
-		case !jsonOutput && command == "note":
-			output["result"] = map[string]any{"message": strings.TrimSpace(result.Stdout), "added": result.ExitCode == 0}
 		case output["result"] != nil || output["outcome"] == "unknown":
 		case jsonTruncated:
 			output["exit_code"] = 1
@@ -1046,7 +936,7 @@ func cliNarrowHint(command string) string {
 		return "project, run_id, by or since"
 	case "host-report":
 		return "project, basedir or since, or format json"
-	case "stickies":
+	case "notes", "stickies":
 		return "page or search"
 	default:
 		return "project or selector; inspect the operation before retrying"
@@ -1056,8 +946,8 @@ func cliNarrowHint(command string) string {
 // cliRecheck names the tools that show whether a write whose response was
 // lost took effect.
 func cliRecheck(command string) string {
-	if command == "stickies" {
-		return "stickies_list"
+	if isPageNotesCommand(command) {
+		return command + "_list"
 	}
 	return "status or show"
 }

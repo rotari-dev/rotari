@@ -291,7 +291,7 @@ func ReadDetails(run Run) (Details, error) {
 			continue
 		}
 		if details.NoteCount == 0 {
-			details.FirstNote, _, _ = strings.Cut(note.Text, "\n")
+			details.FirstNote, _, _ = strings.Cut(note.FullText(), "\n")
 		}
 		details.NoteCount++
 	}

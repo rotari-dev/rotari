@@ -8,12 +8,11 @@ import (
 	"github.com/rotari-dev/rotari/conformance/support"
 )
 
-// TestMCPAgentNoteAddsNotesToARunAndAnAttempt checks that the agent
-// profile's rotari_note adds a note to a finished run and to one job
-// attempt of it without a preview, as rotari note does, that show and
-// rotari_run_summary report them, and that a call naming both targets is
-// refused before anything is written.
-func TestMCPAgentNoteAddsNotesToARunAndAnAttempt(t *testing.T) {
+// TestMCPAgentNotesOnARunAndAnAttempt checks that the agent profile's notes
+// tools add a note to a finished run and to one job attempt of it without a
+// preview, and change, list, and remove them, as rotari notes does, that show
+// and rotari_run_summary report them, and that a refused call writes nothing.
+func TestMCPAgentNotesOnARunAndAnAttempt(t *testing.T) {
 	covers(t, "MCP-22", "RUN-16")
 	e := support.NewEnv(t)
 	e.MustRotari("add", "-p", "p1", "--job-name", "train", "--", "true")
@@ -45,21 +44,51 @@ func TestMCPAgentNoteAddsNotesToARunAndAnAttempt(t *testing.T) {
 	}
 	attempt := shown.Summary.Results[0].AttemptID
 
-	if message := session.call("rotari_note", map[string]any{"run_id": started.RunID, "attempt_id": attempt, "text": "both"}, nil); !strings.Contains(message, "not both") {
-		t.Fatalf("note naming both targets: %q, want a refusal", message)
+	if message := session.call("rotari_notes_add", map[string]any{"basedir_ref": "no-such-ref", "page": started.RunID, "text": "refused"}, nil); message == "" {
+		t.Fatal("a note naming a run of another state directory was accepted")
 	}
-	var added struct {
-		Project   string `json:"project"`
-		RunID     string `json:"run_id"`
-		JobID     string `json:"job_id"`
-		AttemptID string `json:"attempt_id"`
+	type changed struct {
+		Page string `json:"page"`
+		Note struct {
+			ID        string `json:"id"`
+			JobID     string `json:"job_id"`
+			AttemptID string `json:"attempt_id"`
+			Text      string `json:"text"`
+			Revision  int    `json:"revision"`
+		} `json:"note"`
 	}
-	if message := session.call("rotari_note", map[string]any{"run_id": started.RunID, "text": "-lr 0.1\nconverged"}, &added); message != "" || added.Project != "p1" || added.RunID != started.RunID || added.AttemptID != "" {
-		t.Fatalf("note on the run: %q %+v", message, added)
+	var onRun, onAttempt, onPage, updated changed
+	runPage := "project/p1/run/" + started.RunID
+	if message := session.call("rotari_notes_add", map[string]any{"page": started.RunID, "text": "-lr 0.1\ndiverged?"}, &onRun); message != "" || onRun.Page != runPage || onRun.Note.ID == "" || onRun.Note.AttemptID != "" {
+		t.Fatalf("note on the run: %q %+v", message, onRun)
 	}
-	added.AttemptID = ""
-	if message := session.call("rotari_note", map[string]any{"attempt_id": attempt, "text": "train passed"}, &added); message != "" || added.RunID != started.RunID || added.AttemptID != attempt || added.JobID == "" {
-		t.Fatalf("note on the attempt: %q %+v", message, added)
+	if message := session.call("rotari_notes_update", map[string]any{"page": started.RunID, "id": onRun.Note.ID, "text": "-lr 0.1\nconverged"}, &updated); message != "" || updated.Note.Revision != 2 {
+		t.Fatalf("update of the run's note: %q %+v", message, updated)
+	}
+	if message := session.call("rotari_notes_add", map[string]any{"page": attempt, "text": "train passed"}, &onAttempt); message != "" || onAttempt.Page != runPage || onAttempt.Note.AttemptID != attempt || onAttempt.Note.JobID == "" {
+		t.Fatalf("note on the attempt: %q %+v", message, onAttempt)
+	}
+	ref := baseDirRef(t, session, "p1")
+	if message := session.call("rotari_notes_add", map[string]any{"basedir_ref": ref, "project": "p1", "text": "overview"}, &onPage); message != "" || onPage.Page != "project/p1" {
+		t.Fatalf("note on the project's page: %q %+v", message, onPage)
+	}
+	if listed := e.MustRotari("notes", "list", "--page", "project/p1").Stdout; !strings.Contains(listed, "overview") {
+		t.Errorf("rotari notes list lacks the note:\n%s", listed)
+	}
+	if message := session.call("rotari_notes_remove", map[string]any{"basedir_ref": ref, "id": onPage.Note.ID}, nil); message != "" {
+		t.Fatal(message)
+	}
+	var listed struct {
+		BaseDirs []struct {
+			Pages []struct {
+				Page  string           `json:"page"`
+				Notes []map[string]any `json:"notes"`
+			} `json:"pages"`
+		} `json:"basedirs"`
+	}
+	if message := session.call("rotari_notes_list", map[string]any{}, &listed); message != "" || len(listed.BaseDirs) != 1 ||
+		len(listed.BaseDirs[0].Pages) != 1 || listed.BaseDirs[0].Pages[0].Page != runPage || len(listed.BaseDirs[0].Pages[0].Notes) != 2 {
+		t.Fatalf("rotari_notes_list after the removal: %q %+v", message, listed)
 	}
 
 	shownText := e.MustRotari("show", "-p", "p1", "-r", started.RunID).Stdout
@@ -68,7 +97,7 @@ func TestMCPAgentNoteAddsNotesToARunAndAnAttempt(t *testing.T) {
 			t.Errorf("show does not list note text %q:\n%s", want, shownText)
 		}
 	}
-	if strings.Contains(shownText, "both") {
+	if strings.Contains(shownText, "refused") {
 		t.Errorf("show lists the refused note:\n%s", shownText)
 	}
 	var summary struct {

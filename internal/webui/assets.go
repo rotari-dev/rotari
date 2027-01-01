@@ -105,6 +105,9 @@ var webAppScheduledJS string
 //go:embed assets/web_app_home.js
 var webAppHomeJS string
 
+//go:embed assets/web_app_notes.js
+var webAppNotesJS string
+
 //go:embed assets/web_app_stickies.js
 var webAppStickiesJS string
 
@@ -272,6 +275,10 @@ func (page livePage) logoutControl() string {
 	return `<form method="post" action="/_auth/logout"><button type="submit">Sign out</button></form>`
 }
 
+// notesMenuHTML is the top bar's Notes button and the dialog it opens, which
+// web_app_notes.js brings to life; the button is hidden until then.
+const notesMenuHTML = `<button id="notes-button" type="button" aria-haspopup="dialog" hidden>Notes</button><dialog id="notes-dialog" class="notes-dialog" aria-labelledby="notes-heading"><div class="notes-head"><strong id="notes-heading">Notes</strong><span id="notes-page" class="notes-page"></span><button id="notes-add" type="button">+ New note</button><button id="notes-close" type="button">Close</button></div><p id="notes-problem" class="notes-problem" role="alert" hidden></p><div id="notes-list" class="notes-list"></div><details id="notes-others" class="notes-others"><summary>Notes on other pages</summary><input id="notes-search" type="search" placeholder="Search notes" aria-label="Search notes" autocomplete="off"><div id="notes-others-list"></div></details></dialog>`
+
 // stickiesMenuHTML is the top bar's Stickies menu, which web_app_stickies.js
 // brings to life; it is hidden until then, so a page without the script shows
 // nothing.
@@ -366,7 +373,7 @@ func composeWebPage(page livePage, executors []string, notifications bool, boots
 	basedirJSON, _ := json.Marshal(basedirs)
 	webAppJS := strings.Join([]string{
 		"const diagnosisGuidance = " + string(diagnosisGuidanceJSON) + ";",
-		webAppIDIconJS, webAppCoreJS, webAppActionsJS, webAppLogsJS, highlightJS, webAppHighlightJS, webAppPreviewsJS, webAppMarkdownJS, webAppArtifactsJS, webAppLaunchesJS, webAppTablesJS, webAppChartsJS, webAppMatrixJS, webAppGraphJS, webAppSourceGraphJS, webAppCommitLinksJS, webAppRunLinksJS, webAppNotificationsJS, webAppSearchJS, webAppActivityJS, webAppUsageJS, webAppHostsJS, webAppProbeHostsJS, webAppClustersJS, webAppScheduledQueuesJS, webAppScheduledJS, webAppHomeJS, webAppStickiesJS, webAppRecentViewsJS, webAppTooltipsJS, webAppBootstrapJS,
+		webAppIDIconJS, webAppCoreJS, webAppActionsJS, webAppLogsJS, highlightJS, webAppHighlightJS, webAppPreviewsJS, webAppMarkdownJS, webAppArtifactsJS, webAppLaunchesJS, webAppTablesJS, webAppChartsJS, webAppMatrixJS, webAppGraphJS, webAppSourceGraphJS, webAppCommitLinksJS, webAppRunLinksJS, webAppNotificationsJS, webAppSearchJS, webAppActivityJS, webAppUsageJS, webAppHostsJS, webAppProbeHostsJS, webAppClustersJS, webAppScheduledQueuesJS, webAppScheduledJS, webAppHomeJS, webAppStickiesJS, webAppNotesJS, webAppRecentViewsJS, webAppTooltipsJS, webAppBootstrapJS,
 	}, "\n")
 	// The scripts go in first, since they hold placeholders of their own. A
 	// Replacer does not search what it inserts, so a value that contains the
@@ -388,7 +395,7 @@ func composeWebPage(page livePage, executors []string, notifications bool, boots
 		"__ROTARI_NOTIFICATION_ICON__", faviconDataURL(webFaviconDarkSVG),
 		"__ROTARI_NOTIFICATION_DEFAULT__", strconv.FormatBool(notifications),
 		"__ROTARI_STATIC_BOOTSTRAP__", bootstrap,
-		"__ROTARI_STICKIES_MENU__", stickiesMenuHTML,
+		"__ROTARI_STICKIES_MENU__", notesMenuHTML+stickiesMenuHTML,
 		"__ROTARI_RECENT_VIEWS__", recentViewsHTML,
 		"__ROTARI_DEMO_BANNER__", staticDemoBanner(page.demo),
 	).Replace(template)
@@ -519,11 +526,11 @@ func jobsPage(page livePage, view jobsView) string {
 	var toolbar, stickiesMenu, recentViews, controlsScript string
 	if view.live {
 		toolbar = `<button id="launches-button" type="button" hidden>Launches</button><button id="refresh-button" type="button" data-action="reloadPage">Refresh</button>`
-		stickiesMenu = stickiesMenuHTML
+		stickiesMenu = notesMenuHTML + stickiesMenuHTML
 		recentViews = recentViewsHTML
 		// composeInfoHTML does not search the script it inserts, so the
 		// script's own placeholder is filled first.
-		controlsScript = strings.NewReplacer("__ROTARI_BASEDIRS__", jobsBasedirsJSON(view.basedirs)).Replace(jobsPageControlsJS) + "\n" + webAppStickiesJS + "\n" + webAppIDIconJS + "\n" + webAppRecentViewsJS
+		controlsScript = strings.NewReplacer("__ROTARI_BASEDIRS__", jobsBasedirsJSON(view.basedirs)).Replace(jobsPageControlsJS) + "\n" + webAppMarkdownJS + "\n" + webAppStickiesJS + "\n" + webAppNotesJS + "\n" + webAppIDIconJS + "\n" + webAppRecentViewsJS
 	}
 	var crumbs strings.Builder
 	if !view.live {

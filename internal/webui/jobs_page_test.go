@@ -213,8 +213,8 @@ async function open(search) {
         // The inbox's own polls are not the range bar's.
         if (String(url).startsWith('/api/notifications'))
           return { ok: true, json: async () => ({ entries: [], basedirs: {}, muted: { basedirs: [], projects: {} } }) };
-        // Nor are the top bar's: launching and sticky notes.
-        if (/^\/api\/(launchers|launches|stickies)/.test(String(url)))
+        // Nor are the top bar's: launching, notes, and sticky notes.
+        if (/^\/api\/(launchers|launches|notes|stickies)/.test(String(url)))
           return { ok: false, json: async () => ({}), text: async () => '' };
         fetched.push(url);
         return { ok: true, json: async () => ({ runs: [
