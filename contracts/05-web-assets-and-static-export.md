@@ -2892,7 +2892,7 @@ Reading changes nothing in a repository and starts no program its configuration 
 and git without optional locks, file system monitor, signature check, or fetching. An answer is reused for ten seconds
 while the records stay the same. The page asks again when the runs change and when the section is opened again. A static
 export has the graph as it was at the export, without the commits' titles, which are in no file of the state directory
-(`titles_omitted`). Implemented in [`sourcerev.ReadHistory`](../internal/sourcerev/history.go),
+(`titles_omitted`); the static demo keeps them. Implemented in [`sourcerev.ReadHistory`](../internal/sourcerev/history.go),
 [`web.BuildSourceRepository`](../internal/web/source_graph.go), [source_graph.go](../internal/webui/source_graph.go), and
 `web_app_source_graph.js`; covered by `TestWebSourceGraphPlacesRuns` in
 [project_sources_test.go](../conformance/05-web/project_sources_test.go), `TestWebSourceGraphInPage`,

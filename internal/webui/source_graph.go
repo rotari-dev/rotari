@@ -101,13 +101,17 @@ func (s site) serveSourceGraph(baseDir string, writer http.ResponseWriter, reque
 
 // staticSourceGraph is a project's graph for an export, without the commits'
 // titles: an export is made to be passed on, and nothing in the state
-// directory holds them. It is nil when no run recorded a source.
-func staticSourceGraph(paths stateinternal.ProjectPaths) (*webprojection.SourceGraph, error) {
+// directory holds them. The static demo, whose repository is made up, keeps
+// them. It is nil when no run recorded a source.
+func (s site) staticSourceGraph(paths stateinternal.ProjectPaths) (*webprojection.SourceGraph, error) {
 	graph, recorded, err := recordedSources(paths)
 	if err != nil || len(recorded) == 0 {
 		return nil, err
 	}
 	graph = readSourceGraph(graph, recorded)
+	if s.StaticDemo {
+		return &graph, nil
+	}
 	graph.TitlesOmitted = true
 	for _, repository := range graph.Repositories {
 		for index := range repository.Rows {

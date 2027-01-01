@@ -221,6 +221,46 @@ SCRIPT
 "${binary}" run -p artifacts --run-name "Training with artifacts" \
     --watch-dir "${workspace}/results" --expect-written 'results/eval.csv'
 
+# A model tuned over the commits of a small git repository, for the project
+# page's Source column and Source history: a baseline, three commits nobody
+# ran, a warmup that is run twice, a branch that fails, and one that gets the
+# best accuracy, whose last run has an edit that is not committed.
+tuning_dir="${work_dir}/tuning"
+mkdir -p "${tuning_dir}"
+tuning_git() {
+    # Nothing of this account's git settings, such as signing or hooks.
+    GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 git -C "${tuning_dir}" \
+        -c user.name=demo -c user.email=demo@example.invalid "$@"
+}
+# tuning_commit TITLE COMMAND commits a train.sh that runs COMMAND.
+tuning_commit() {
+    printf '# %s\n%s\n' "$1" "$2" >"${tuning_dir}/train.sh"
+    tuning_git add train.sh
+    tuning_git commit -q -m "$1"
+}
+tuning_run() {
+    "${binary}" add -p tuning --job-name train --working-directory "${tuning_dir}" sh train.sh
+    "${binary}" run -p tuning --run-name "$1" || true
+}
+tuning_git init -q
+tuning_git checkout -q -b main
+tuning_commit "Train a small baseline" 'echo "accuracy 0.81"'
+tuning_run "Baseline"
+tuning_commit "Move the data loader to its own file" 'echo "accuracy 0.81"'
+tuning_commit "Log the accuracy of every epoch" 'echo "accuracy 0.81"'
+tuning_commit "Rename the config keys" 'echo "accuracy 0.81"'
+tuning_commit "Warm up the learning rate" 'echo "accuracy 0.86"'
+tuning_run "Warmup"
+tuning_run "Warmup, again"
+tuning_git checkout -q -b large-batch
+tuning_commit "Try a batch size of 1024" 'echo "CUDA out of memory"; exit 1'
+tuning_run "Large batch"
+tuning_git checkout -q -b cosine main
+tuning_commit "Decay the learning rate by a cosine" 'echo "accuracy 0.89"'
+tuning_run "Cosine decay"
+echo 'echo "label smoothing 0.1"' >>"${tuning_dir}/train.sh"
+tuning_run "Cosine, smoothed labels"
+
 # A smoke run that catches a job writing the wrong file name, then, once the
 # job is fixed, passes and starts the real run with --then-run. The run list
 # labels both smoke runs, and their pages give each job's PASS or FAIL.
@@ -381,13 +421,15 @@ kill -9 ${demo_pids}
 wait_for_running nightly 2
 active_run_id=$(find "${state_dir}/projects/nightly/runs" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | sort | tail -n 1)
 
-# Stickies on Home, a project, and a run, the first also sent to the inbox
+# Stickies on Home, projects, and a run, the first also sent to the inbox
 # as an agent or a script would.
 shards_run_id=$(find "${state_dir}/projects/shards/runs" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | sort | tail -n 1)
 "${binary}" stickies add --page home --notify \
     "GPU nodes are down for maintenance on Friday; hold long runs until Monday."
 "${binary}" stickies add -p sweep \
     "LR=0.001 fails for every model and seed: drop it from the next sweep."
+"${binary}" stickies add -p tuning \
+    "Open Source history below the runs to see which commit each result came from."
 "${binary}" stickies add -p shards --page "project/shards/run/${shards_run_id}" \
     "Shard 5 was killed (exit 137); retry it with more memory."
 

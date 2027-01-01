@@ -2158,7 +2158,7 @@ func (s site) generateStaticWeb(outputDir string) error {
 		if pathErr != nil {
 			continue
 		}
-		if state.Queues[index].SourceGraph, err = staticSourceGraph(paths); err != nil {
+		if state.Queues[index].SourceGraph, err = s.staticSourceGraph(paths); err != nil {
 			return err
 		}
 		for _, run := range queue.Runs {
