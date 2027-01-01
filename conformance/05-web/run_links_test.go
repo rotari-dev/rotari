@@ -183,6 +183,13 @@ func TestWebLogAtALine(t *testing.T) {
 			t.Errorf("line %s = %d, %d lines from %q, index %s, before %s", test.line, got.StatusCode, len(lines), lines[0], got.Header.Get("X-Rotari-Log-Line"), got.Header.Get("X-Rotari-Log-Before"))
 		}
 	}
+	// Parts end without a newline, so the page puts one between two of them.
+	parts := strings.Split(query, "&tail=200")
+	for before, want := range map[string]string{"1": "n999\nn1000", "3": "n997\nn998"} {
+		if got := api(e, http.MethodGet, base+"/api/log?"+strings.Join(parts, "&tail=2")+"&before="+before, ""); got.Body != want {
+			t.Errorf("before %s = %q, want %q", before, got.Body, want)
+		}
+	}
 	for _, wrong := range []string{"&line=0", "&line=x", "&line=1002", "&line=5&before=0"} {
 		if got := api(e, http.MethodGet, base+"/api/log?"+query+wrong, ""); got.Status != http.StatusBadRequest {
 			t.Errorf("%s = %d", wrong, got.Status)

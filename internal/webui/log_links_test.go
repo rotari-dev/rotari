@@ -259,10 +259,10 @@ const load = (file) => {
   assert.equal(p.asked.length, before, 'an answered path was asked about again');
   assert.deepEqual(p.paths().map((path) => path.textContent), ['/w/a b.py", line 41', 'train.py:12']);
   // Older lines go before, whole.
-  p.older = 'older src/x.py:3:7\n';
+  p.older = 'older src/x.py:3:7';
   p.output().scrollTop = 0;
   await p.output().onscroll();
-  assert.equal(p.output().textContent, p.older + p.text);
+  assert.equal(p.output().textContent, p.older + '\n' + p.text);
   // More candidates than one request may have are asked in several, a very long line not at all.
   p.text = Array.from({ length: 100 }, (_, index) => 'd/f' + index).join(' ') + '\nlong/' + 'x'.repeat(5000);
   await p.window.showLog('p', 'r', 'j2', '', 'stdout', 'merge');
