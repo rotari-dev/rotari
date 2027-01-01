@@ -18,7 +18,6 @@ import shlex
 import signal
 import subprocess
 import sys
-import threading
 import time
 from collections.abc import Mapping, Sequence
 from typing import Any
@@ -128,11 +127,11 @@ def _requeued() -> bool:
 def _wait(
     tasks: Sequence[subprocess.Popen[bytes]],
     signal_after: float | None,
-    stopped: threading.Event,
+    stopped: Sequence[int],
 ) -> int:
     """Return the first failing exit code, or 0.
 
-    Signal the tasks before the time limit. End them if the job is ``stopped``, and
+    Signal the tasks before the time limit. End them once ``stopped`` has a signal, and
     also once the first one has asked for a retry: the others do not know of it.
     """
 
@@ -145,7 +144,7 @@ def _wait(
             if now >= kill_at:
                 for task in running:
                     task.kill()
-        elif stopped.is_set():
+        elif stopped:
             # submitit's tasks ignore SIGTERM.
             for task in running:
                 task.send_signal(signal.SIGINT)
@@ -163,18 +162,20 @@ def _wait(
 
 
 def run_job(settings: Mapping[str, Any]) -> int:
-    stopped = threading.Event()
+    # Not an Event: a cancel sends SIGTERM twice, to the process group and to this
+    # process, and the second would wait forever for the lock the first one holds.
+    stopped: list[int] = []
 
-    def stop(*_: object) -> None:
+    def stop(number: int, _: object) -> None:
         # Slurm ends srun's tasks itself, after giving them time for a checkpoint.
         if settings["srun"] is None:
-            stopped.set()
+            stopped.append(number)
 
     for number in (signal.SIGTERM, signal.SIGINT):
         signal.signal(number, stop)
     _link_logs(settings["folder"])
     code = _wait(_start(settings), settings["signal_after"], stopped)
-    if stopped.is_set():
+    if stopped:
         return code or 128 + signal.SIGTERM
     if _requeued():
         return REQUEUE_EXIT_CODE

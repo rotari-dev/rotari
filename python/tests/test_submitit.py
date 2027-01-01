@@ -7,6 +7,7 @@ import os
 import pathlib
 import pickle
 import shutil
+import signal
 import subprocess
 import sys
 import time
@@ -317,6 +318,33 @@ def test_tasks_end_with_their_job(executor, tmp_path, ending):
         )
     ):
         job.results()
+
+
+# A second SIGTERM arrives at every line that handling the first one runs.
+SIGNAL_TWICE = """
+import signal, sys
+from rotari import _submitit_job as job
+
+def again(*_):
+    signal.raise_signal(signal.SIGTERM)
+    return again
+
+def wait(tasks, signal_after, stopped):
+    sys.settrace(again)
+    signal.raise_signal(signal.SIGTERM)
+    sys.settrace(None)
+    return 0
+
+job._link_logs = lambda folder: None
+job._start = lambda settings: []
+job._wait = wait
+sys.exit(job.run_job({"folder": "", "srun": None, "signal_after": None}))
+"""
+
+
+def test_a_second_signal_while_stopping_does_not_hang():
+    ended = subprocess.run([sys.executable, "-c", SIGNAL_TWICE], timeout=30)
+    assert ended.returncode == 128 + signal.SIGTERM
 
 
 def test_checkpoint_of_a_job_with_two_tasks(executor, project, tmp_path):

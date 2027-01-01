@@ -26,7 +26,10 @@ Tests that need Chrome are skipped here, so CI is the first place they run.
 - It reads the public API without signing in, so it sees conclusions and not
   logs. Say that a test passed only by inference: the `go` job of Go CI sets
   `ROTARI_REQUIRE_BROWSER_TESTS`, so browser tests cannot skip there. To say
-  what a job printed, ask the user for the log.
+  what a job printed, read its log with `gh`, if `gh auth status` says it is
+  signed in: `gh api --allow-escape-sequences
+  repos/rotari-dev/rotari/actions/jobs/<job ID>/logs > FILE`. The job ID ends
+  the job's link. Otherwise ask the user for the log.
 - A job failing with steps that have no conclusion usually means the runner was
   lost rather than a test failing. Ask the user to look; do not guess from it.
 - It cannot start a run again. Ask the user to press **Re-run failed jobs**.
