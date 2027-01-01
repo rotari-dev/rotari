@@ -32,6 +32,11 @@ keep together with the run they came from. Show them as tabs inside one Web UI p
   others were opened from. Only the tabs move: an iframe moved in the document would load
   again. Dragging a tab out to a window of its own is not offered; **Open in a new browser
   tab** is there for that.
+- **A page in a browser tab comes in by its address** (added 2027-01-01), dropped on the bar
+  or pasted in the `+` menu. A browser does not give a page the browser tab dragged over it,
+  nor a way to adopt one with its state, so the page loads again and the browser tab stays.
+  A button on each page to send itself over (`BroadcastChannel`) was not chosen: apps would
+  not have it, and a browser may refuse to close the tab left behind.
 - **An app's tab has the app's own icon**, taken from its page, only from this server or a
   `data:` address.
 - **Tabs belong to the browser tab** (`sessionStorage`), and the address names the page,

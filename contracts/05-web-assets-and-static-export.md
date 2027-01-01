@@ -3456,6 +3456,11 @@ does. Dragging a tab, or its menu, moves it among the others without loading any
 or showing another tab; the rotari page stays first, and the order is kept with the tabs.
 A click anywhere on a tab but its `×` shows it, as does a drag released where the tab
 already was; one ended with Escape does not.
+An address dropped on the bar, or given in the `+` menu, opens as a view: a new tab goes
+where it was dropped, or last from the menu. It is whole, as the browser's address bar has
+it: a relayed port's own name (WEB-101) becomes that port's tab (WEB-103), and an address
+of `/_views/` the rotari page it names. Any other address is refused with the reason, and
+never takes this page elsewhere.
 An app's tab shows the icon its page names when that is on this
 server or a `data:` image, and otherwise, as for the Table viewer, a drawn one. Resting
 the pointer on a tab, or moving to it with the keyboard, shows a card with when it was

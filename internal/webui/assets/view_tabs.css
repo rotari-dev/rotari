@@ -234,6 +234,34 @@ body {
 .views-menu button:hover {
   background: var(--surface-2);
 }
+.views-menu-address {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.views-menu-address input {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+}
+.views-menu .views-menu-address button {
+  flex: none;
+  width: auto;
+  border: 1px solid var(--line);
+}
+.views-menu-address p {
+  flex-basis: 100%;
+  color: var(--s-bad);
+  overflow-wrap: anywhere;
+}
+.views-menu-address p:empty {
+  display: none;
+}
 .views-menu-row {
   display: flex;
   align-items: center;

@@ -296,33 +296,37 @@
   // The tab pressed, and, once it has been pulled a little, dragged to another place. The
   // pointer is captured, so that a tab's page under it does not take the drag over.
   let drag = null;
+  // dragX is where a tab, or an address from elsewhere, is over the bar.
+  let dragX = 0;
   const clearDropMark = () => {
     for (const tab of tabs)
       tab.element.classList.remove("views-drop-before", "views-drop-after");
   };
-  // dropIndex is where in tabs the dragged tab would go, for moveTab.
+  // dropIndex is where in tabs what is dragged would go, for moveTab.
   const dropIndex = () => {
     const index = tabs.findIndex((tab) => {
       if (tab.page) return false;
       const box = tab.element.getBoundingClientRect();
-      return drag.x < box.left + box.width / 2;
+      return dragX < box.left + box.width / 2;
     });
     return index < 0 ? tabs.length : index;
+  };
+  const markAt = (to) => {
+    if (tabs[to]) tabs[to].element.classList.add("views-drop-before");
+    else tabs[to - 1].element.classList.add("views-drop-after");
   };
   const markDrop = () => {
     clearDropMark();
     const index = tabs.indexOf(drag.tab);
     const to = dropIndex();
-    if (to === index || to === index + 1) return;
-    if (tabs[to]) tabs[to].element.classList.add("views-drop-before");
-    else tabs[to - 1].element.classList.add("views-drop-after");
+    if (to !== index && to !== index + 1) markAt(to);
   };
   // scrollWhileDragging brings tabs out of sight under a pointer held at an end of the bar.
   const scrollWhileDragging = () => {
     const box = strip.getBoundingClientRect();
     const before = strip.scrollLeft;
-    if (drag.x < box.left + 24) strip.scrollLeft -= 12;
-    else if (drag.x > box.right - 24) strip.scrollLeft += 12;
+    if (dragX < box.left + 24) strip.scrollLeft -= 12;
+    else if (dragX > box.right - 24) strip.scrollLeft += 12;
     if (strip.scrollLeft !== before) markDrop();
   };
   // stopDragging leaves the tabs where they are. The press is over only when released, and
@@ -345,7 +349,6 @@
       tab,
       pointer: event.pointerId,
       from: event.clientX,
-      x: event.clientX,
       moving: false,
       moved: false,
       scrolling: 0,
@@ -359,8 +362,8 @@
       drag = null;
       return;
     }
-    drag.x = event.clientX;
-    if (!drag.moved && Math.abs(drag.x - drag.from) > 5) {
+    dragX = event.clientX;
+    if (!drag.moved && Math.abs(dragX - drag.from) > 5) {
       drag.moved = drag.moving = true;
       hideCard();
       drag.tab.element.setPointerCapture(drag.pointer);
@@ -371,7 +374,7 @@
   };
   const releaseTab = (event) => {
     if (!drag || event.pointerId !== drag.pointer) return;
-    drag.x = event.clientX;
+    dragX = event.clientX;
     const { tab, moving } = drag;
     const to = dropIndex();
     const index = tabs.indexOf(tab);
@@ -570,6 +573,112 @@
     if (tab) select(tab);
     return Boolean(tab);
   };
+
+  // givenView is the view for an address the user gave, as a browser's address bar has it:
+  // of a port its own name, and of this page the rotari page in it. It is null for an
+  // address that is not this server's.
+  const givenView = (text) => {
+    if (!/^https?:\/\//i.test(text)) return null;
+    let url;
+    try {
+      url = new URL(text);
+    } catch {
+      return null;
+    }
+    const port = url.hostname.match(
+      /^p([1-9][0-9]{0,4})(?:-([0-9a-f]{16}))?\.localhost$/,
+    );
+    if (
+      port &&
+      !isStatic &&
+      url.protocol === location.protocol &&
+      url.port === location.port
+    ) {
+      // As the server writes it (portTabAddress).
+      const query = new URLSearchParams({
+        ...(port[2] && { job: port[2] }),
+        next: url.pathname + url.search + url.hash,
+        port: port[1],
+      });
+      return {
+        address: localAddress(root + "/_auth/port?" + query),
+        name: "Port " + port[1],
+      };
+    }
+    const inside =
+      url.origin === location.origin && url.pathname.startsWith(framePath)
+        ? new URLSearchParams(url.hash.slice(1)).get("page")
+        : text;
+    const address = localAddress(inside);
+    return address ? { address } : null;
+  };
+  // openGiven opens an address the user gave, a new tab before the one now at index to, or
+  // last. It returns what is wrong with the address, or "".
+  const openGiven = (text, to = tabs.length) => {
+    const view = givenView(text.trim());
+    if (!view)
+      return (
+        "Only a page of this server, " +
+        location.origin +
+        ", or a port opened from it can be a tab here. Give its whole address."
+      );
+    const count = tabs.length;
+    const has = tabs.some(
+      (tab) => !tab.page && viewKey(tab.address) === viewKey(view.address),
+    );
+    showNote("");
+    // A tab it has keeps its name.
+    openView(has ? { address: view.address } : view);
+    if (tabs.length > count) moveTab(selected, Math.max(to, 1));
+    return "";
+  };
+
+  // An address dragged from the browser's address bar, a link, or selected text. What may
+  // only be moved, such as a terminal's tab, is not one, and the browser refuses it here.
+  const bar = strip.parentElement;
+  const holdsAddress = (event) => {
+    const types = [...(event.dataTransfer?.types || [])];
+    return (
+      !types.includes("Files") &&
+      (types.includes("text/uri-list") || types.includes("text/plain"))
+    );
+  };
+  bar.addEventListener("dragover", (event) => {
+    if (!holdsAddress(event)) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = "copy";
+    hideCard();
+    dragX = event.clientX;
+    // This event repeats while the pointer rests.
+    scrollWhileDragging();
+    clearDropMark();
+    markAt(dropIndex());
+  });
+  bar.addEventListener("dragleave", (event) => {
+    if (!bar.contains(event.relatedTarget)) clearDropMark();
+  });
+  bar.addEventListener("drop", (event) => {
+    clearDropMark();
+    if (!holdsAddress(event)) return;
+    // Otherwise the browser leaves this page for the address.
+    event.preventDefault();
+    dragX = event.clientX;
+    const listed = event.dataTransfer
+      .getData("text/uri-list")
+      .split(/\r?\n/)
+      .filter((line) => line.trim() && !line.startsWith("#"));
+    const given = listed.length
+      ? listed
+      : [event.dataTransfer.getData("text/plain")];
+    let to = dropIndex();
+    let problem = "";
+    for (const address of given) {
+      const count = tabs.length;
+      problem = openGiven(address, to) || problem;
+      if (tabs.length > count) to++;
+    }
+    if (problem) showNote(problem);
+  });
 
   strip.addEventListener("keydown", (event) => {
     const index = tabs.findIndex((tab) => tab.button === event.target);
@@ -813,9 +922,35 @@
       menu.append(row);
     }
   };
+  // addressForm is the menu's field for an address to open.
+  const addressForm = () => {
+    const form = document.createElement("form");
+    form.className = "views-menu-address";
+    form.noValidate = true;
+    const field = document.createElement("input");
+    field.type = "url";
+    field.placeholder = "Paste the address of a page here";
+    field.autocomplete = "off";
+    field.setAttribute("aria-label", "Address to open in a tab");
+    const button = document.createElement("button");
+    button.type = "submit";
+    button.textContent = "Open";
+    const problem = document.createElement("p");
+    problem.id = "views-address-problem";
+    problem.setAttribute("role", "alert");
+    field.setAttribute("aria-describedby", problem.id);
+    form.append(field, button, problem);
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      problem.textContent = openGiven(field.value);
+      if (problem.textContent) field.focus();
+      else closeMenu();
+    });
+    return form;
+  };
   const showMenu = () => {
     hideCard();
-    menu.replaceChildren();
+    menu.replaceChildren(addressForm());
     const running = [...(launches || new Map()).values()].filter(
       (launch) => launch.mode === "service" && launch.state === "running",
     );
@@ -865,11 +1000,11 @@
       });
       menu.append(clear);
     }
-    if (!menu.childElementCount)
+    if (menu.childElementCount === 1)
       menuText("p", "No running apps or closed tabs.");
     menu.hidden = false;
     more.setAttribute("aria-expanded", "true");
-    (menu.querySelector("button") || more).focus();
+    menu.querySelector("input").focus();
   };
   // The menu of one tab, for a right click or the keyboard's menu key.
   let menuTab = null;

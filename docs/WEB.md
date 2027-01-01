@@ -829,6 +829,12 @@ tab leaves the others as they are.
 - **Drag a tab** to another place; Escape leaves it where it was. A tab let go
   where it was is shown, as by a click. The rotari tab stays first. A reload
   keeps the order.
+- **To bring in a page open in a browser tab**, drag its address to the bar of
+  tabs: the icon at the left of the browser's address bar, a link, or the
+  selected text of an address. Or paste the address at the top of the `+` menu.
+  The page loads again in its new tab, and the browser tab stays open. Only
+  pages of this server, and ports opened from it, can be tabs here; a browser
+  tab itself cannot be dragged in.
 - **Right-click a tab** to reload it, open it in a browser tab, stop its app, move
   it left or right, or close it, the other tabs, or those to its right.
 - **Reloading** restores the tabs; each loads again when you show it. The

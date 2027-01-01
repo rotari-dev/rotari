@@ -202,8 +202,8 @@ await withPage(cdp, base + '/_auth/login?next=' + encodeURIComponent(runPath), {
   await click('[...document.querySelectorAll(".views-close")][0]');
   await until('no views', tabs([], 0));
   await click('document.getElementById("views-more")');
-  await until('the running app in the menu', '[...document.querySelectorAll("#views-menu button")].some((item) => item.textContent === "Viewer · data")');
-  await click('[...document.querySelectorAll("#views-menu button")].find((item) => item.textContent === "Viewer · data")');
+  await until('the running app in the menu', '[...document.querySelectorAll("#views-menu > div button")].some((item) => item.textContent === "Viewer · data")');
+  await click('[...document.querySelectorAll("#views-menu > div button")].find((item) => item.textContent === "Viewer · data")');
   await until('the app from the menu', tabs(['Viewer · data'], 1));
 
   // Settings can choose browser tabs, and an address elsewhere is never opened.
@@ -216,6 +216,52 @@ await withPage(cdp, base + '/_auth/login?next=' + encodeURIComponent(runPath), {
   await page.evaluate('localStorage.removeItem("rotari-open-views")');
   for (const address of ['https://example.test/', '//example.test/', 'javascript:alert(1)', '/_views/'])
     await check('opened ' + address, 'window.rotariViews.open({ href: ' + JSON.stringify(address) + ', name: "x" }) === false');
+
+  // An address dropped on the bar opens where it was dropped, one in the menu last. Another
+  // server's is refused with the reason, and this page stays.
+  await page.evaluate('window.stayedHere = 1');
+  const drop = (data, x) => page.evaluate('(() => { const bar = document.querySelector(".views-bar"); const box = bar.getBoundingClientRect(); const data = new DataTransfer(); for (const [type, value] of Object.entries(' + JSON.stringify(data) + ')) data.setData(type, value); const send = (type) => { const event = new DragEvent(type, { bubbles: true, cancelable: true, clientX: ' + x + ', clientY: box.y + 5, dataTransfer: data }); bar.dispatchEvent(event); return event.defaultPrevented; }; const over = send("dragover"); const marked = document.querySelectorAll(".views-drop-before, .views-drop-after").length; const dropped = send("drop"); return JSON.stringify([over, marked, dropped, document.querySelectorAll(".views-drop-before, .views-drop-after").length]); })()');
+  const held = (addresses, selected) => 'JSON.stringify(JSON.parse(sessionStorage.getItem("rotari-views")).tabs.map((tab) => tab.address.replace(location.origin, ""))) === ' + JSON.stringify(JSON.stringify(addresses)) + ' && JSON.parse(sessionStorage.getItem("rotari-views")).selected === ' + selected;
+  const noteHas = (text) => '!document.getElementById("views-note").hidden && document.getElementById("views-note").textContent.includes(' + JSON.stringify(text) + ')';
+  const viewerAddress = launch + '/';
+  const took = async (what, data, x) => { const seen = await drop(data, x); if (seen !== '[true,1,true,0]') throw new Error(what + ': ' + seen); };
+  await took('a dropped link', { 'text/uri-list': '# a comment\r\n' + base + '/jobs/?view=first\r\n', 'text/plain': 'not this' }, 1);
+  await until('the dropped address first', held(['/jobs/?view=first', viewerAddress], 1));
+  await took('a dropped text', { 'text/plain': ' ' + base + '/jobs/?view=last\n' }, 1270);
+  await until('the dropped address last', held(['/jobs/?view=first', viewerAddress, '/jobs/?view=last'], 3));
+  await took('an address with a tab', { 'text/uri-list': base + '/jobs/?view=first' }, 1270);
+  await until('the tab it has', held(['/jobs/?view=first', viewerAddress, '/jobs/?view=last'], 1));
+  for (const foreign of ['https://example.test/', 'javascript:alert(1)', 'word', base + '/_views/']) {
+    await page.evaluate('document.getElementById("views-note").hidden = true');
+    await took('a foreign address', { 'text/plain': foreign }, 1270);
+    await until('the reason for ' + foreign, noteHas('Only a page of this server'));
+  }
+  await check('an address elsewhere was opened', held(['/jobs/?view=first', viewerAddress, '/jobs/?view=last'], 1));
+  await click('document.getElementById("views-more")');
+  await until('the field', 'document.activeElement === document.querySelector("#views-menu input")');
+  const give = async (address) => {
+    await page.evaluate('document.querySelector("#views-menu input").value = ' + JSON.stringify(address));
+    await click('document.querySelector(".views-menu-address button")');
+  };
+  await give('https://example.test/');
+  await until('the reason in the menu', '!document.getElementById("views-menu").hidden && document.getElementById("views-address-problem").textContent.includes("Only a page of this server")');
+  await give(base + '/_views/#page=%2Fjobs%2F%3Fview%3Dgiven');
+  await until('the page named by an address of the tabs', held(['/jobs/?view=first', viewerAddress, '/jobs/?view=last', '/jobs/?view=given'], 4) + ' && document.getElementById("views-menu").hidden && document.getElementById("views-note").hidden');
+  await click('document.getElementById("views-more")');
+  await until('the field again', 'document.activeElement === document.querySelector("#views-menu input")');
+  await give(base.replace(/\/\/[^:]*/, '//p5173.localhost') + '/a?b=1#c');
+  const portAddress = '/_auth/port?' + new URLSearchParams({ next: '/a?b=1#c', port: '5173' });
+  await until('the tab of a port', held(['/jobs/?view=first', viewerAddress, '/jobs/?view=last', '/jobs/?view=given', portAddress], 5));
+  await check('the page of tabs was left', 'window.stayedHere === 1');
+  for (let left = 4; left >= 0; left--) {
+    if (left === 1) continue;
+    await click('document.querySelectorAll(".views-close")[' + left + ']');
+    await until('a given page closed', 'document.querySelectorAll(".views-tab").length === ' + (left > 1 ? left + 1 : 2));
+  }
+  await click('document.getElementById("views-more")');
+  await until('the closed tabs', '!document.getElementById("views-menu").hidden && document.querySelector(".views-menu-clear")');
+  await click('document.querySelector(".views-menu-clear")');
+  await click('document.getElementById("views-more")');
 
   // A right click gives the actions of that tab, whichever is shown.
   const at = async (expression) => JSON.parse(await page.evaluate('(() => { const box = ' + expression + '.getBoundingClientRect(); return JSON.stringify([box.x + box.width / 2, box.y + box.height / 2]); })()'));
@@ -336,7 +382,7 @@ await withPage(cdp, base + '/_auth/login?next=' + encodeURIComponent(runPath), {
   await click('document.getElementById("views-more")');
 
   // A closed app runs on, is listed once, and can be stopped from the menu.
-  const menuItems = (labels) => 'JSON.stringify([...document.querySelectorAll("#views-menu button")].map((item) => item.textContent)) === ' + JSON.stringify(JSON.stringify(labels)) + ' && !document.getElementById("views-menu").hidden';
+  const menuItems = (labels) => 'JSON.stringify([...document.querySelectorAll("#views-menu > div button")].map((item) => item.textContent)) === ' + JSON.stringify(JSON.stringify(labels)) + ' && !document.getElementById("views-menu").hidden';
   await click('document.querySelector(".views-close")');
   await until('no views again', tabs([], 0));
   await click('document.getElementById("views-more")');
@@ -350,10 +396,10 @@ await withPage(cdp, base + '/_auth/login?next=' + encodeURIComponent(runPath), {
   await stopping;
   await until('the stopped app gone from the menu', menuItems(['data/n.txt', '×']));
   await check('a part with no running app', headings(['Reopen a closed tab']));
-  await click('document.querySelector("#views-menu button")');
+  await click('document.querySelector("#views-menu > div button")');
   await until('the table reopened', tabs(['data/n.txt'], 1));
   await click('document.getElementById("views-more")');
-  await until('an empty menu', '!document.getElementById("views-menu").hidden && document.getElementById("views-menu").textContent === "No running apps or closed tabs."');
+  await until('an empty menu', '!document.getElementById("views-menu").hidden && document.querySelector("#views-menu > p")?.textContent === "No running apps or closed tabs."');
   await click('document.getElementById("views-more")');
 
   // Closed tabs can be removed from the menu, one or all, without closing it.
@@ -371,7 +417,7 @@ await withPage(cdp, base + '/_auth/login?next=' + encodeURIComponent(runPath), {
   await click('document.querySelector(".views-menu-forget")');
   await until('one removed', removals(2));
   await click('document.querySelector(".views-menu-clear")');
-  await until('all removed', removals(0) + ' && document.getElementById("views-menu").textContent === "No running apps or closed tabs."');
+  await until('all removed', removals(0) + ' && document.querySelector("#views-menu > p")?.textContent === "No running apps or closed tabs."');
   await check('the app still runs', 'fetch("/api/launches").then((answer) => answer.json()).then((answer) => answer.launches.every((launch) => launch.state !== "running"))');
 });
 } catch (error) {
