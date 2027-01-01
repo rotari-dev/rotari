@@ -355,7 +355,7 @@ func webDefaultOffHint(flags webCommandFlags, name string) string {
 }
 
 // printWebDefaultOnNote says that the options on only by default became so in
-// webDefaultOnSince, and how to turn them off.
+// webDefaultOnSince, and how to turn them off, and ends with a blank line.
 func printWebDefaultOnNote(flags webCommandFlags) {
 	if len(flags.defaultedOn) == 0 {
 		return
@@ -370,7 +370,7 @@ func printWebDefaultOnNote(flags webCommandFlags) {
 	if len(on) > 1 {
 		verb, pronoun = "are", "them"
 	}
-	fmt.Fprintf(os.Stderr, "Note: since rotari %s, %s %s on by default. To turn %s off, pass %s, or set %s false in the environment or the global config.\n",
+	fmt.Fprintf(os.Stderr, "Note: since rotari %s, %s %s on by default.\nTo turn %s off, pass %s, or set %s false in the environment or the global config.\n\n",
 		webDefaultOnSince, strings.Join(on, " and "), verb, pronoun, strings.Join(off, " "), pronoun)
 }
 

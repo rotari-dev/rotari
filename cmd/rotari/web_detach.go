@@ -141,6 +141,9 @@ func startDetachedWeb(flags webCommandFlags, baseDir string) int {
 	}
 	fmt.Printf("rotari web listening at %s in the background (PID %d)\n", ready.URL, ready.PID)
 	printDetachedWebHelp(paths)
+	if len(flags.defaultedOn) > 0 {
+		fmt.Fprintln(os.Stderr)
+	}
 	printWebDefaultOnNote(flags)
 	if flags.allowTerminal {
 		fmt.Fprintln(os.Stderr, webIdleTimeoutLine(flags.terminal.idleLimit))
@@ -182,7 +185,7 @@ func webRequiresToken(flags webCommandFlags) bool {
 // printWebSignIn says how to sign in to the server listening at address,
 // which requires token: with a generated token, the URL that signs in with
 // it and the token itself; with a configured one, which is never printed,
-// the URL to put it in.
+// the URL to put it in. A blank line sets it off from what follows.
 func printWebSignIn(flags webCommandFlags, address, token string, generated bool) {
 	option := "Job control (on by default; --allow-control=false turns it off)"
 	// An option on only by default is not named: the user did not ask for it.
@@ -194,13 +197,14 @@ func printWebSignIn(flags webCommandFlags, address, token string, generated bool
 	}
 	base := webSignInBase(address)
 	if generated {
-		fmt.Fprintf(os.Stderr, "%s requires authentication. Open this URL to sign in:\n  %s\nor sign in with user name %q and this token as the password:\n  %s\nSet %s to keep one token across restarts.\n",
+		fmt.Fprintf(os.Stderr, "%s requires authentication. Open this URL to sign in:\n  %s\nor sign in with user name %q and this token as the password:\n  %s\n\nSet %s to keep one token across restarts.\n",
 			option, base+webui.SignInPath(token), "rotari", token, envWebAuthToken)
 		fmt.Fprintln(os.Stderr, webNoAuthHint(flags))
 	} else {
 		fmt.Fprintf(os.Stderr, "%s requires authentication. Sign in with user name %q and the configured token as the password, or open %s with the token in place of TOKEN.\n",
 			option, "rotari", base+"/_auth/login?token=TOKEN")
 	}
+	fmt.Fprintln(os.Stderr)
 }
 
 // webSignInBase is the URL of the server listening at address, given as
@@ -589,6 +593,7 @@ func noteDetachedWeb() {
 		if found {
 			fmt.Fprintf(os.Stderr, "Note: a detached rotari web is also running on this host at %s (PID %d); its shells are there, not here.\n", running.URL, running.PID)
 			printDetachedWebBinaryNote(running)
+			fmt.Fprintln(os.Stderr)
 		}
 	}
 	if err != nil && !errors.Is(err, webdetach.ErrStarting) {

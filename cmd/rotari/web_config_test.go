@@ -453,13 +453,13 @@ func TestWebStartupSaysWhatIsOnByDefault(t *testing.T) {
 			name:  "both on by default",
 			flags: webCommandFlags{allowControl: true, allowExec: true, allowTerminal: true, defaultedOn: []string{"allow-exec", "allow-terminal"}},
 			hint:  "pass --allow-control=false, which turns off --allow-exec and --allow-terminal, on by default, too.",
-			note:  "since rotari " + webDefaultOnSince + ", command launching (--allow-exec) and the Web terminal (--allow-terminal) are on by default. To turn them off, pass --allow-exec=false --allow-terminal=false",
+			note:  "since rotari " + webDefaultOnSince + ", command launching (--allow-exec) and the Web terminal (--allow-terminal) are on by default.\nTo turn them off, pass --allow-exec=false --allow-terminal=false",
 		},
 		{
 			name:  "the terminal asked for",
 			flags: webCommandFlags{allowControl: true, allowExec: true, allowTerminal: true, defaultedOn: []string{"allow-exec"}},
 			hint:  "pass --allow-control=false --allow-terminal=false, which turns off --allow-exec, on by default, too.",
-			note:  "command launching (--allow-exec) is on by default. To turn it off, pass --allow-exec=false,",
+			note:  "command launching (--allow-exec) is on by default.\nTo turn it off, pass --allow-exec=false,",
 		},
 		{
 			name:       "both given",

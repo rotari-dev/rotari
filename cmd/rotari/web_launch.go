@@ -73,6 +73,8 @@ func newWebAuthToken() (string, error) {
 	return hex.EncodeToString(raw[:]), nil
 }
 
+// printLaunchRegistry lists the launch commands, one per line, and ends with a blank
+// line.
 func printLaunchRegistry(registry launcher.Registry) {
 	names := make([]string, 0, len(registry.Commands))
 	for _, command := range registry.Commands {
@@ -85,10 +87,14 @@ func printLaunchRegistry(registry launcher.Registry) {
 		}
 		names = append(names, name)
 	}
-	fmt.Fprintf(os.Stderr, "Launching is enabled with %d command(s): %s\n", len(names), strings.Join(names, ", "))
+	fmt.Fprintf(os.Stderr, "Launching is enabled with %d command(s):\n", len(names))
+	for _, name := range names {
+		fmt.Fprintf(os.Stderr, "  %s\n", name)
+	}
 	if registry.Missing {
 		fmt.Fprintf(os.Stderr, "Register your own in %s; `rotari config --launchers` writes a template.\n", registry.Path)
 	}
+	fmt.Fprintln(os.Stderr)
 }
 
 // execAllowedHosts are the Host names accepted besides loopback names: the
