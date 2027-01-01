@@ -54,7 +54,7 @@ var guideTopics = []guideTopic{
 	{Name: "waiting", Summary: "when you wait on several runs or projects, want a long run's first failure early, or a tool-call timeout cut a wait short", Text: guideWaiting},
 	{Name: "failures", Summary: "when a run failed, the CLI exited `3` or `4`, a job is `unknown`, or a job waits in the scheduler; verifying, finding the cause, and rerunning", Text: guideFailures},
 	{Name: "experiment-design", Summary: "when you design jobs: a sweep or array, a step several jobs share, variables, and output files", Text: guideExperimentDesign},
-	{Name: "reporting", Summary: "when you have read results and leave them for people: run notes, result tables, and sticky notes", Text: guideReporting},
+	{Name: "reporting", Summary: "when you have read results and leave them for people: notes, pages of results with figures (Markdown, HTML, or an app) that open in the Web UI, and sticky notes", Text: guideReporting},
 	{Name: "manifests", Summary: "when you change many jobs at once: export a run, edit it, and import it", Text: guideManifests},
 	{Name: "notifications", Summary: "when the user wants something to happen as soon as a run ends, or you see `run.interrupted`, `run.unresponsive`, or `run.responsive`", Text: guideNotifications},
 	{Name: "short-jobs", Summary: "when you reach the cluster only through short jobs, such as from a sandbox that submits Slurm jobs; start runs through a resident `rotari mcp --listen`", Text: guideShortJobs},

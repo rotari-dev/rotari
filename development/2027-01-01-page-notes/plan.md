@@ -1,8 +1,7 @@
 # Plan: Notes on every page, as pages an agent writes
 
 Created: 2027-01-01
-Status: active. Phases 1 to 3 are implemented.
-Remaining: phase 4.
+Status: done. All four phases are implemented.
 
 Related: [sticky notes](../2026-11-18-sticky-notes/plan.md),
 [experiment reports](../2026-12-11-experiment-reports/plan.md),
@@ -107,6 +106,14 @@ Phase 3, 2027-01-02. Contract: WEB-116.
 - With `--app`, TEXT and ID come before `--`, so the MCP tools and the Python client cannot protect them with `--`; a
   value that starts with `-` gets a space first (MCP-15).
 - The agent MCP profile registers no app, since it takes no path of the host.
+
+Phase 4, 2027-01-02.
+
+- `rotari guide reporting` already said how to use notes, so the pages went into that topic rather than a new one.
+- It gives an order of forms, text, then files, then an app, since an agent told only what is possible would reach for
+  the largest.
+- Its commands were followed as written in an empty state directory. The port it first named was taken on that host and
+  its `curl` hung, so it now asks for a free one. No agent has been tried with it yet.
 
 ## Not planned
 

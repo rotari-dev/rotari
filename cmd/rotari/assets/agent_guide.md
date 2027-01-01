@@ -115,8 +115,8 @@ apply when you have not read it.
   reports what a node gives; `rotari guide failures` says what to do with
   the failures it reports.
 - Start each run or retry with `--note "why this run"`. When you have read
-  the results, record what they showed, as `rotari guide reporting`
-  describes.
+  the results, record what they showed, in a note or in pages that the user
+  opens in the Web UI, as `rotari guide reporting` describes.
 - Do not add a `[command]` section to `notifications.toml` unless the user
   asks for one: it runs a program on the coordinator's host when runs end.
   If the user wants something to happen as soon as a run ends, read

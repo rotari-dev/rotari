@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -198,6 +199,33 @@ func TestCmdGuidePrintsGuideAndTopics(t *testing.T) {
 		output.Reset()
 		if code := captureShowStdout(t, &output, func() int { return run(args) }); code != 1 || output.Len() != 0 {
 			t.Fatalf("%q exit code = %d, want 1 with nothing on stdout:\n%s", args, code, output.String())
+		}
+	}
+}
+
+// TestGuideReportingUsesOptionsNotesHas checks the options and subcommands of
+// each rotari notes and stickies command in the reporting topic, which names
+// every form a note's results can take.
+func TestGuideReportingUsesOptionsNotesHas(t *testing.T) {
+	commands := regexp.MustCompile("rotari (notes|stickies) ([a-z]+)([^`\n]*)").FindAllStringSubmatch(guideReporting, -1)
+	if len(commands) < 8 {
+		t.Fatalf("the topic has %d notes and stickies commands: %q", len(commands), commands)
+	}
+	for _, match := range commands {
+		command, _ := mcpCLICommand(match[1])
+		if !slices.Contains(command.Subcommands, match[2]) {
+			t.Errorf("%q names no subcommand of %s", match[0], match[1])
+		}
+		options, _, _ := strings.Cut(match[3], " -- ")
+		for _, option := range regexp.MustCompile("--([a-z-]+)").FindAllStringSubmatch(options, -1) {
+			if _, ok := command.Options[option[1]]; !ok {
+				t.Errorf("%q has the unknown option --%s", match[0], option[1])
+			}
+		}
+	}
+	for _, want := range []string{"--from results/", "--app explorer/ -- ", "--url URL", "ROTARI_LAUNCHER_PORT", "`warnings`"} {
+		if !strings.Contains(guideReporting, want) {
+			t.Errorf("the topic does not mention %q", want)
 		}
 	}
 }

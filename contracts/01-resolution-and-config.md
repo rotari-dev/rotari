@@ -838,7 +838,9 @@ Implemented by [internal/config/layers.go](../internal/config/layers.go),
   `short-jobs` (starting runs through `rotari mcp --listen` when an agent
   reaches the cluster only through short jobs). A topic restates the core
   facts it relies on, since it may be read without the core. Covered by
-  `TestCmdGuidePrintsGuideAndTopics`.
+  `TestCmdGuidePrintsGuideAndTopics`. `reporting` says which form results
+  take (WEB-114 to WEB-116) and how to keep one note current;
+  `TestGuideReportingUsesOptionsNotesHas` checks its commands.
 - A rule whose omission causes harm stays in the core as a short sentence
   that names the topic explaining it, so an agent that never opens the topic
   still follows it: ask before `rotari init`, do not resubmit an unknown
