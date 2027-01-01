@@ -151,13 +151,15 @@ func TestWebRunsAScheduledQueue(t *testing.T) {
 	if got := skipped.BaseDirs[0].Schedules[0]; got.RunID != held.BaseDirs[0].Schedules[0].RunID || !strings.Contains(got.Skipped, "still running") {
 		t.Errorf("skipped = %+v", got)
 	}
-	e.MustRotari("cancel", "-p", "often", "--run-id", held.BaseDirs[0].Schedules[0].RunID)
+	e.MustRotari("cancel", "-p", "often", "--run-id", held.BaseDirs[0].Schedules[0].RunID, "--wait")
 
 	// Deleting it keeps the runs.
 	if left := schedulesOf(t, e.HTTPPostJSON(first+"/api/schedules", change(e, "often", "delete", nil))); len(left.BaseDirs[0].Schedules) != 0 || left.TasksOn != 0 {
 		t.Errorf("after delete = %+v", left)
 	}
 	e.MustRotari("show", "-p", "often", round.RunID)
+	// Or the cancelled run still writes while the test's directory is removed.
+	support.WaitForSupervisors(t, e.Base)
 }
 
 // Saying what a schedule runs needs the terminal, since a queue can hold any

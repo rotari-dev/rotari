@@ -153,6 +153,21 @@ func TestManagerReusesOnlyLiveMatchingLaunches(t *testing.T) {
 	command := testCommand("sleeper", `echo started >> "$STARTS"; sleep 300`)
 	manager.config.Env = append(manager.config.Env, "STARTS="+starts)
 	request := StartRequest{Command: command, Target: target, Kind: TargetDirectory}
+	waitStarts := func(want int) {
+		t.Helper()
+		deadline := time.Now().Add(10 * time.Second)
+		for {
+			data, _ := os.ReadFile(starts)
+			got := strings.Count(string(data), "started")
+			if got == want {
+				return
+			}
+			if got > want || time.Now().After(deadline) {
+				t.Fatalf("commands started %d times, want %d", got, want)
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+	}
 
 	// Concurrent duplicate clicks spawn once.
 	var wg sync.WaitGroup
@@ -192,6 +207,10 @@ func TestManagerReusesOnlyLiveMatchingLaunches(t *testing.T) {
 		}
 	}
 
+	// 1 deduplicated + 4 distinct. One stopped before its shell wrote would
+	// never be counted.
+	waitStarts(5)
+
 	// An ended launch is never reused.
 	if _, err := manager.Stop(first); err != nil {
 		t.Fatal(err)
@@ -208,20 +227,7 @@ func TestManagerReusesOnlyLiveMatchingLaunches(t *testing.T) {
 	if err != nil || fresh.ID == first || fresh.Reused {
 		t.Fatalf("Start() after stop = %+v, %v; want a new launch", fresh, err)
 	}
-	// 1 deduplicated + 4 distinct + 1 after stop. The last one may not have
-	// written yet.
-	deadline := time.Now().Add(10 * time.Second)
-	for {
-		data, _ := os.ReadFile(starts)
-		got := strings.Count(string(data), "started")
-		if got == 6 {
-			break
-		}
-		if got > 6 || time.Now().After(deadline) {
-			t.Fatalf("commands started %d times, want 6", got)
-		}
-		time.Sleep(20 * time.Millisecond)
-	}
+	waitStarts(6)
 }
 
 func TestManagerStopEndsProcessGroup(t *testing.T) {
