@@ -18,6 +18,7 @@ import time
 import urllib.request
 
 REPO = "rotari-dev/rotari"
+# The macOS job alone can take 50 minutes, hence the default timeout.
 # Each look takes two requests, of about 60 an hour allowed without signing in.
 POLL_SECONDS = 180
 # Workflows can register late, so finished runs are looked at again before
@@ -80,7 +81,7 @@ def main():
     parser = argparse.ArgumentParser(description="Wait for a commit's CI to finish.")
     parser.add_argument("sha", help="the full commit ID, as pushed")
     parser.add_argument("--all", action="store_true", help="wait for every run, even after a job fails")
-    parser.add_argument("--timeout", type=int, default=50, help="minutes to wait (default 50)")
+    parser.add_argument("--timeout", type=int, default=75, help="minutes to wait (default 75)")
     options = parser.parse_args()
     if len(options.sha) != 40 or not all(c in "0123456789abcdef" for c in options.sha):
         parser.error("SHA must be a full commit ID: git rev-parse <revision>")

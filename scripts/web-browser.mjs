@@ -43,8 +43,51 @@ export function listStaticPages(staticDir) {
   return pages.filter(([, path]) => existsSync(join(staticDir, path)));
 }
 
-function connect(url) {
+// connect opens a protocol connection. Nothing waits on it without end: a call
+// fails after answerMs without an answer, an event wait after eventMs, and both
+// when the connection is lost, as when Chrome crashes. An answer can go missing
+// while a page navigates, and callers that retry then get to.
+function connect(url, { answerMs, eventMs }) {
   const socket = new WebSocket(url);
+  const waits = new Set();
+  let lost = "";
+  // settleWithin gives start the functions that settle its promise, and rejects
+  // it after ms or when the connection is lost.
+  const settleWithin = (ms, problem, start) => {
+    const promise = new Promise((resolve, reject) => {
+      const wait = {
+        timer: setTimeout(() => wait.fail(problem), ms),
+        end() {
+          clearTimeout(wait.timer);
+          waits.delete(wait);
+        },
+        fail(reason) {
+          wait.end();
+          reject(new Error(reason));
+        },
+      };
+      waits.add(wait);
+      start(
+        (value) => {
+          wait.end();
+          resolve(value);
+        },
+        (error) => {
+          wait.end();
+          reject(error);
+        },
+      );
+      if (lost) wait.fail(lost);
+    });
+    // An event can be waited for before the step that fails first; whoever
+    // awaits the promise still gets its error.
+    promise.catch(() => {});
+    return promise;
+  };
+  socket.addEventListener("close", () => {
+    lost = "the connection to Chrome was lost";
+    for (const wait of [...waits]) wait.fail(lost);
+  });
   let nextID = 0;
   const pending = new Map();
   const listeners = [];
@@ -61,32 +104,52 @@ function connect(url) {
     }
   });
   const send = (method, params = {}, sessionId) =>
-    new Promise((resolve, reject) => {
-      const id = ++nextID;
-      pending.set(id, { resolve, reject });
-      socket.send(JSON.stringify({ id, method, params, sessionId }));
-    });
+    settleWithin(
+      answerMs,
+      `Chrome did not answer ${method} within ${answerMs} ms`,
+      (resolve, reject) => {
+        const id = ++nextID;
+        pending.set(id, { resolve, reject });
+        socket.send(JSON.stringify({ id, method, params, sessionId }));
+      },
+    );
   const waitFor = (method, sessionId) =>
-    new Promise((resolve) => {
-      const listener = (message) => {
-        if (message.method === method && message.sessionId === sessionId) {
-          listeners.splice(listeners.indexOf(listener), 1);
-          resolve(message.params);
-        }
-      };
-      listeners.push(listener);
-    });
+    settleWithin(
+      eventMs,
+      `Chrome did not send ${method} within ${eventMs} ms`,
+      (resolve) => {
+        const listener = (message) => {
+          if (message.method === method && message.sessionId === sessionId) {
+            listeners.splice(listeners.indexOf(listener), 1);
+            resolve(message.params);
+          }
+        };
+        listeners.push(listener);
+      },
+    );
   return new Promise((resolve, reject) => {
     socket.addEventListener("open", () =>
-      resolve({ send, waitFor, close: () => socket.close() }),
+      resolve({
+        send,
+        waitFor,
+        close() {
+          // What is still waited for when the caller is done is not a failure.
+          for (const wait of [...waits]) wait.end();
+          socket.close();
+        },
+      }),
     );
     socket.addEventListener("error", reject);
   });
 }
 
 // launchChrome starts a headless Chrome and returns its protocol connection
-// and a close function that stops it.
-export async function launchChrome(chrome) {
+// and a close function that stops it. answerMs and eventMs bound the waits for an
+// answer and for an event.
+export async function launchChrome(
+  chrome,
+  { answerMs = 20_000, eventMs = 60_000 } = {},
+) {
   const profile = mkdtempSync(join(tmpdir(), "rotari-chrome-"));
   const browser = spawn(
     chrome,
@@ -118,7 +181,7 @@ export async function launchChrome(chrome) {
     address = devToolsAddress();
   }
   if (!address) throw new Error("Chrome did not open a DevTools port");
-  const cdp = await connect(address);
+  const cdp = await connect(address, { answerMs, eventMs });
   return {
     cdp,
     async close() {
@@ -204,6 +267,11 @@ export async function withPage(cdp, url, options, use) {
       return result.result.value;
     },
   };
+  const closePage = async () => {
+    await cdp.send("Target.closeTarget", { targetId });
+    await cdp.send("Target.disposeBrowserContext", { browserContextId });
+  };
+  let result;
   try {
     await page.send("Page.enable");
     await page.send("Emulation.setDeviceMetricsOverride", {
@@ -220,9 +288,14 @@ export async function withPage(cdp, url, options, use) {
     await page.send("Page.navigate", { url });
     await loaded;
     await sleep(settleMs);
-    return await use(page);
-  } finally {
-    await cdp.send("Target.closeTarget", { targetId });
-    await cdp.send("Target.disposeBrowserContext", { browserContextId });
+    result = await use(page);
+  } catch (error) {
+    // What failed first is the cause, also when the page then cannot be closed.
+    await closePage().catch((closing) => {
+      console.error("closing the page:", closing.message);
+    });
+    throw error;
   }
+  await closePage();
+  return result;
 }
