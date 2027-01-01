@@ -39,6 +39,8 @@ const made = { name: 'nightly', enabled: true, at: '02:00', from: 'exp', directo
 const listing = { enabled: true, can_edit: true, can_schedule: true, basedirs: [{ basedir, schedules: [made] }] };
 const projects = ['exp', 'nightly', 'other'].map(project_name => ({ project_name, queue: { commands: project_name === 'other' ? [] : [{ id: 'j1', command: ['true'] }] }, runs: [] }));
 const muted = { basedirs: [], projects: {} }, switched = [];
+const other = { id: 'other', path: '/other', current: false, parent: '', name: 'other' };
+let queues;
 const posts = [], alerts = [], confirms = [], errors = [];
 let refusals = [], confirmAnswer = true;
 const load = async (path) => {
@@ -56,6 +58,7 @@ const load = async (path) => {
         const answer = value => ({ ok: true, status: 200, headers: { get: () => null }, json: async () => JSON.parse(JSON.stringify(value)), text: async () => JSON.stringify(value) });
         if (url === '/api/schedules' && !init) return answer(listing);
         if (url === '/api/schedules?basedir=' + currentID + '&from=exp') return answer({ ...listing, directory: '/work' });
+        if (url === '/api/schedules?queues=1') return answer(queues);
         if (url === '/api/schedules') {
           posts.push(JSON.parse(init.body));
           const refusal = refusals.shift();
@@ -201,6 +204,57 @@ func TestSchedulingAQueue(t *testing.T) {
   await settle();
   assert.equal(row().querySelector('button'), null);
   assert.deepEqual(alerts, []);
+  assert.deepEqual(errors, []);
+`)
+}
+
+// The Scheduled page schedules a queue too: its dialog picks the state
+// directory and the project among those with queued jobs, and fills itself in
+// for the one picked.
+func TestSchedulingAQueueFromTheScheduledPage(t *testing.T) {
+	runSchedulesPage(t, `
+  queues = { ...listing, basedirs: [
+    { basedir, schedules: [made], queues: [{ project: 'broken', jobs: 0, problem: 'bad JSON' }, { project: 'exp', jobs: 1, directory: '/now' }, { project: 'tune', jobs: 2, directory: '/tune' }] },
+    { basedir: { ...basedir, id: 'empty', current: false }, schedules: [] },
+    { basedir: other, schedules: [], queues: [{ project: 'exp', jobs: 4 }] },
+  ] };
+  const window = await load('/scheduled/');
+  const document = window.document;
+  const open = async () => { document.querySelector('.queue-schedules-add').click(); await settle(); return document.querySelector('.schedule-queue-dialog'); };
+  let dialog = await open();
+  const form = dialog.querySelector('form');
+  const values = (...keys) => keys.map(key => form.elements[key].value);
+  const labels = key => [...form.elements[key].options].map(option => option.textContent);
+  assert.equal(form.elements.basedir.options.length, 2, 'a state directory with no queued job is offered');
+  assert.deepEqual(labels('project'), ['exp (1 job)', 'tune (2 jobs)']);
+  assert(dialog.textContent.includes('the queue of broken cannot be read: bad JSON'));
+  // exp was scheduled before; tune was not.
+  assert.deepEqual(values('basedir', 'project', 'name', 'directory', 'when', 'at'), [currentID, 'exp', 'nightly', '/work', 'at', '02:00']);
+  choose(form.elements.project, 'tune');
+  assert.deepEqual(values('name', 'directory'), ['', '/tune']);
+  // The same project name in another state directory is another project.
+  choose(form.elements.basedir, 'other');
+  assert.deepEqual(labels('project'), ['exp (4 jobs)']);
+  assert.deepEqual(values('project', 'name', 'directory'), ['exp', '', '']);
+  form.elements.name.value = 'often';
+  form.elements.directory.value = '/there';
+  choose(form.elements.when, 'every');
+  form.elements.interval.value = '6h';
+  // A schedule made shows in the page's table.
+  listing.basedirs.push({ basedir: other, schedules: [{ ...made, name: 'often' }] });
+  await submit(form);
+  assert.deepEqual(posts, [{ basedir: 'other', name: 'often', action: 'create', from: 'exp', directory: '/there', interval: '6h' }]);
+  assert(dialog.textContent.includes('Scheduled as often.'), dialog.textContent);
+  assert(document.querySelector('.queue-schedules-rows').textContent.includes('often'));
+  // With no queued job anywhere it says what to do first.
+  queues = listing;
+  dialog = await open();
+  assert(dialog.textContent.includes('No project has jobs in its queue'), dialog.textContent);
+  // A page that may not edit has no button.
+  listing.can_edit = false;
+  document.querySelector('.scheduled-refresh').click();
+  await settle();
+  assert.equal(document.querySelector('.queue-schedules-add'), null);
   assert.deepEqual(errors, []);
 `)
 }

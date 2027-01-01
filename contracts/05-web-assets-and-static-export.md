@@ -384,7 +384,7 @@ follow the bell of the schedule's project (WEB-106).
 `GET /api/schedules` answers every registered state directory's schedules with
 their jobs and records, `can_schedule`, and `tasks_on`, the count of tasks of
 every kind that the server runs, and with `from` and `basedir` the directory
-that project's newest run ran in, which the button suggests. `POST` changes one schedule: `create` copies
+that project's newest run ran in, which the button suggests. With `queues` each state directory also lists its projects with queued jobs: their count, and the one directory those jobs ran in before, else that of the newest run; a queue that cannot be read is listed with its `problem`. `POST` changes one schedule: `create` copies
 the queue of `from`, which stays as it is, and answers 409 with
 `X-Rotari-Schedules: exists` unless `replace` is set, and refuses a name whose
 project exists for something else; `change` sets `enabled`, which leaves the definition's file as it is, or the time, which keeps the file's comments; `delete` removes the definition and its state and keeps the project and its runs; `edit` puts the jobs back in
@@ -392,7 +392,8 @@ the empty queue of `from`. All need job control, and `create` and `edit` the
 terminal too, since a queue holds any command. `create` with `replace` drops
 comments of the definition's own only with `drop_comments`, as in WEB-96. A project's queue has a **Schedule…**
 button for `create`, and the Scheduled page lists the queues with the other
-kinds in one table. The page of a schedule's project shows it above the queue
+kinds in one table and has **Schedule a queue**, which also picks the state
+directory and the project, for `create`. The page of a schedule's project shows it above the queue
 with the same actions, and says when jobs in that queue keep rounds from
 starting; that of the project it was made from links to it. Implemented in
 [internal/queueschedule](../internal/queueschedule/),
@@ -402,10 +403,11 @@ starting; that of the project it was made from links to it. Implemented in
 [web_app_scheduled_queues.js](../internal/webui/assets/web_app_scheduled_queues.js);
 covered by `TestWebRunsAScheduledQueue`,
 `TestWebScheduleMadeAgainWaitsForItsTime`,
-`TestWebSchedulesAQueueOnlyWithTheTerminal`, and
+`TestWebSchedulesAQueueOnlyWithTheTerminal`,
+`TestWebListsTheQueuesToSchedule`, and
 `TestWebRunsAWorkflowDefinitionWrittenByHand` in
 [schedules_test.go](../conformance/05-web/schedules_test.go),
-`TestSchedulingAQueue`, `TestProjectPageShowsItsSchedule`, `TestTimeOfDayFallsDue`, and
+`TestSchedulingAQueue`, `TestSchedulingAQueueFromTheScheduledPage`, `TestProjectPageShowsItsSchedule`, `TestTimeOfDayFallsDue`, and
 `TestSubmitKeepsToItsOwnJobs`.
 
 **WEB-101** With the terminal on, a program of this user that listens on a

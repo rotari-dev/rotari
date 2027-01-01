@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/rotari-dev/rotari/internal/model"
 	"github.com/rotari-dev/rotari/internal/queueschedule"
 	"github.com/rotari-dev/rotari/internal/state"
 )
@@ -37,6 +38,20 @@ type webSchedulesBaseDir struct {
 	queueschedule.Overview
 	// SchedulerProblem is why the last pass could not decide or start rounds.
 	SchedulerProblem string `json:"scheduler_problem,omitempty"`
+	// Queues are the projects whose queues could be scheduled, listed only
+	// when asked for.
+	Queues []webSchedulableQueue `json:"queues,omitempty"`
+}
+
+// webSchedulableQueue is a project with jobs in its queue, or one whose queue
+// cannot be read and so may have some.
+type webSchedulableQueue struct {
+	Project string `json:"project"`
+	Jobs    int    `json:"jobs"`
+	// Directory is where the jobs were last run or, unless they all come from
+	// one directory, where the project's newest run ran; "" when neither says.
+	Directory string `json:"directory,omitempty"`
+	Problem   string `json:"problem,omitempty"`
 }
 
 // webChangeSchedule is the body of POST /api/schedules: one change of one
@@ -66,6 +81,16 @@ func (s site) handleSchedules(allowControl bool) http.HandlerFunc {
 		switch request.Method {
 		case http.MethodGet:
 			answer := s.schedules(allowControl, time.Now())
+			if request.URL.Query().Get("queues") != "" {
+				for index := range answer.BaseDirs {
+					listed := &answer.BaseDirs[index]
+					var err error
+					if listed.Queues, err = s.schedulableQueues(listed.BaseDir.Path); err != nil {
+						writeWebError(writer, err)
+						return
+					}
+				}
+			}
 			if from := request.URL.Query().Get("from"); from != "" {
 				baseDirs, err := s.usageBaseDirs(request.URL.Query().Get("basedir"))
 				if err == nil {
@@ -87,6 +112,54 @@ func (s site) handleSchedules(allowControl bool) http.HandlerFunc {
 			methodNotAllowed(writer)
 		}
 	}
+}
+
+// schedulableQueues lists baseDir's projects that have queued jobs, in the
+// order of their names.
+func (s site) schedulableQueues(baseDir string) ([]webSchedulableQueue, error) {
+	names, err := state.ProjectNamesOrNone(baseDir)
+	if err != nil {
+		return nil, err
+	}
+	var queues []webSchedulableQueue
+	for _, name := range names {
+		paths, err := state.ResolveProjectPaths(baseDir, name)
+		if err != nil {
+			return nil, err
+		}
+		queue, err := state.LoadQueue(paths.QueueFile)
+		if err != nil {
+			queues = append(queues, webSchedulableQueue{Project: name, Problem: err.Error()})
+			continue
+		}
+		if len(queue.Commands) == 0 {
+			continue
+		}
+		directory := queueDirectory(queue)
+		if directory == "" {
+			// It is only a suggestion: with a run that cannot be read, the
+			// form asks for the directory.
+			directory, _ = s.lastDirectory(baseDir, name)
+		}
+		queues = append(queues, webSchedulableQueue{Project: name, Jobs: len(queue.Commands), Directory: directory})
+	}
+	return queues, nil
+}
+
+// queueDirectory is the one directory that the queued jobs which ran before
+// ran in, "" when there is none or more than one.
+func queueDirectory(queue model.Queue) string {
+	directory := ""
+	for _, job := range queue.Commands {
+		if job.Origin == nil || job.Origin.CWD == "" || job.Origin.CWD == directory {
+			continue
+		}
+		if directory != "" {
+			return ""
+		}
+		directory = job.Origin.CWD
+	}
+	return directory
 }
 
 // lastDirectory is where a project's newest run ran, "" when none says.

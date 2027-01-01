@@ -21,7 +21,13 @@ type schedulesListing struct {
 	BaseDirs    []struct {
 		SchedulerProblem string `json:"scheduler_problem"`
 		Problem          string `json:"problem"`
-		Schedules        []struct {
+		Queues           []struct {
+			Project   string `json:"project"`
+			Jobs      int    `json:"jobs"`
+			Directory string `json:"directory"`
+			Problem   string `json:"problem"`
+		} `json:"queues"`
+		Schedules []struct {
 			Name        string    `json:"name"`
 			Enabled     bool      `json:"enabled"`
 			At          string    `json:"at"`
@@ -200,6 +206,38 @@ func TestWebSchedulesAQueueOnlyWithTheTerminal(t *testing.T) {
 	}
 	if got := schedulesOf(t, e.HTTPGet(plain+"/api/schedules")).BaseDirs[0].Schedules[0]; got.RunID != "" || !strings.Contains(got.Problem, "cannot read the schedule's jobs") {
 		t.Errorf("unreadable = %+v", got)
+	}
+}
+
+// The queues that could be scheduled are listed when asked for: the projects
+// with queued jobs, where those ran before or the project last ran, and a
+// queue that cannot be read with why.
+func TestWebListsTheQueuesToSchedule(t *testing.T) {
+	covers(t, "WEB-105")
+	e := support.NewEnv(t)
+	for _, project := range []string{"again", "broken", "done"} {
+		e.MustRotari("add", "-p", project, "--", "true")
+		e.MustRotari("run", "-p", project, "--quiet")
+	}
+	e.MustRotari("add", "-p", "again", "--", "true")
+	e.MustRotari("add", "-p", "new", "--", "true")
+	e.MustRotari("add", "-p", "new", "--", "false")
+	if err := os.WriteFile(filepath.Join(e.Base, "projects", "broken", "queue.json"), []byte("{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	base := e.StartWeb("--allow-terminal")
+	queues := schedulesOf(t, e.HTTPGet(base+"/api/schedules?queues=1")).BaseDirs[0].Queues
+	if len(queues) != 3 || queues[1].Project != "broken" || queues[1].Problem == "" {
+		t.Fatalf("queues = %+v, want again, broken with its problem, and new", queues)
+	}
+	if got := queues[0]; got.Project != "again" || got.Jobs != 1 || got.Directory != e.Root {
+		t.Errorf("a project that ran = %+v, want one job and the directory %s", got, e.Root)
+	}
+	if got := queues[2]; got.Project != "new" || got.Jobs != 2 || got.Directory != "" {
+		t.Errorf("a project that never ran = %+v, want two jobs and no directory", got)
+	}
+	if plain := schedulesOf(t, e.HTTPGet(base+"/api/schedules")).BaseDirs[0].Queues; plain != nil {
+		t.Errorf("queues not asked for = %+v", plain)
 	}
 }
 

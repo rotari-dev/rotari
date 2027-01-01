@@ -1227,8 +1227,9 @@ schedules are kept and can be edited, but none is submitted.
 ## Run a queue on a schedule
 
 `rotari web` can run a queue again and again, such as an evaluation every
-night. Fill a project's queue with `rotari add` as usual, open the project in
-the Web UI, and press **Schedule…** above its queue:
+night. Fill a project's queue with `rotari add` as usual. Then, in the Web UI,
+open the project and press **Schedule…** above its queue, or open **Scheduled**,
+press **Schedule a queue**, and choose the project:
 
 - **Name:** any name, such as `nightly-eval`. The runs go into a project of
   this name, apart from the one you work in.

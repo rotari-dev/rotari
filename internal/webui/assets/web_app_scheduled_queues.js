@@ -208,8 +208,8 @@ function queueSchedulesDraw() {
   let html = section
     ? ""
     : scheduledAboutHTML("Queues", [
-        "<b>Runs your own jobs again and again.</b> Fill a project's queue as usual, open that project here, and press <b>Schedule…</b> above its queue. This server then runs those jobs at the time you give, such as an evaluation every night.",
-        "The jobs are copied when you press it, so what you do with the queue later changes nothing here. Each round is an ordinary run in a project named as the schedule. A round is left out while the one before it is still running. The jobs and the time are in that project's <code>workflow.yaml</code>, which you can also write by hand.",
+        "<b>Runs your own jobs again and again.</b> Fill a project's queue as usual, then press <b>Schedule a queue</b> here, or <b>Schedule…</b> above the queue on the project's page. This server then runs those jobs at the time you give, such as an evaluation every night.",
+        "The jobs are copied when you schedule them, so what you do with the queue later changes nothing here. Each round is an ordinary run in a project named as the schedule. A round is left out while the one before it is still running. The jobs and the time are in that project's <code>workflow.yaml</code>, which you can also write by hand.",
       ]);
   if (queueSchedulesView.error)
     html +=
@@ -237,7 +237,9 @@ function queueSchedulesDraw() {
         "e.g. 6h or 1d; at least 10m",
       ) +
       '<div class="probe-hosts-form-buttons"><button type="submit">Save</button> <button type="button" class="queue-schedules-cancel">Cancel</button></div></form>';
-  }
+  } else if (!section && data?.can_edit)
+    html +=
+      '<button type="button" class="queue-schedules-add" data-action="openScheduleQueueDialog">Schedule a queue</button>';
   panel.innerHTML = html;
   const form = panel.querySelector("form");
   if (!form) return;
@@ -403,12 +405,61 @@ function closeScheduleQueueDialog() {
   if (dialog?.open) dialog.close();
   dialog?.remove();
 }
-// openScheduleQueueDialog asks for the name and times. A schedule already
-// made from this project fills it in, so that changed jobs go back to it.
+// scheduleQueueRowHTML is one labelled row of the dialog's form.
+function scheduleQueueRowHTML(key, label, control, hint) {
+  return (
+    '<div class="probe-hosts-row"><label class="probe-hosts-label" for="schedule-queue-' +
+    key +
+    '">' +
+    label +
+    '</label><div class="probe-hosts-control">' +
+    control +
+    '<div class="meta probe-hosts-hint schedule-queue-' +
+    key +
+    '-hint">' +
+    hint +
+    "</div></div></div>"
+  );
+}
+// scheduleQueuePickHTML is the rows that choose the queue, from the state
+// directories places.
+function scheduleQueuePickHTML(places, chosen) {
+  return (
+    scheduleQueueRowHTML(
+      "basedir",
+      "State directory",
+      idIconSelectHTML(
+        "basedir",
+        '<select id="schedule-queue-basedir" name="basedir">' +
+          usageOptions(
+            places.map((listed) => [
+              listed.basedir.id,
+              basedirLabelText(listed.basedir),
+              [basedirIconKey(listed.basedir)],
+            ]),
+            chosen,
+          ) +
+          "</select>",
+      ),
+      "those with jobs in a project's queue",
+    ) +
+    scheduleQueueRowHTML(
+      "project",
+      "Project",
+      '<select id="schedule-queue-project" name="project" required></select>',
+      "",
+    )
+  );
+}
+// openScheduleQueueDialog asks for the name and times of a schedule of the
+// queue of button's project or, from the Scheduled page, whose button has
+// none, for the project too. A schedule already made from the project fills
+// it in, so that changed jobs go back to it.
 async function openScheduleQueueDialog(button) {
   closeScheduleQueueDialog();
-  const { project, directory } = button.dataset;
-  const basedir =
+  let { project } = button.dataset;
+  const picks = !project;
+  let basedir =
     mountedBasedirID || registeredBasedirs.find((item) => item.current)?.id;
   const dialog = document.createElement("dialog");
   dialog.className = "resubmit-dialog schedule-queue-dialog";
@@ -426,7 +477,10 @@ async function openScheduleQueueDialog(button) {
   try {
     // The answer suggests where the project last ran.
     data = await queueSchedulesFetch(
-      "?" + new URLSearchParams({ basedir: basedir || "", from: project }),
+      "?" +
+        new URLSearchParams(
+          picks ? { queues: "1" } : { basedir: basedir || "", from: project },
+        ),
     );
     if (!data.can_schedule)
       problem = data.can_edit
@@ -436,44 +490,111 @@ async function openScheduleQueueDialog(button) {
     problem = failure.message;
   }
   if (scheduleQueueDialog !== dialog) return;
+  const places = (data?.basedirs || []).filter((item) => item.queues?.length);
+  if (!problem && picks && !places.length)
+    problem =
+      "No project has jobs in its queue. Add some first, such as with rotari add.";
   if (problem) {
     dialog.innerHTML =
       '<p class="schedule-queue-problem">' + esc(problem) + "</p>" + cancel;
     return;
   }
-  const listed = data.basedirs.find((item) => item.basedir.id === basedir);
-  const made = (listed?.schedules || []).filter(
-    (item) => item.from === project,
-  );
-  const known = made.length === 1 ? made[0] : null;
+  if (picks && !places.some((item) => item.basedir.id === basedir))
+    basedir = places[0].basedir.id;
   dialog.innerHTML =
-    '<form><strong>Run this queue on a schedule</strong><p class="resubmit-note">rotari web runs a copy of the jobs now in the queue of ' +
-    esc(project) +
+    '<form><strong>Run a queue on a schedule</strong><p class="resubmit-note">rotari web runs a copy of the jobs now in the queue of ' +
+    (picks ? "the project chosen" : esc(project)) +
     " at the times below, while it runs" +
     (data.enabled
       ? ""
       : "; this server was started so that it runs no scheduled tasks, and only keeps the schedule") +
     ", with its own environment for jobs that have none. The queue itself stays as it is.</p>" +
-    '<div class="probe-hosts-form"><div class="probe-hosts-row"><label class="probe-hosts-label" for="schedule-queue-name">Name</label><div class="probe-hosts-control"><input class="probe-hosts-short" id="schedule-queue-name" name="name" required spellcheck="false" autocomplete="off" value="' +
-    esc(known?.name || "") +
-    '"><div class="meta probe-hosts-hint">' +
-    (known
-      ? "the schedule already made from this queue; keep the name to replace its jobs"
-      : "any name you choose, e.g. nightly-eval; the runs go into a project of this name") +
-    '</div></div></div><div class="probe-hosts-row"><label class="probe-hosts-label" for="schedule-queue-directory">Directory</label><div class="probe-hosts-control"><input class="probe-hosts-wide" id="schedule-queue-directory" name="directory" required spellcheck="false" autocomplete="off" value="' +
-    esc(known?.directory || directory || data.directory || "") +
-    '"><div class="meta probe-hosts-hint">where the jobs run: the directory you would type rotari run in</div></div></div>' +
+    '<div class="probe-hosts-form">' +
+    (picks ? scheduleQueuePickHTML(places, basedir) : "") +
+    scheduleQueueRowHTML(
+      "name",
+      "Name",
+      '<input class="probe-hosts-short" id="schedule-queue-name" name="name" required spellcheck="false" autocomplete="off">',
+      "",
+    ) +
+    scheduleQueueRowHTML(
+      "directory",
+      "Directory",
+      '<input class="probe-hosts-wide" id="schedule-queue-directory" name="directory" required spellcheck="false" autocomplete="off">',
+      "where the jobs run: the directory you would type rotari run in",
+    ) +
     scheduledControlsHTML(
       "schedule-queue",
-      known,
+      null,
       "e.g. 6h or 1d; at least 10m; the first round starts at once",
     ) +
     '</div><div class="schedule-queue-error error" role="alert"></div><div class="toolbar"><button type="submit">Schedule</button>' +
     cancel +
     "</div></form>";
   const form = dialog.querySelector("form");
-  scheduledShowWhen(form);
-  form.elements.name.focus();
+  const fields = form.elements;
+  // suggest fills the form in for the project chosen.
+  const suggest = (directory) => {
+    const listed = data.basedirs.find((item) => item.basedir.id === basedir);
+    const made = (listed?.schedules || []).filter(
+      (item) => item.from === project,
+    );
+    const known = made.length === 1 ? made[0] : null;
+    fields.name.value = known?.name || "";
+    form.querySelector(".schedule-queue-name-hint").textContent = known
+      ? "the schedule already made from this queue; keep the name to replace its jobs"
+      : "any name you choose, e.g. nightly-eval; the runs go into a project of this name";
+    fields.directory.value = known?.directory || directory || "";
+    if (known) {
+      fields.when.value = known.at ? "at" : "every";
+      fields.interval.value = known.interval || "";
+      fields.at.value = known.at || "";
+    }
+    scheduledShowWhen(form);
+  };
+  const pickProject = () => {
+    const { queues } = places.find((item) => item.basedir.id === basedir);
+    project = fields.project.value;
+    suggest(queues.find((queue) => queue.project === project)?.directory);
+  };
+  const pickBasedir = () => {
+    basedir = fields.basedir.value;
+    const { queues } = places.find((item) => item.basedir.id === basedir);
+    fields.project.innerHTML = probeHostsOptionsHTML(
+      queues
+        .filter((queue) => !queue.problem)
+        .map((queue) => [
+          queue.project,
+          queue.project +
+            " (" +
+            queue.jobs +
+            (queue.jobs === 1 ? " job)" : " jobs)"),
+        ]),
+    );
+    form.querySelector(".schedule-queue-project-hint").textContent = [
+      "those with jobs in their queue",
+      ...queues
+        .filter((queue) => queue.problem)
+        .map(
+          (queue) =>
+            "the queue of " +
+            queue.project +
+            " cannot be read: " +
+            queue.problem,
+        ),
+    ].join("; ");
+    pickProject();
+  };
+  if (picks) {
+    pickBasedir();
+    syncIdIconSelects(form);
+    fields.basedir.addEventListener("change", pickBasedir);
+    fields.project.addEventListener("change", pickProject);
+    fields.project.focus();
+  } else {
+    suggest(button.dataset.directory || data.directory);
+    fields.name.focus();
+  }
   form.elements.when.addEventListener("change", () => scheduledShowWhen(form));
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
@@ -501,11 +622,19 @@ async function openScheduleQueueDialog(button) {
               (warning) => '<p class="usage-notice">' + esc(warning) + "</p>",
             )
             .join("") +
-          '<div class="toolbar"><a class="link" href="' +
-          esc(scheduledHref()) +
-          '">Open Scheduled</a>' +
+          '<div class="toolbar">' +
+          (picks
+            ? ""
+            : '<a class="link" href="' +
+              esc(scheduledHref()) +
+              '">Open Scheduled</a>') +
           cancel +
           "</div>";
+      if (answer && picks) {
+        queueSchedulesLoad();
+        // A round that is due starts at once; show what came of it.
+        setTimeout(queueSchedulesLoad, 5000);
+      }
     } catch (failure) {
       failed.textContent = failure.message;
     } finally {
