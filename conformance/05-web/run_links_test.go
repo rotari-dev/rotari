@@ -22,6 +22,7 @@ type runLinkAnswer struct {
 	Stream    string `json:"stream"`
 	Line      int    `json:"line"`
 	Jobs      int    `json:"jobs"`
+	Context   string `json:"context"`
 	logAddressAnswer
 }
 
@@ -68,21 +69,22 @@ func TestWebRunLinks(t *testing.T) {
 	type link struct {
 		job, stream, address, kind string
 		line, jobs                 int
+		context                    string
 	}
 	want := []link{
-		{first, "stdout", local, "port", 4, 1},
-		{first, "stdout", "https://docs.example/a", "web", 2, 4},
-		{separate, "stderr", "https://wandb.ai/me/p/runs/abc", "web", 1, 1},
-		{array + "-1", "stdout", "https://docs.example/task/1", "web", 1, 1},
-		{array + "-2", "stdout", "https://docs.example/task/2", "web", 1, 1},
-		{failing, "stdout", "http://localhost:1/", "closed", 1, 1},
+		{first, "stdout", local, "port", 4, 1, "at …"},
+		{first, "stdout", "https://docs.example/a", "web", 2, 4, "see …."},
+		{separate, "stderr", "https://wandb.ai/me/p/runs/abc", "web", 1, 1, ""},
+		{array + "-1", "stdout", "https://docs.example/task/1", "web", 1, 1, "… https://docs.example/a"},
+		{array + "-2", "stdout", "https://docs.example/task/2", "web", 1, 1, "… https://docs.example/a"},
+		{failing, "stdout", "http://localhost:1/", "closed", 1, 1, ""},
 	}
 	check := func(name, run string, want []link) []runLinkAnswer {
 		t.Helper()
 		answer := runLinksOf(t, e, base, "p", run)
 		var got []link
 		for _, item := range answer {
-			got = append(got, link{item.JobID, item.Stream, item.Address, item.Kind, item.Line, item.Jobs})
+			got = append(got, link{item.JobID, item.Stream, item.Address, item.Kind, item.Line, item.Jobs, item.Context})
 		}
 		if fmt.Sprint(got) != fmt.Sprint(want) {
 			t.Errorf("%s:\n got %v\nwant %v", name, got, want)
@@ -210,7 +212,8 @@ await withPage(cdp, base + '/_auth/login?next=' + encodeURIComponent('/project/p
   await until('sign-in', 'document.querySelector("#password") !== null');
   await page.evaluate('document.querySelector("#password").value = ' + JSON.stringify(token) + '; document.querySelector("form").submit()');
   const rows = '[...document.querySelectorAll(".run-links-list tbody tr")]';
-  await until('the links', rows + '.length === 3 && document.querySelector(".run-links").offsetHeight > 0');
+  await until('the links', rows + '.length === 4 && document.querySelector(".run-links").offsetHeight > 0');
+  await page.evaluate('document.querySelector(".run-links").scrollIntoView({ block: "center" })');
   await shoot('links');
   // The line opens the log there, marked and in view, with a way to the end.
   await page.evaluate(rows + '.find((row) => row.textContent.includes("docs.example")).cells[1].querySelector("button").click()');
@@ -239,8 +242,9 @@ func TestRunLinksInBrowser(t *testing.T) {
 	_, port := portApp(t)
 	e.MustRotari("add", "-p", "p", "--job-name", "prepare", "--", "sh", "-c", `i=1; while [ $i -le 1000 ]; do if [ $i = 300 ]; then echo "see https://docs.example/a"; else echo "line $i"; fi; i=$((i+1)); done`)
 	e.MustRotari("add", "-p", "p", "--job-name", "train", "--", "sh", "-c", `echo "View run at https://wandb.ai/me/p/runs/abc"; echo "see https://docs.example/a"`)
-	e.MustRotari("add", "-p", "p", "--job-name", "serve", "--", "echo", fmt.Sprintf("Open http://127.0.0.1:%d/hello?token=x", port))
-	e.MustRotari("run", "-p", "p", "--quiet")
+	e.MustRotari("add", "-p", "p", "--job-name", "serve", "--", "echo", fmt.Sprintf("Jupyter Server is running at: http://127.0.0.1:%d/hello?token=x", port))
+	e.MustRotari("add", "-p", "p", "--job-name", "eval", "--", "sh", "-c", "echo 'TensorBoard 2.19.0 at http://localhost:1/ (Press CTRL+C to quit)'; exit 1")
+	e.Rotari("run", "-p", "p", "--quiet")
 	input, err := json.Marshal(map[string]any{"chrome": chrome, "base": e.StartWeb("--allow-terminal"), "token": launchToken, "port": port, "run": e.LastRunID("p"), "picture": os.Getenv("ROTARI_TEST_PORTS_PICTURE")})
 	if err != nil {
 		t.Fatal(err)

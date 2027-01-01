@@ -109,3 +109,22 @@ func TestReaderStopsInTimeAndAtItsLimit(t *testing.T) {
 		t.Error("a directory was read as a log")
 	}
 }
+
+func TestContext(t *testing.T) {
+	const address = "https://a.example/"
+	long := strings.Repeat("あ", 200)
+	for line, want := range map[string]string{
+		address:                      "",
+		"(" + address + ").":         "",
+		"  View run at " + address:   "View run at …",
+		"see\t" + address + ", now ": "see …, now",
+		"\x1b[32mINFO\x1b[0m: " + address + "\x1b[0m":         "INFO: …",
+		" 10%\r 20%\rat " + address + "\r 30%":                "at …",
+		"\x1b]8;;" + address + "\x1b\\the docs\x1b]8;;\x1b\\": "the docs…",
+		long + address + long:                                 "…" + strings.Repeat("あ", contextBefore) + "…" + strings.Repeat("あ", contextAfter) + "…",
+	} {
+		if got := Context(line, address); got != want {
+			t.Errorf("%q = %q, want %q", line, got, want)
+		}
+	}
+}

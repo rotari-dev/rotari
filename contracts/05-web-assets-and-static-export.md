@@ -2807,10 +2807,12 @@ Implemented in [job_ports.go](../internal/webui/job_ports.go), [port_relay.go](.
 `TestLogAddressOpensInBrowser`, `TestStatusFromProc`, and the tests of `internal/nodeport`, among them
 `TestSSHIntegrationReachesAPort` with a real `sshd`.
 
-**WEB-110** A run page lists the web addresses in its jobs' logs, those WEB-108 finds, under **Links**, a table of job,
-line, and link, drawn only when there is one or the logs could not be searched. `GET /api/run-links` with `project_name`
+**WEB-110** A run page lists the web addresses in its jobs' logs, those WEB-108 finds, under **Links**, a table of job
+with its status, line, link, what the line says around it, and where it leads or why it does not open, drawn only when there is one or the logs could not be searched. `GET /api/run-links` with `project_name`
 and `run_id` answers `links`, each with its `job_id`, `attempt_id`, `stream`, `line` (counted from 1), and `jobs`, how
-many jobs print it, beside the fields of WEB-108's answer. A log has an address once, at its first line. An address that
+many jobs print it, and `context`, the line around the address with `…` in its place, without terminal colours and what a
+carriage return wrote over, at most 100 characters before it and 60 after, and left out when the line says nothing else,
+beside the fields of WEB-108's answer. A log has an address once, at its first line. An address that
 any browser opens (one with a host of its own and no port) is listed once for the run, with the first job in the run's
 order; one of a job's host once for each job. They come as `port`, `host`, `web`, then `closed`. Array tasks are jobs of
 their own, both streams of a job that separates them are searched, and a carried job's log is the one of the attempt that

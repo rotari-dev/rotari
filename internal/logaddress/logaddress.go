@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -101,6 +102,46 @@ func trimSentence(text string) string {
 type Found struct {
 	Address
 	Line int
+	// Context is what the line says around the address (see Context).
+	Context string
+}
+
+// contextBefore and contextAfter are how many characters Context keeps.
+const (
+	contextBefore = 100
+	contextAfter  = 60
+)
+
+var (
+	escapeSequence = regexp.MustCompile(`\x1b(?:\[[0-9:;<=>?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\))`)
+	blanks         = regexp.MustCompile(`[\s\x00-\x1f\x7f]+`)
+)
+
+// Context returns what line says around address, with "…" in its place, or ""
+// when it says nothing else. Terminal colours are left out, and so is what a
+// carriage return wrote over. The page does the same for a static export
+// (logAddressContext in web_app_run_links.js).
+func Context(line, address string) string {
+	line = escapeSequence.ReplaceAllString(line, "")
+	for _, part := range strings.Split(line, "\r") {
+		if strings.Contains(part, address) {
+			line = part
+			break
+		}
+	}
+	before, after, _ := strings.Cut(line, address)
+	before = strings.TrimLeft(blanks.ReplaceAllString(before, " "), " ")
+	after = strings.TrimRight(blanks.ReplaceAllString(after, " "), " ")
+	if !strings.ContainsFunc(before+after, func(r rune) bool { return unicode.IsLetter(r) || unicode.IsNumber(r) }) {
+		return ""
+	}
+	if runes := []rune(before); len(runes) > contextBefore {
+		before = "…" + string(runes[len(runes)-contextBefore:])
+	}
+	if runes := []rune(after); len(runes) > contextAfter {
+		after = string(runes[:contextAfter]) + "…"
+	}
+	return before + "…" + after
 }
 
 const (
@@ -209,6 +250,6 @@ func (reader *Reader) search(line string, number int) {
 			continue
 		}
 		reader.seen[address] = true
-		reader.found = append(reader.found, Found{Address: address, Line: number})
+		reader.found = append(reader.found, Found{Address: address, Line: number, Context: Context(line, address.Text)})
 	}
 }

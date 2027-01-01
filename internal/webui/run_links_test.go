@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/rotari-dev/rotari/internal/logaddress"
@@ -27,17 +28,22 @@ func TestRunLinksInPage(t *testing.T) {
 	type parity struct {
 		Line string   `json:"line"`
 		Want []string `json:"want"`
+		// Contexts are what the line says around each.
+		Contexts []string `json:"contexts"`
 	}
 	var lines []parity
 	for _, line := range []string{
 		"see https://wandb.ai/a/b/runs/c.", "(http://a.example/x_(y)) and 'http://b.example/'",
 		"\x1b[32mhttps://a.example/?b=c&d\x1b[0m", "HTTPS://A.Example/", "http:// http://a.example:99999/ http://%",
 		"[http://a.example/x], \"https://b.example/y\"!", "http://a.example/[1] <https://b.example/>",
+		" 10%\r at https://a.example/\tnow \r 30%", "\x1b]8;;https://a.example/\x1b\\docs\x1b]8;;\x1b\\",
+		strings.Repeat("𝛼", 150) + " https://a.example/ " + strings.Repeat("あ", 90), "(https://a.example/).",
 		"https://a.example/あ、 https://b.example/%zz", "https://user@a.example/ https://a.example/#x",
 	} {
-		item := parity{Line: line, Want: []string{}}
+		item := parity{Line: line, Want: []string{}, Contexts: []string{}}
 		for _, address := range logaddress.Find(line) {
 			item.Want = append(item.Want, address.Text)
+			item.Contexts = append(item.Contexts, logaddress.Context(line, address.Text))
 		}
 		lines = append(lines, item)
 	}
@@ -87,8 +93,8 @@ const load = (file, logs) => {
   p.note = () => p.app.querySelector('.run-links .graphic-note').textContent;
   return p;
 };
-const run = { run_id: 'r', jobs: [{ id: 'a', name: 'train' }, { id: 'b', log_mode: 'separate' }, { id: 'c-2', name: 'sweep', array_task_id: 2 }] };
-const site = { job_id: 'a', attempt_id: 'att', stream: 'stdout', line: 1234, jobs: 3, address: 'https://docs.example/<b>', kind: 'web' };
+const run = { run_id: 'r', jobs: [{ id: 'a', name: 'train', execution_status: 'success' }, { id: 'b', execution_status: 'running', log_mode: 'separate' }, { id: 'c-2', name: 'sweep', execution_status: 'failed', array_task_id: 2 }] };
+const site = { job_id: 'a', attempt_id: 'att', stream: 'stdout', line: 1234, jobs: 3, context: 'see … <i>', address: 'https://docs.example/<b>', kind: 'web' };
 const port = { job_id: 'b', stream: 'stderr', line: 2, jobs: 1, address: 'http://127.0.0.1:8888/', host: '', kind: 'port', at: 'web' };
 const ended = { job_id: 'c-2', stream: 'stdout', line: 1, jobs: 2, address: 'http://localhost:1/', kind: 'closed', reason: 'The job has ended.' };
 (async () => {
@@ -102,9 +108,9 @@ const ended = { job_id: 'c-2', stream: 'stdout', line: 1, jobs: 2, address: 'htt
   assert.deepEqual(p.asked, ['?project_name=p&run_id=r', '?project_name=p&run_id=r']);
   assert.equal(section.hidden, false);
   assert.deepEqual(p.rows(), [
-    ['b', '2 stderr', 'http://127.0.0.1:8888/'],
-    ['trainand 2 more jobs', (1234).toLocaleString(p.window.eval('uiLocale')), 'https://docs.example/<b>'],
-    ['sweep[2]and 1 more job', '1', 'http://localhost:1/'],
+    ['runningb', '2 stderr', 'http://127.0.0.1:8888/', '', 'Port 8888 on web'],
+    ['successtrainand 2 more jobs', (1234).toLocaleString(p.window.eval('uiLocale')), 'https://docs.example/<b>', 'see … <i>', 'docs.example'],
+    ['failedsweep[2]and 1 more job', '1', 'http://localhost:1/', '', 'The job has ended.'],
   ]);
   assert.equal(p.note(), '3 links · 4 more not shown · 1 log could not be read: denied');
   const link = p.app.querySelector('a.log-address');
@@ -113,6 +119,10 @@ const ended = { job_id: 'c-2', stream: 'stdout', line: 1, jobs: 2, address: 'htt
   p.window.openLogAddress = async (wanted) => { opened.push(wanted); return true; };
   p.app.querySelector('.log-address-port').click();
   assert.deepEqual(JSON.parse(JSON.stringify(opened)), [{ project_name: 'p', run_id: 'r', job_id: 'b', attempt_id: '', address: port.address, host: '' }]);
+  const host = { ...port, kind: 'host', at: 'gpu-03' };
+  const opens = (link) => p.window.runLinkOpens(link, { url: new p.window.URL(link.address) });
+  assert.equal(opens({ ...host, connect: true }), 'Port 8888 on gpu-03');
+  assert.equal(opens(host), 'Port 8888 on gpu-03, with a command to copy');
   // A finished run drawn again asks nothing and keeps its links.
   p.asked = [];
   p.show(run);
@@ -160,7 +170,7 @@ const ended = { job_id: 'c-2', stream: 'stdout', line: 1, jobs: 2, address: 'htt
     'p/r/b/stdout/': 'https://docs.example/', 'p/r/b/stderr/': '\nhttps://b.example/',
   });
   p.show(run);
-  assert.deepEqual(p.rows(), [['trainand 1 more job', '2', 'https://docs.example/'], ['b', '2 stderr', 'https://b.example/']]);
+  assert.deepEqual(p.rows(), [['successtrainand 1 more job', '2', 'https://docs.example/', '… http://127.0.0.1:8888/', 'docs.example'], ['runningb', '2 stderr', 'https://b.example/', '', 'b.example']]);
   p.parts[0] = { text: numbered(1, 300) };
   await p.window.showLog('p', 'r', 'a', '', 'stdout', 'merge');
   output().scrollTop = 0;
@@ -169,8 +179,10 @@ const ended = { job_id: 'c-2', stream: 'stdout', line: 1, jobs: 2, address: 'htt
   assert.deepEqual(p.asked.filter((item) => !item.includes('job_id')), []);
 
   // Of the addresses the page opens itself, it finds those that the server does.
-  for (const { line, want } of JSON.parse(cases))
+  for (const { line, want, contexts } of JSON.parse(cases)) {
     assert.deepEqual([...p.window.logAddresses(line)].map((item) => item.text), want, JSON.stringify(line));
+    assert.deepEqual(want.map((address) => p.window.logAddressContext(line, address)), contexts, JSON.stringify(line));
+  }
   process.exit(0);
 })().catch((error) => { console.error(error.stack); process.exit(1); });
 `

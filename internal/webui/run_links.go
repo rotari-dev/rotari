@@ -87,6 +87,8 @@ type runLink struct {
 	Stream    string `json:"stream"`
 	Line      int    `json:"line"`
 	Jobs      int    `json:"jobs"`
+	// Context is what the line says around the address, "" for nothing.
+	Context string `json:"context,omitempty"`
 	logAddress
 	ofHost bool
 }
@@ -203,7 +205,7 @@ func (readings *runLogReadings) collect(logs []jobLog) (links []runLink, sources
 				shared[address.Text] = len(links)
 			}
 			links = append(links, runLink{
-				JobID: log.job.ID, AttemptID: log.attemptID, Stream: log.stream, Line: address.Line, Jobs: 1,
+				JobID: log.job.ID, AttemptID: log.attemptID, Stream: log.stream, Line: address.Line, Jobs: 1, Context: address.Context,
 				logAddress: logAddress{printedAddress: printedAddress{Address: address.Text, Host: address.Host}, Kind: addressWeb}, ofHost: address.OfHost,
 			})
 			sources = append(sources, log)

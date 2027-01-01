@@ -835,7 +835,8 @@ tab leaves the others as they are.
 
 Many programs have a web page while they run, such as Jupyter, vLLM, Gradio, or a
 Dask cluster, and print its address. A run page lists the addresses in its jobs' logs
-under **Links**, with the job and the line; click the line to open the log there. An
+under **Links**, with the job, what the log says there, and where the link leads or why
+it does not open; click the line number to open the log there. An
 address that several jobs print, such as a documentation page, is listed once. In a
 job's **Log**, addresses are links too:
 

@@ -8,7 +8,8 @@
 const runLinksAge = 10000;
 /**
  * @typedef {{job_id: string, attempt_id?: string, stream: string, line: number,
- *   jobs: number, address: string, host?: string, kind: string}} RunLink
+ *   jobs: number, context?: string, address: string, host?: string, kind: string,
+ *   at?: string, connect?: boolean, reason?: string}} RunLink
  * @typedef {{links: RunLink[], more?: number, complete: boolean, unread?: number,
  *   problem?: string}} RunLinks
  */
@@ -162,8 +163,16 @@ function drawRunLinks(section, projectName, run, runID) {
   if (error) notes.push("Links could not be found: " + error);
   const note = section.querySelector(".graphic-note");
   if (note) note.textContent = notes.join(" · ");
+  const jobs = new Map((run.jobs || []).map((job) => [job.id, job]));
+  /** @param {string} id */
+  const status = (id) => {
+    const job = jobs.get(id);
+    return job ? jobDisplayStatus(job, run) : "";
+  };
   // Drawing the same again would lose a selection, or the focus.
-  const drawn = JSON.stringify(links);
+  const drawn = JSON.stringify(
+    links.map((link) => [link, status(link.job_id)]),
+  );
   if (section.dataset.links === drawn) return;
   section.dataset.links = drawn;
   section.querySelector(".run-links-list")?.remove();
@@ -172,17 +181,19 @@ function drawRunLinks(section, projectName, run, runID) {
   list.className = "run-links-list";
   const table = document.createElement("table");
   const head = table.createTHead().insertRow();
-  for (const title of ["Job", "Line", "Link"]) {
+  for (const title of ["Job", "Line", "Link", "In the log", "Opens"]) {
     const cell = document.createElement("th");
     cell.scope = "col";
     cell.textContent = title;
     head.append(cell);
   }
   const body = table.createTBody();
-  const jobs = new Map((run.jobs || []).map((job) => [job.id, job]));
   for (const link of links)
     body.append(
-      runLinkRow(link, jobs.get(link.job_id), { projectName, runID }),
+      runLinkRow(link, jobs.get(link.job_id), status(link.job_id), {
+        projectName,
+        runID,
+      }),
     );
   list.append(table);
   section.append(list);
@@ -190,9 +201,10 @@ function drawRunLinks(section, projectName, run, runID) {
 /**
  * @param {RunLink} link
  * @param {WebJob | undefined} job
+ * @param {string} status
  * @param {{projectName: string, runID: string}} run
  */
-function runLinkRow(link, job, run) {
+function runLinkRow(link, job, status, run) {
   const row = document.createElement("tr");
   const name =
     (job?.name || link.job_id) +
@@ -206,6 +218,7 @@ function runLinkRow(link, job, run) {
   jobButton.title = "Show " + name + " in the table";
   jobButton.onclick = () => focusMatrixJob(link.job_id);
   const jobCell = row.insertCell();
+  if (status) jobCell.insertAdjacentHTML("beforeend", statusPill(status));
   jobCell.append(jobButton);
   if (link.jobs > 1)
     jobCell.append(
@@ -249,7 +262,44 @@ function runLinkRow(link, job, run) {
     ]),
   };
   row.insertCell().append(logAddressLink(log, item) || link.address);
+  row.insertCell().append(link.context || "");
+  row.insertCell().append(runLinkOpens(link, item));
   return row;
+}
+/**
+ * runLinkOpens says where a link leads, or why it does not open.
+ * @param {RunLink} link
+ * @param {{url: URL}} item
+ */
+function runLinkOpens(link, item) {
+  if (link.kind === "web") return item.url.host;
+  if (link.kind === "closed") return link.reason || "Does not open.";
+  const port = "Port " + logAddressPort(item) + " on " + link.at;
+  return link.kind === "host" && !link.connect
+    ? port + ", with a command to copy"
+    : port;
+}
+/**
+ * logAddressContext is logaddress.Context, for the logs of a static export.
+ * @param {string} line
+ * @param {string} address
+ */
+function logAddressContext(line, address) {
+  line = line.replace(
+    /\x1b(?:\[[0-9:;<=>?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\))/g,
+    "",
+  );
+  line = line.split("\r").find((part) => part.includes(address)) ?? line;
+  const at = line.indexOf(address);
+  /** @param {string} text */
+  const plain = (text) => text.replace(/[\t-\r \x00-\x1f\x7f]+/g, " ");
+  let before = plain(at < 0 ? line : line.slice(0, at)).replace(/^ /, "");
+  let after = at < 0 ? "" : plain(line.slice(at + address.length));
+  after = after.replace(/ $/, "");
+  if (!/[\p{L}\p{N}]/u.test(before + after)) return "";
+  if ([...before].length > 100) before = "…" + [...before].slice(-100).join("");
+  if ([...after].length > 60) after = [...after].slice(0, 60).join("") + "…";
+  return before + "…" + after;
 }
 /**
  * staticRunLinks searches the logs that a static export holds.
@@ -282,6 +332,7 @@ function staticRunLinks(projectName, run, runID) {
               stream,
               line: index + 1,
               jobs: 1,
+              context: logAddressContext(line, address),
               address,
               kind: "web",
             });
