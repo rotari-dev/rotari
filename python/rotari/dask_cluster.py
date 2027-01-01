@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import contextlib
 import json
 import os
 import sys
@@ -110,11 +109,16 @@ class DaskCluster(WorkerCluster):
 
         from distributed import Client
 
-        with contextlib.suppress(ValueError):
-            current = Client.current()
-            if current.cluster is self:
-                return current
-        return Client(self)
+        while True:
+            try:
+                current = Client.current()
+            except KeyError:
+                # A client was garbage-collected while current() looked through
+                # them. It is gone from the list now, so ask again.
+                continue
+            except ValueError:
+                return Client(self)
+            return current if current.cluster is self else Client(self)
 
     def wait_for_workers(
         self, n_workers: int = 1, timeout: float | None = None

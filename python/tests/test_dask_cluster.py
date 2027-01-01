@@ -94,6 +94,24 @@ def test_client_without_the_key_is_refused(project):
         assert cluster.get_client().submit(abs, -3).result(timeout=60) == 3
 
 
+def test_get_client_outlasts_a_client_collected_meanwhile(project, monkeypatch):
+    from distributed import Client
+
+    with project.dask_cluster(n_workers=1) as cluster:
+        client = cluster.get_client()
+        current = Client.current
+        collected = [KeyError(1)]
+
+        def collected_once():
+            if collected:
+                raise collected.pop()
+            return current()
+
+        monkeypatch.setattr(Client, "current", collected_once)
+        assert cluster.get_client() is client
+        assert not collected
+
+
 def test_security_can_be_turned_off(project):
     with project.dask_cluster(n_workers=1, security=False) as cluster:
         assert cluster.scheduler_address.startswith("tcp://")
