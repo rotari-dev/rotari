@@ -13,9 +13,13 @@ Tests that need Chrome are skipped here, so CI is the first place they run.
 2. Run `python3 .claude/skills/watch-ci/watch_ci.py <SHA>` as a background
    command, and carry on. You are told when it ends; do not poll it, and do not
    start a second watcher for the same commit.
-3. Read how it ended: 0 means every run succeeded, 1 that some did not (their
-   jobs and steps are listed), and 2 that it could not tell in time. Report
-   which it was and the runs' links.
+   It ends at the first job that fails, without waiting for the rest. Add
+   `--all` to wait for every run.
+3. Read how it ended: 0 means every run succeeded, 1 that some job or run did
+   not (the jobs and steps are listed), and 2 that it could not tell in time.
+   Report which it was and the links. After a 1 that lists unfinished jobs,
+   start on the failure, and say that others may still fail; to see them all,
+   run it again with `--all`.
 
 ## What it can and cannot say
 
