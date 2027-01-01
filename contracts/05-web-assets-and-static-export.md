@@ -2898,6 +2898,31 @@ export has the graph as it was at the export, without the commits' titles, which
 [project_sources_test.go](../conformance/05-web/project_sources_test.go), `TestWebSourceGraphInPage`,
 `TestBuildSourceRepository`, and the `ReadHistory` tests of `internal/sourcerev`, with real git and jj repositories.
 
+**WEB-113** A commit ID in a project page's Source column and Source history, and in a run page's Source and an
+attempt's source warning, links to the commit's page on the website of its repository's remote.
+`GET /api/source-links` with `project_name` answers for the commits that the project's runs recorded (RUN-15), and
+`/api/source-graph` (WEB-112) for those it lists, `pages` by commit ID: `host`, `repository`, the repository's address
+there, and `commit_id` when another commit is to be shown; or null for a commit that no remote has. A remote has the
+commits that its remote-tracking branches contain, as of the last fetch or push; nothing is asked over the network, and
+reading follows WEB-112's rules. `origin` comes before the other remotes, which go by name. For a jj commit that no
+branch of the remote contains, `commit_id` is the visible commit of its change that one does, and the page says that it
+is not the commit that ran. The address is made of the remote's host and path: an `http` or `https` remote keeps its
+scheme and port, any other gets `https`, and a remote's user, password, and query are never answered. A repository
+without a remote that names a host and a path of two or more parts has no entries, and one whose remotes could not be read is in
+`page_errors` with its `root` and `error`.
+
+The page adds `/commit/ID` for GitHub and `/-/commit/ID` for GitLab. It knows `github.com` and `gitlab.com`; for
+another host it links nothing until the viewer chooses GitHub, GitLab, or no links, which Source history asks beside the
+repository. A host's name does not decide it. The choice is kept in the browser for the host, and the Settings menu
+changes it or has it asked again. A commit without a link says why when pointed at, unless the viewer chose none. A
+link says when the run had uncommitted git changes, which its commit does not hold. Links open in a new tab without a
+referrer. The page asks when the runs change, and when it is drawn a minute or more after the last answer. A static
+export has neither links nor the websites' names. Implemented in
+[`sourcerev.ReadPublished`](../internal/sourcerev/published.go), [source_links.go](../internal/webui/source_links.go), and
+`web_app_commit_links.js`; covered by `TestWebSourceLinksNameTheRemotesPage` in
+[project_sources_test.go](../conformance/05-web/project_sources_test.go), `TestWebCommitLinksInPage`, and, with real git
+and jj repositories, `TestReadPublishedGit` and `TestReadPublishedJJ`.
+
 **WEB-46** With `rotari web --allow-terminal`, words a shell prints are links when they name something that exists.
 `POST /_terminal/shells/ID/links` takes a JSON body `{"candidates": [...]}`, at most 64 candidates of at most 4096
 bytes each (400 beyond, 415 for a body that is not JSON, unknown fields 400), with an optional `dir`, the directory

@@ -148,7 +148,9 @@ type site struct {
 	// static export, whose page searches its own copies.
 	runLinks *runLinksCache
 	// sourceGraphs keeps the last answers of /api/source-graph.
-	sourceGraphs *sourceGraphCache
+	sourceGraphs *sourceCache[web.SourceGraph]
+	// sourceLinks keeps those of /api/source-links.
+	sourceLinks *sourceCache[web.SourceLinks]
 	// startedAt is when the live server started, which /api/server answers.
 	startedAt time.Time
 }
@@ -162,7 +164,7 @@ func newSite(options Options) site {
 		options.WorkspaceDir, _ = os.Getwd()
 	}
 	registered := &registeredBaseDirs{dirs: options.BaseDirs, reload: options.ReloadBaseDirs}
-	return site{Options: options, registered: registered, shellTableViews: newShellTableViews(), usageCache: newUsageCache(), runLinks: newRunLinksCache(), sourceGraphs: newSourceGraphCache(), startedAt: time.Now()}
+	return site{Options: options, registered: registered, shellTableViews: newShellTableViews(), usageCache: newUsageCache(), runLinks: newRunLinksCache(), sourceGraphs: newSourceCache[web.SourceGraph](), sourceLinks: newSourceCache[web.SourceLinks](), startedAt: time.Now()}
 }
 
 // GenerateStatic writes a read-only static export of the Web UI to

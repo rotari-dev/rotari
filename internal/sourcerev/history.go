@@ -45,27 +45,8 @@ var commitIDPattern = regexp.MustCompile(`^(?:[0-9a-f]{40}|[0-9a-f]{64})$`)
 // have written, so anything that is not a full commit ID is an error rather
 // than an argument to a command.
 func ReadHistory(ctx context.Context, root, vcs string, ids []string, limit int) (History, error) {
-	for _, id := range ids {
-		if !commitIDPattern.MatchString(id) {
-			return History{}, fmt.Errorf("invalid commit ID %q", id)
-		}
-	}
-	if !filepath.IsAbs(root) {
-		return History{}, fmt.Errorf("repository path %q is not absolute", root)
-	}
-	marker, reader := ".git", historyReader(gitHistory{ctx, root})
-	switch vcs {
-	case "git":
-	case "jj":
-		marker, reader = ".jj", jjHistory{ctx, root}
-	default:
-		return History{}, fmt.Errorf("unknown version control system %q", vcs)
-	}
-	// Without this, git would answer for a repository above root.
-	if _, err := os.Stat(filepath.Join(root, marker)); err != nil {
-		if errors.Is(err, os.ErrNotExist) {
-			return History{}, fmt.Errorf("no %s repository at %s", vcs, root)
-		}
+	reader, err := openHistory(ctx, root, vcs, ids)
+	if err != nil {
 		return History{}, err
 	}
 	history, err := readHistory(reader, ids, limit)
@@ -73,6 +54,35 @@ func ReadHistory(ctx context.Context, root, vcs string, ids []string, limit int)
 		return History{}, fmt.Errorf("reading the %s history took too long", vcs)
 	}
 	return history, err
+}
+
+// openHistory checks what comes from a record before any command gets it, and
+// that root itself is a repository.
+func openHistory(ctx context.Context, root, vcs string, ids []string) (historyReader, error) {
+	for _, id := range ids {
+		if !commitIDPattern.MatchString(id) {
+			return nil, fmt.Errorf("invalid commit ID %q", id)
+		}
+	}
+	if !filepath.IsAbs(root) {
+		return nil, fmt.Errorf("repository path %q is not absolute", root)
+	}
+	marker, reader := ".git", historyReader(gitHistory{ctx, root})
+	switch vcs {
+	case "git":
+	case "jj":
+		marker, reader = ".jj", jjHistory{ctx, root}
+	default:
+		return nil, fmt.Errorf("unknown version control system %q", vcs)
+	}
+	// Without this, git would answer for a repository above root.
+	if _, err := os.Stat(filepath.Join(root, marker)); err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return nil, fmt.Errorf("no %s repository at %s", vcs, root)
+		}
+		return nil, err
+	}
+	return reader, nil
 }
 
 type historyReader interface {
@@ -87,6 +97,11 @@ type historyReader interface {
 	between(bases, ids []string, limit int) ([]Commit, error)
 	// commits returns ids themselves.
 	commits(ids []string) ([]Commit, error)
+	// remotes lists the repository's remotes, in any order.
+	remotes() ([]remote, error)
+	// published returns those of ids that a branch of the remote contains,
+	// each with the commit to show for it.
+	published(remote string, ids []string) (map[string]string, error)
 }
 
 func readHistory(reader historyReader, ids []string, limit int) (History, error) {
@@ -277,11 +292,14 @@ type jjHistory struct {
 	root string
 }
 
-func (jj jjHistory) run(revset, template string, args ...string) (string, error) {
+func (jj jjHistory) command(args ...string) (string, error) {
 	return runCommand(jj.ctx, jj.root, nil, "jj", append([]string{
 		"--repository", jj.root, "--ignore-working-copy", "--no-pager", "--color", "never",
-		"log", "--no-graph", "-r", revset, "-T", template,
 	}, args...)...)
+}
+
+func (jj jjHistory) run(revset, template string, args ...string) (string, error) {
+	return jj.command(append([]string{"log", "--no-graph", "-r", revset, "-T", template}, args...)...)
 }
 
 func (jj jjHistory) log(revset string, args ...string) ([]Commit, error) {

@@ -232,3 +232,74 @@ func TestWebSourceGraphPlacesRuns(t *testing.T) {
 		t.Errorf("an invalid project: status %d, want 400", response.Status)
 	}
 }
+
+// TestWebSourceLinksNameTheRemotesPage runs a pushed commit and one that is
+// not. /api/source-links gives the first its remote's website without the
+// remote's credentials, and null for the second. A static export names no
+// website.
+func TestWebSourceLinksNameTheRemotesPage(t *testing.T) {
+	covers(t, "WEB-113")
+	e := support.NewEnv(t)
+	repo := filepath.Join(e.Root, "repo")
+	if err := os.MkdirAll(repo, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	git := func(args ...string) string {
+		t.Helper()
+		cmd := exec.Command("git", append([]string{"-C", repo, "-c", "user.name=t", "-c", "user.email=t@example.invalid"}, args...)...)
+		output, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, output)
+		}
+		return strings.TrimSpace(string(output))
+	}
+	commitAndRun := func(title string) string {
+		t.Helper()
+		git("commit", "-q", "--allow-empty", "-m", title)
+		e.In(repo).MustRotari("add", "-p", "src", "--", "true")
+		e.In(repo).MustRotari("run", "-p", "src", "--quiet")
+		return git("rev-parse", "HEAD")
+	}
+	git("init", "-q")
+	git("remote", "add", "origin", "https://me:secret@git.example.invalid/o/r.git")
+	pushed := commitAndRun("pushed")
+	git("update-ref", "refs/remotes/origin/main", pushed)
+	local := commitAndRun("local")
+
+	base := e.StartWeb()
+	for _, path := range []string{"/api/source-links", "/api/source-graph"} {
+		response := e.HTTPGet(base + path + "?project_name=src")
+		var links struct {
+			Pages map[string]*struct {
+				Host, Repository string
+				CommitID         string `json:"commit_id"`
+			}
+		}
+		if err := json.Unmarshal([]byte(response.Body), &links); response.Status != 200 || err != nil {
+			t.Fatalf("GET %s: status %d, %v: %s", path, response.Status, err, response.Body)
+		}
+		page, unpublished := links.Pages[pushed], links.Pages[local]
+		if page == nil || page.Host != "git.example.invalid" || page.Repository != "https://git.example.invalid/o/r" || page.CommitID != "" {
+			t.Errorf("%s: the pushed commit's page = %+v", path, page)
+		}
+		if _, known := links.Pages[local]; !known || unpublished != nil {
+			t.Errorf("%s: the local commit's page = %+v, known %v; want null", path, unpublished, known)
+		}
+		if strings.Contains(response.Body, "secret") {
+			t.Errorf("%s answers the remote's password: %s", path, response.Body)
+		}
+	}
+	if response := e.HTTPGet(base + "/api/source-links?project_name=../src"); response.Status != 400 {
+		t.Errorf("an invalid project: status %d, want 400", response.Status)
+	}
+
+	export := filepath.Join(e.Root, "export")
+	e.MustRotari("web", "--static-dir", export)
+	page, err := os.ReadFile(filepath.Join(export, "project", "src", "index.html"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if text := string(page); !strings.Contains(text, pushed) || strings.Contains(text, "git.example.invalid") {
+		t.Errorf("the export lacks commit %s or names its website", pushed)
+	}
+}

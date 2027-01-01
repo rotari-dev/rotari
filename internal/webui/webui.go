@@ -865,6 +865,13 @@ func (s site) baseHandler() http.Handler {
 		}
 		s.serveSourceGraph(baseDir, writer, request)
 	})
+	mux.HandleFunc("/api/source-links", func(writer http.ResponseWriter, request *http.Request) {
+		if request.Method != http.MethodGet {
+			methodNotAllowed(writer)
+			return
+		}
+		s.serveSourceLinks(baseDir, writer, request)
+	})
 	for path, serve := range map[string]func(string, http.ResponseWriter, *http.Request){
 		"/api/log-addresses": s.serveLogAddresses, "/api/log-addresses/open": s.serveLogAddressOpen,
 	} {

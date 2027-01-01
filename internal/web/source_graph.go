@@ -18,6 +18,60 @@ type SourceGraph struct {
 	Unreadable []SourceRunError `json:"unreadable,omitempty"`
 	// TitlesOmitted says that the commits' titles were left out.
 	TitlesOmitted bool `json:"titles_omitted,omitempty"`
+	// SourceLinks are of the listed commits, and absent from an export.
+	SourceLinks
+}
+
+// SourceLinks says where commits can be seen on the websites of their
+// repositories' remotes.
+type SourceLinks struct {
+	// Pages has the commits of the repositories that have such a remote, by
+	// commit ID, null for one that none of the remotes is known to have.
+	Pages map[string]*SourcePage `json:"pages,omitempty"`
+	// PageErrors are the repositories whose remotes could not be read.
+	PageErrors []SourcePageError `json:"page_errors,omitempty"`
+}
+
+// SourcePage is a commit's place on a website: below the address Repository,
+// in the form that the website on Host uses.
+type SourcePage struct {
+	Host       string `json:"host"`
+	Repository string `json:"repository"`
+	// CommitID is the commit to show when it is not the one asked about but
+	// the version of its jj change that the remote has.
+	CommitID string `json:"commit_id,omitempty"`
+}
+
+type SourcePageError struct {
+	Root  string `json:"root"`
+	Error string `json:"error"`
+}
+
+// Add adds what was found for commits of the repository at root. A commit
+// that two repositories recorded has the page that either found.
+func (links *SourceLinks) Add(root string, pages map[string]*sourcerev.CommitPage, err error) {
+	if err != nil {
+		links.PageErrors = append(links.PageErrors, SourcePageError{Root: root, Error: err.Error()})
+		return
+	}
+	for id, page := range pages {
+		if links.Pages == nil {
+			links.Pages = map[string]*SourcePage{}
+		}
+		if page == nil {
+			if _, known := links.Pages[id]; !known {
+				links.Pages[id] = nil
+			}
+			continue
+		}
+		shown := &SourcePage{Host: page.Host, Repository: page.Repository}
+		if page.CommitID != id {
+			shown.CommitID = page.CommitID
+		}
+		if known := links.Pages[id]; known == nil || (known.CommitID != "" && shown.CommitID == "") {
+			links.Pages[id] = shown
+		}
+	}
 }
 
 // SourceRunError is a run and why its source is not known.

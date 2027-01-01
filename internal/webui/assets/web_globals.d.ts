@@ -190,7 +190,7 @@ interface WebRun {
   lifecycle?: string;
   source_key?: string;
   source_error?: string;
-  sources?: { commit_id?: string }[];
+  sources?: WebRecordedSource[];
   jobs?: WebJob[];
   lineage_summary?: { failures?: WebFailureGroup[]; nodes?: WebNodeFailure[] };
   timeline?: WebTimelinePoint[];
@@ -207,6 +207,23 @@ interface WebProject {
   runs: WebRun[];
   // Only in a static export; a live page asks /api/source-graph.
   source_graph?: WebSourceGraph;
+}
+// model.SourceRevision
+interface WebRecordedSource {
+  root?: string;
+  vcs?: string;
+  commit_id?: string;
+  change_id?: string;
+  dirty?: boolean;
+}
+// web.SourceLinks
+interface WebSourceLinks {
+  // null for a commit that no remote has.
+  pages?: Record<
+    string,
+    { host: string; repository: string; commit_id?: string } | null
+  >;
+  page_errors?: { root: string; error: string }[];
 }
 // web.SourceGraph
 interface WebSourceVersion {
@@ -236,7 +253,7 @@ interface WebSourceRepository {
   failed?: { run_id: string; error: string }[];
   older?: number;
 }
-interface WebSourceGraph {
+interface WebSourceGraph extends WebSourceLinks {
   repositories: WebSourceRepository[];
   unrecorded?: number;
   unreadable?: { run_id: string; error: string }[];

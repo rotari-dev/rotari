@@ -932,6 +932,17 @@ html.stickies-menu-open .content > .topbar {
   flex: none;
   margin: 0;
 }
+.commit-hosts {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.commit-hosts:empty {
+  display: none;
+}
+.commit-hosts span {
+  overflow-wrap: anywhere;
+}
 .settings-actions {
   display: flex;
   flex-direction: column;

@@ -27,13 +27,14 @@ const (
 	sourceGraphCommits  = 2000
 )
 
-// sourceGraphCache keeps the last answers, by project directory.
-type sourceGraphCache struct {
+// sourceCache keeps the last answers read from projects' repositories, by
+// project directory.
+type sourceCache[T any] struct {
 	mu       sync.Mutex
-	projects map[string]*sourceGraphEntry
+	projects map[string]*sourceCacheEntry[T]
 }
 
-type sourceGraphEntry struct {
+type sourceCacheEntry[T any] struct {
 	// used is guarded by the cache's mutex.
 	used time.Time
 
@@ -42,14 +43,14 @@ type sourceGraphEntry struct {
 	mu       sync.Mutex
 	recorded string
 	at       time.Time
-	graph    webprojection.SourceGraph
+	answer   T
 }
 
-func newSourceGraphCache() *sourceGraphCache {
-	return &sourceGraphCache{projects: map[string]*sourceGraphEntry{}}
+func newSourceCache[T any]() *sourceCache[T] {
+	return &sourceCache[T]{projects: map[string]*sourceCacheEntry[T]{}}
 }
 
-func (cache *sourceGraphCache) of(projectDir string) *sourceGraphEntry {
+func (cache *sourceCache[T]) of(projectDir string) *sourceCacheEntry[T] {
 	cache.mu.Lock()
 	defer cache.mu.Unlock()
 	entry := cache.projects[projectDir]
@@ -63,17 +64,30 @@ func (cache *sourceGraphCache) of(projectDir string) *sourceGraphEntry {
 			}
 			delete(cache.projects, oldest)
 		}
-		entry = &sourceGraphEntry{}
+		entry = &sourceCacheEntry[T]{}
 		cache.projects[projectDir] = entry
 	}
 	entry.used = time.Now()
 	return entry
 }
 
-// serveSourceGraph answers where a project's runs are in the history of
-// their repositories. The request names only the project: the repositories
-// and commits are those its runs recorded.
-func (s site) serveSourceGraph(baseDir string, writer http.ResponseWriter, request *http.Request) {
+// answer returns the kept answer for the same records, or else what read
+// returns.
+func (cache *sourceCache[T]) answer(projectDir, recorded string, read func() T) T {
+	entry := cache.of(projectDir)
+	entry.mu.Lock()
+	defer entry.mu.Unlock()
+	if entry.recorded != recorded || time.Since(entry.at) > sourceGraphAge {
+		entry.answer = read()
+		entry.recorded, entry.at = recorded, time.Now()
+	}
+	return entry.answer
+}
+
+// serveRecordedSources answers with what read makes of the records of the
+// project that the request names. The request names only the project: the
+// repositories and commits are those its runs recorded.
+func serveRecordedSources[T any](cache *sourceCache[T], baseDir string, writer http.ResponseWriter, request *http.Request, read func(webprojection.SourceGraph, [][]webprojection.RecordedSource) T) {
 	paths, err := stateinternal.ResolveProjectPaths(baseDir, request.URL.Query().Get("project_name"))
 	if err != nil {
 		writeWebError(writer, err)
@@ -89,14 +103,17 @@ func (s site) serveSourceGraph(baseDir string, writer http.ResponseWriter, reque
 		writeWebError(writer, err)
 		return
 	}
-	entry := s.sourceGraphs.of(paths.ProjectDir)
-	entry.mu.Lock()
-	defer entry.mu.Unlock()
-	if entry.recorded != string(key) || time.Since(entry.at) > sourceGraphAge {
-		entry.graph = readSourceGraph(graph, recorded)
-		entry.recorded, entry.at = string(key), time.Now()
-	}
-	writeWebJSON(writer, entry.graph)
+	writeWebJSON(writer, cache.answer(paths.ProjectDir, string(key), func() T { return read(graph, recorded) }))
+}
+
+// serveSourceGraph answers where a project's runs are in the history of
+// their repositories, and the pages of the commits it lists.
+func (s site) serveSourceGraph(baseDir string, writer http.ResponseWriter, request *http.Request) {
+	serveRecordedSources(s.sourceGraphs, baseDir, writer, request, func(graph webprojection.SourceGraph, recorded [][]webprojection.RecordedSource) webprojection.SourceGraph {
+		graph = readSourceGraph(graph, recorded)
+		addSourceGraphPages(&graph)
+		return graph
+	})
 }
 
 // staticSourceGraph is a project's graph for an export, without the commits'

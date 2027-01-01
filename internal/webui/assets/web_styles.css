@@ -2537,6 +2537,14 @@ tr.artifact-row > td:first-child {
   margin: 14px 0 6px;
   font-size: 13px;
 }
+.commit-host-question {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 6px 0 10px;
+  font-size: 13px;
+}
 .source-rows {
   overflow-x: auto;
 }

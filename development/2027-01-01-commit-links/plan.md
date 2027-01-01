@@ -1,7 +1,7 @@
 # Plan: Link commits to their page on the repository's website
 
 Created: 2027-01-01 (before implementation)
-Status: proposed. The user agreed on the design below.
+Status: done.
 
 Builds on [runs beside the commits they ran from](../2027-01-01-run-commit-graph/plan.md).
 
@@ -69,3 +69,17 @@ Addresses: `SCHEME://HOST/PATH/commit/ID` for GitHub, which Gitea and Forgejo al
   SSH, gives a wrong address. The viewer can turn such a host's links off.
 - A remote whose branches are fetched to somewhere other than `refs/remotes/NAME/` looks as if
   it had no commit.
+
+## As built
+
+- **Departures:** none in the decisions. Two things the plan did not settle:
+  - Links have no limit on the number of commits, unlike the graph's 500, so that an old run's page has its
+    link too; commands are asked about 500 commits at a time.
+  - An attempt that started from a commit no run of the project recorded has its ID without a link.
+- **Validation:** passed on macOS: `TestRemoteWebsite`, `TestReadPublishedGit`, `TestReadPublishedJJ`, and the
+  `ReadHistory` tests; `TestWebCommitLinksInPage` and the page tests of the source graph and the runs table;
+  `TestWebSourceLinksNameTheRemotesPage` and the other conformance tests of sources; `internal/archtest` and
+  `internal/web`; the type check. Looked at in Chrome with a git repository that has a GitHub remote and one on an
+  unknown host, which showed that a run page's Source, outside `#app`, got no link; fixed and tested. Not run: the
+  full test suites, by the user's wish. No link was followed to a real website.
+- **Remaining:** none.

@@ -225,6 +225,18 @@ the [FAQ](FAQ.md#is-rotari-web-safe-to-expose-beyond-127001).
   server's host, so a commit that was removed since, or a repository that is
   not there, is listed without its place. Commit descriptions show to
   everyone who can open the page; a static export leaves them out.
+- **Links to commits:** commit IDs on project and run pages open the commit on
+  the website of the repository's remote. On `github.com` and `gitlab.com` this
+  works by itself. For another host, such as your organization's GitLab, open
+  **Source history** and answer whether it is **GitHub**, **GitLab**, or should
+  have **No links**. The answer is kept in this browser for every repository on
+  that host; change it in **Settings**. Gitea and Forgejo work as **GitHub**.
+  Only commits that were on a remote at the last fetch or push are links;
+  point at another to see why it is not. A jj commit that was rewritten before
+  it was pushed opens the pushed version of its change, which may differ from
+  the code that ran. An SSH host alias of `~/.ssh/config`, or a website on
+  another host or port than the remote, gives a wrong address: choose
+  **No links** for it. Static exports have no such links.
 - **Recently viewed:** the sidebar lists the run and project pages you opened
   last, from any state directory, so you can go back to a run after looking at
   **History search** or another page. The one before the current page is at the

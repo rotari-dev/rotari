@@ -262,10 +262,12 @@ render = function () {
   clampLongTableCells();
   addMatrixPanels();
   applyBasedirLinks();
+  linkCommits();
   focusHistorySearchJob();
 };
 initOrbitGame();
 initTooltips();
+initCommitLinks();
 // Run pages offer Launch once the server says launching is available.
 loadLauncherAvailability().then(() => {
   if (state) render();

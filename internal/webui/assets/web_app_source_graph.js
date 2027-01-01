@@ -125,6 +125,14 @@ function drawSourceGraph(body, project) {
       ...graph.repositories.map((repository) =>
         sourceRepositoryHTML(repository, project),
       ),
+      ...(graph.page_errors || []).map(
+        (item) =>
+          '<p class="error">Commits have no links: the remotes of <code>' +
+          esc(item.root) +
+          "</code> could not be read: " +
+          esc(item.error) +
+          "</p>",
+      ),
     );
     parts.push(
       ...(graph.unreadable || []).map(
@@ -151,7 +159,21 @@ function drawSourceGraph(body, project) {
   } else if (!error)
     parts.push('<p class="meta">Reading the repositories…</p>');
   body.innerHTML = parts.join("");
+  listenCommitHostQuestions(body);
   applyBasedirLinks();
+  applyCommitLinks();
+}
+
+/** Draws the section again from what is known, where the page has it. */
+function redrawSourceGraph() {
+  const body = /** @type {HTMLElement | null} */ (
+    document.querySelector("#app .source-graph-body")
+  );
+  const shown = state?.projects?.find(
+    /** @param {WebProject} item */
+    (item) => item.project_name === sourceGraphKnown.project,
+  );
+  if (body && shown) drawSourceGraph(body, shown);
 }
 
 /**
@@ -185,6 +207,9 @@ function sourceRepositoryHTML(repository, project) {
     " <code>" +
     esc(repository.root) +
     "</code></h3>" +
+    (sourceGraphKnown.graph
+      ? commitHostQuestionsHTML(repository, sourceGraphKnown.graph)
+      : "") +
     notes.join("") +
     (rows.length
       ? '<div class="source-rows">' +
@@ -201,7 +226,7 @@ function sourceRepositoryHTML(repository, project) {
         "</p>" +
         unplaced
           .map((version) =>
-            sourceVersionHTML(version, project, sourceShortID(version)),
+            sourceVersionHTML(version, project, esc(sourceShortID(version))),
           )
           .join("")
       : "") +
@@ -239,7 +264,7 @@ function sourceRowHTML(repository, row, index, project) {
           (row.commit_id || ""),
       ) +
       '">' +
-      esc(sourceShortID(row)) +
+      commitRefHTML(row.commit_id, sourceShortID(row)) +
       "</code> " +
       (row.title
         ? '<span class="source-title">' + esc(row.title) + "</span>"
@@ -263,7 +288,8 @@ function sourceRowHTML(repository, row, index, project) {
           version,
           project,
           version.earlier
-            ? "earlier version " + version.commit_id.slice(0, 12)
+            ? "earlier version " +
+                commitRefHTML(version.commit_id, version.commit_id.slice(0, 12))
             : "",
         ),
       )
@@ -348,13 +374,13 @@ function sourceGutterHTML(repository, row, index) {
 /**
  * @param {WebSourceVersion} version
  * @param {WebProject} project
- * @param {string} label
+ * @param {string} label HTML
  */
 function sourceVersionHTML(version, project, label) {
   const shown = version.runs.slice(0, sourceRunLimit);
   return (
     '<div class="source-version">' +
-    (label ? '<span class="meta">' + esc(label) + "</span>" : "") +
+    (label ? '<span class="meta">' + label + "</span>" : "") +
     shown.map((run) => sourceRunHTML(run, project)).join("") +
     (version.runs.length > shown.length
       ? '<span class="meta">and ' +

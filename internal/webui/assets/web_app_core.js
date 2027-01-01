@@ -2422,9 +2422,15 @@ function runSourceCell(run, runs) {
   if (!sources.length)
     return '<td class="source-cell" data-sort-value="-" title="No source was recorded for this run.">-</td>';
   const source = sources[0];
-  const short = (id) => esc((id || "").slice(0, 12));
   const notes = [];
-  if (source.change_id) notes.push(short(source.commit_id));
+  if (source.change_id)
+    notes.push(
+      commitRefHTML(
+        source.commit_id,
+        (source.commit_id || "").slice(0, 12),
+        source,
+      ),
+    );
   if (source.dirty) notes.push("uncommitted changes");
   if (source.untracked)
     notes.push(
@@ -2463,7 +2469,15 @@ function runSourceCell(run, runs) {
     '" title="' +
     esc(title) +
     '"><span class="mono">' +
-    (source.error ? "unknown" : short(source.change_id || source.commit_id)) +
+    (source.error
+      ? "unknown"
+      : source.change_id
+        ? esc(source.change_id.slice(0, 12))
+        : commitRefHTML(
+            source.commit_id,
+            (source.commit_id || "").slice(0, 12),
+            source,
+          )) +
     "</span>" +
     (notes.length ? '<div class="meta">' + notes.join(" · ") + "</div>" : "") +
     "</td>"
@@ -2716,8 +2730,11 @@ function renderRun(q, runID) {
         copyIconForValue(cwd, "working directory") +
         (run.cwd ? terminalHereIcon() : ""),
     ),
-    ...(run.source_labels || []).map((label) =>
-      fact("Source", "<code>" + esc(label) + "</code>"),
+    ...(run.source_labels || []).map((label, index) =>
+      fact(
+        "Source",
+        "<code>" + sourceLabelHTML(label, [run.sources?.[index]]) + "</code>",
+      ),
     ),
     run.source_error
       ? fact(
@@ -3440,7 +3457,10 @@ function attemptSourceHTML(j) {
   return (
     '<div class="written-overlap attempt-source" title="This attempt did not start from the code its run recorded">' +
     '<span class="written-warning">⚠</span> source: ' +
-    esc(attempt.source_label || "") +
+    sourceLabelHTML(attempt.source_label || "", [
+      attempt.source.revision,
+      attempt.source.run_revision,
+    ]) +
     "</div>"
   );
 }
