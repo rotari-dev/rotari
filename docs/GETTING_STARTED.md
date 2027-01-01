@@ -20,30 +20,19 @@
 
 ## Built for AI coding agents
 
-Rotari lets an AI coding agent run your experiments on an HPC cluster and
-keeps a history of what it did, so you can check its work later. You don't
-need to explain rotari to your agent: tell it to read `rotari guide`, which
-covers running jobs, finding failures, and rerunning only what needs work.
-Agents without shell access can use the [MCP server](MCP.md).
+Rotari is also designed for AI coding agents to run your experiments with. To
+get started, tell your agent to read `rotari guide`. Agents without shell
+access can use the [MCP server](MCP.md).
 
-For example, after an overnight run:
+**Agents can already submit jobs and keep logs. Why add rotari?** Because it
+saves their memory and tokens for the experiment itself:
 
-> **You:** 40 jobs failed overnight. Where should we start?  
-> **Agent:** `rotari lineage` grouped the failures by cause. Of the 40 jobs,
-> 36 hit the same error. I'd start with the log excerpt rotari picked out
-> for that group.
-
-What the agent leaves for you to check:
-
-- **Every run is kept.** Each job's command, result, and logs stay with the
-  run, and earlier runs stay alongside the latest one.
-- **Each run says who started it and why.** The agent gives a reason when it
-  starts a run and can add what it concluded afterwards with `rotari note`;
-  `rotari show` and `rotari lineage` print them, and the Web UI shows them.
-- **Only the failed jobs are rerun.** If the agent retries just those 36
-  jobs, it can still check the latest results for all 40.
-- **It runs what it previewed.** The agent previews a run before starting
-  it, and rotari refuses the start if the jobs changed in between.
+- **Records outlive the chat.** Any later session, or you, can see what ran,
+  why, and how it ended.
+- **Every experiment looks the same.** Jobs are run and recorded in one
+  consistent way, without you spelling it out.
+- **Failures come pre-analyzed.** Rotari groups them by likely cause without
+  calling a model, so your agent reads a summary, not thousands of log lines.
 
 ## Installation
 
