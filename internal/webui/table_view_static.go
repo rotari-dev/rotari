@@ -183,6 +183,8 @@ func snapshotTableView(source tableViewSource, mediaPrefix string) (staticTableV
 	}
 	var table *tableview.Table
 	switch info.Format {
+	case formatUnregistered:
+		return staticTableView{}, nil, fmt.Errorf("the format of %s is not registered; a static snapshot takes a delimited or JSON Lines file whose name says which, such as .csv, .tsv, or .jsonl", source.name)
 	case "jsonl":
 		table, err = tableview.OpenJSONLines(source.target)
 	case "media":

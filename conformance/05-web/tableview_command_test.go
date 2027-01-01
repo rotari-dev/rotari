@@ -124,11 +124,51 @@ func TestTableViewCommandServesOnePath(t *testing.T) {
 	}
 }
 
+// A file whose name has no registered format says so, and is read as the format
+// a request names.
+func TestTableViewCommandReadsAnUnregisteredFormat(t *testing.T) {
+	covers(t, "WEB-19", "WEB-20")
+	e := support.NewEnv(t)
+	for name, content := range map[string]string{"scores.log": "{\"a\":\"x,y\"}\n", "list.csv": "a\n1\n"} {
+		if err := os.WriteFile(filepath.Join(e.Root, name), []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	base := e.StartTableView(e.Root)
+	get := func(route string, query url.Values) support.HTTPResult {
+		return e.HTTPGet(base + "/api/" + route + "?" + query.Encode())
+	}
+	if r := get("info", url.Values{"child": {"scores.log"}}); r.Status != 200 || !strings.Contains(r.Body, `"format":"unregistered"`) || !strings.Contains(r.Body, `"preview_ref":"scores.log"`) {
+		t.Fatalf("unregistered info = (%d, %s)", r.Status, r.Body)
+	}
+	if r := get("info", url.Values{"child": {"list.csv"}}); r.Status != 200 || strings.Contains(r.Body, "unregistered") {
+		t.Fatalf("registered info = (%d, %s)", r.Status, r.Body)
+	}
+	for _, test := range []struct {
+		query  url.Values
+		status int
+		want   string
+	}{
+		{url.Values{"child": {"scores.log"}, "format": {"jsonl"}}, 200, `"cells":["x,y"]`},
+		{url.Values{"child": {"scores.log"}, "format": {"delimited"}, "sep": {","}, "header": {"0"}}, 200, `"total":1`},
+		{url.Values{"child": {"scores.log"}}, 400, "sep must be one character"},
+		{url.Values{"child": {"scores.log"}, "format": {"xlsx"}}, 400, "format must be delimited or jsonl"},
+		{url.Values{"child": {"scores.log"}, "format": {"jsonl"}, "sep": {","}}, 400, "sep does not apply"},
+		{url.Values{"child": {"list.csv"}, "format": {"jsonl"}}, 400, "format applies only to a file of an unregistered format"},
+		{url.Values{"format": {"jsonl"}}, 400, "format does not apply to a directory"},
+	} {
+		if r := get("rows", test.query); r.Status != test.status || !strings.Contains(r.Body, test.want) {
+			t.Errorf("rows %v = (%d, %s), want %d with %s", test.query, r.Status, r.Body, test.status, test.want)
+		}
+	}
+}
+
 func TestTableViewCommandWritesAStaticSnapshot(t *testing.T) {
 	covers(t, "WEB-22")
 	e := support.NewEnv(t)
 	data := filepath.Join(e.Root, "data")
 	for path, content := range map[string]string{
+		filepath.Join(data, "list.log"):     "id\n1\n",
 		filepath.Join(data, "list.csv"):     "id,audio\n2,wav/a.wav\n10,wav/a.wav\n1,wav/gone.wav\n",
 		filepath.Join(data, "wav", "a.wav"): "RIFF",
 	} {
@@ -183,6 +223,7 @@ func TestTableViewCommandWritesAStaticSnapshot(t *testing.T) {
 	for _, test := range []struct{ path, output, want string }{
 		{data, filepath.Join(e.Root, "dir-out"), "a static snapshot takes a delimited file"},
 		{filepath.Join(data, "list.csv"), data, "which it would replace"},
+		{filepath.Join(data, "list.log"), filepath.Join(e.Root, "log-out"), "list.log is not registered"},
 	} {
 		if r := e.Rotari("tableview", "--static-dir", test.output, test.path); r.Code != 1 || !strings.Contains(r.Stderr, test.want) {
 			t.Errorf("%s into %s = %s", test.path, test.output, r)

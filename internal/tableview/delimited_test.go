@@ -186,3 +186,15 @@ func TestPageCutsLongCells(t *testing.T) {
 		t.Fatalf("cut = %t, cell of %d bytes", page.Cut, len(cell))
 	}
 }
+
+func TestIsRegisteredKnowsTheViewersFormats(t *testing.T) {
+	for name, want := range map[string]bool{
+		"a.csv": true, "a.Csv": true, "a.jsonl": true, "a.txt": true, "a.md": true, "a.py": true,
+		"Makefile": true, "a.pdf": true, "a.wav": true, "a.PNG": true,
+		"a.log": false, "a.xlsx": false, "a.pt": false, "README": false, ".csvrc": false, "csv": false,
+	} {
+		if got := IsRegistered(name); got != want {
+			t.Errorf("IsRegistered(%q) = %t, want %t", name, got, want)
+		}
+	}
+}

@@ -19,6 +19,7 @@ import (
 	"reflect"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/rotari-dev/rotari/internal/tableview"
@@ -2828,4 +2829,61 @@ func TestTableViewMovesTabsAndLinksPanesInBrowser(t *testing.T) {
   toggle().click();
   if (toggle().getAttribute('aria-pressed') !== 'false') fail('unlinked');
 `)
+}
+
+// A file whose name has no registered format is not read until a format is
+// chosen for it, and the choice can be changed.
+func TestTableViewAsksForAnUnregisteredFormatInBrowser(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "scores.log")
+	write(t, path, "{\"a\":1,\"b\":2}\n{\"a\":3,\"b\":4}\n")
+	handler, err := TableViewHandler(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var reads atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		if request.URL.Path == "/api/rows" && request.URL.Query().Get("format") == "" {
+			reads.Add(1)
+		}
+		handler.ServeHTTP(writer, request)
+	}))
+	defer server.Close()
+	helpers := `
+  const bar = document.getElementById('tv-unregistered');
+  const area = document.querySelector('.tv-table-area');
+  const tabs = () => document.querySelectorAll('.tv-tab-view').length;
+  const choose = value => {
+    const select = bar.querySelector('select');
+    select.value = value;
+    select.dispatchEvent(new window.Event('change'));
+  };
+  await until('format bar', () => !bar.hidden);
+  if (!bar.textContent.includes('The format .log is not registered.')) fail('message', bar.textContent);
+`
+	runTableViewPage(t, server.URL+"/", helpers+`
+  await wait(100);
+  if (!area.hidden || cells().length || tabs() || bar.querySelector('select').value !== '') fail('opened without a choice', document.body.innerHTML.slice(0, 2000));
+  choose('delimited');
+  await until('delimited', () => !area.hidden && cells().length === 1);
+  if (fragment().get('format') !== 'delimited' || fragment().get('sep') !== ',' || !document.querySelector('[aria-label="Separator"]')) fail('delimited', window.location.hash);
+  choose('jsonl');
+  await until('JSON Lines', () => cells().length === 2 && headings().join() === '#,a,b');
+  if (fragment().get('format') !== 'jsonl' || fragment().has('sep')) fail('JSON Lines', window.location.hash);
+  choose('text');
+  await until('text', () => area.hidden && document.querySelector('.tv-text')?.textContent.startsWith('{"a":1'));
+  choose('markdown');
+  await until('Markdown', () => document.querySelector('.tv-markdown p'));
+  if (tabs() !== 1) fail('the text tab stayed', tabs());
+  choose('delimited');
+  await until('delimited again', () => !area.hidden && cells().length === 1);
+  if (tabs() || bar.hidden) fail('after a document', tabs());
+`)
+	// The fragment keeps the choice.
+	runTableViewPage(t, server.URL+"/#format=jsonl", helpers+`
+  await until('kept choice', () => cells().length === 2);
+  if (bar.querySelector('select').value !== 'jsonl') fail('selected', bar.querySelector('select').value);
+`)
+	if reads.Load() != 0 {
+		t.Errorf("the page read rows %d times without a format", reads.Load())
+	}
 }

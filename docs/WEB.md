@@ -927,6 +927,9 @@ the file open in a pane, and a cell that names one, or a PDF, opens it in a
 pane too. To try it, open the **Table viewer** tab of the
 [web demo](https://rotari-dev.github.io/rotari/_views/#page=../&open=../tableview/0/&name=Table%20viewer&open=../apps/0/&name=TensorBoard&show=page).
 
+- **Other files**, such as `.log` or one without an extension, open with a note
+  that the format is not registered. Choose one under **Open as**: delimited
+  text, JSON Lines, plain text, or Markdown. You can change it at any time.
 - **Filters** must all match. The regex ones use
   [Go's syntax](https://pkg.go.dev/regexp/syntax), without lookaround or
   backreferences, and see the stored value: a duration shown as `1:30` is `90`.
@@ -970,7 +973,8 @@ Arrow keys stay with a player once you click its controls; click elsewhere to
 get them back.
 
 `rotari tableview` opens the same viewer outside any project, and with
-`--static-dir` writes a snapshot of one delimited or JSON Lines file. An image,
+`--static-dir` writes a snapshot of one delimited or JSON Lines file, which its
+name must say it is. An image,
 audio, or video file opens as one row, its properties as in a directory's
 file list, with the file already open in a pane:
 

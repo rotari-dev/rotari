@@ -16,6 +16,14 @@ const separatorChoices = [
   { label: "Pipe |", value: "|" },
   { label: "Space", value: " " },
 ];
+// What a file whose name has no registered format can be opened as: a table the
+// server reads (/api/rows takes the value as format), or a document.
+const fileFormats = [
+  { label: "Delimited text (CSV, TSV, …)", value: "delimited" },
+  { label: "JSON Lines", value: "jsonl" },
+  { label: "Plain text", value: "text", document: true },
+  { label: "Markdown", value: "markdown", document: true },
+];
 const pageSizes = [50, 100, 200, 500];
 // The filter operators, as the server names them (internal/tableview).
 const filterOperators = [
@@ -66,6 +74,9 @@ let description = null;
 // column by its position, counted from 0.
 const view = {
   base: "",
+  // format is the one chosen for a file whose name has no registered format, or
+  // "" before the choice.
+  format: "",
   sep: "",
   // A directory's listing.
   listing: "files",
@@ -207,6 +218,9 @@ function formatBytes(size) {
 function readView() {
   Object.assign(view, JSON.parse(defaultView));
   const fragment = new URLSearchParams(location.hash.slice(1));
+  const format = fragment.get("format");
+  if (fileFormats.some((choice) => choice.value === format))
+    view.format = format;
   if (fragment.has("sep")) view.sep = fragment.get("sep");
   if (fragment.get("listing") === "stems") view.listing = "stems";
   if (fragment.has("pattern")) view.pattern = fragment.get("pattern");
@@ -252,8 +266,27 @@ function readView() {
   }
 }
 
+// unregistered tells a file whose name does not say how to open it.
+function unregistered() {
+  return info.format === "unregistered";
+}
+
+// fileFormat is the format a file is read in: the one its name says, or the
+// one chosen for it.
+function fileFormat() {
+  return unregistered() ? view.format : info.format;
+}
+
 function writeView() {
   const fragment = new URLSearchParams();
+  if (unregistered()) {
+    if (view.format) fragment.set("format", view.format);
+    const choice = fileFormats.find((choice) => choice.value === view.format);
+    if (!choice || choice.document) {
+      history.replaceState(null, "", "#" + fragment);
+      return;
+    }
+  }
   if (info.kind === "directory") {
     fragment.set("listing", view.listing);
     fragment.set("pattern", view.pattern);
@@ -265,7 +298,7 @@ function writeView() {
       if (view.group === "suffix") fragment.set("suffix_sep", view.suffixSep);
       if (view.incomplete) fragment.set("incomplete", "1");
     }
-  } else if (info.format === "jsonl") {
+  } else if (fileFormat() === "jsonl") {
     if (view.base) fragment.set("base", view.base);
   } else if (info.format !== "media") {
     fragment.set("sep", view.sep);
@@ -598,7 +631,7 @@ function renderToolbar() {
     renderDirectoryToolbar(toolbar);
     return;
   }
-  if (info.format === "jsonl") {
+  if (fileFormat() === "jsonl") {
     const bases = info.bases || [];
     const base = el(
       "select",
@@ -705,6 +738,94 @@ function renderToolbar() {
   );
 }
 
+// renderUnregistered says that the file's format is not registered, and offers
+// the formats to open it as, for as long as the file is shown.
+function renderUnregistered() {
+  const bar = document.getElementById("tv-unregistered");
+  bar.hidden = !unregistered();
+  if (bar.hidden) {
+    setChildren(bar);
+    return;
+  }
+  const name = info.preview_ref;
+  const dot = name.lastIndexOf(".");
+  const select = el(
+    "select",
+    {
+      "aria-label": "Open as",
+      onchange: (event) => chooseFormat(event.target.value),
+    },
+    el(
+      "option",
+      { value: "", disabled: true, selected: !view.format },
+      "Choose a format…",
+    ),
+    fileFormats.map((choice) =>
+      el(
+        "option",
+        { value: choice.value, selected: choice.value === view.format },
+        choice.label,
+      ),
+    ),
+  );
+  setChildren(
+    bar,
+    el(
+      "p",
+      {},
+      dot > 0 && dot < name.length - 1
+        ? "The format " + name.slice(dot) + " is not registered."
+        : "This file's name has no registered format.",
+    ),
+    el("label", {}, el("span", {}, "Open as"), select),
+  );
+}
+
+// chooseFormat shows the file in another format, starting the table's view over:
+// its filters, sort, and columns belong to the format left.
+function chooseFormat(format) {
+  const { sep, header, base, limit } = view;
+  Object.assign(view, JSON.parse(defaultView), {
+    format,
+    sep,
+    header,
+    base,
+    limit,
+  });
+  // A load of the format left must not answer into this one.
+  loadSequence++;
+  rows = null;
+  description = null;
+  closeDocument();
+  showError("");
+  return showSource();
+}
+
+// documentMedia is the file itself, as the pane that shows it as a document
+// opens it.
+function documentMedia(kind) {
+  return {
+    kind,
+    ref: info.preview_ref,
+    base: "file",
+    properties: {
+      format: kind === "pdf" ? "PDF" : "",
+      size: info.size,
+    },
+  };
+}
+
+// closeDocument closes the tabs that show the file itself in a format other
+// than kind, or in any without one.
+function closeDocument(kind) {
+  const media = placeMedia(documentMedia(kind));
+  allPanes().forEach((pane) =>
+    pane.tabs
+      .filter((tab) => sameMedia(tab.media, media) && tab.media.kind !== kind)
+      .forEach((tab) => closeTab(pane, tab.id)),
+  );
+}
+
 function changeSeparatorChoice(event) {
   if (event.target.value === "other") {
     const other = document.querySelector(".tv-separator-other");
@@ -760,8 +881,10 @@ function tableParams() {
       filters,
     };
   }
-  if (info.format === "jsonl") {
+  const format = unregistered() ? view.format : undefined;
+  if (fileFormat() === "jsonl") {
     return {
+      format,
       base: view.base || undefined,
       filters,
     };
@@ -769,6 +892,7 @@ function tableParams() {
   // A media file's one path is its own name, in its own directory.
   if (info.format === "media") return { base: "file", filters };
   return {
+    format,
     base: view.base || undefined,
     sep: view.sep,
     header: view.header ? "1" : "0",
@@ -1485,6 +1609,7 @@ let rowPageLoading = false;
 function tableIdentity() {
   return JSON.stringify([
     sourceQuery.toString(),
+    view.format,
     view.sep,
     view.header,
     view.base,
@@ -2359,6 +2484,7 @@ async function loadSource() {
     );
     document.getElementById("tv-summary").textContent = "";
     if (info) renderName();
+    document.getElementById("tv-unregistered").hidden = true;
     showError(error.message);
     return;
   }
@@ -2367,20 +2493,32 @@ async function loadSource() {
   showError("");
   if (!view.sep) view.sep = info.separator || ",";
   renderHeader();
+  return showSource();
+}
+
+// showSource shows the loaded source's table or document, or for a file of an
+// unregistered format what was chosen, which is nothing at first.
+async function showSource() {
+  renderUnregistered();
+  if (unregistered()) {
+    const choice = fileFormats.find((choice) => choice.value === view.format);
+    if (!choice || choice.document) {
+      document.querySelector(".tv-table-area").hidden = true;
+      renderSummary();
+      writeView();
+      if (choice) {
+        closeDocument(choice.value);
+        openMedia(documentMedia(choice.value));
+      }
+      return;
+    }
+  }
   // A document has no rows; a media file has one, shown with the file open.
   const documentOnly = Boolean(info.preview) && info.format !== "media";
   document.querySelector(".tv-table-area").hidden = documentOnly;
   if (documentOnly) {
     renderToolbar();
-    openMedia({
-      kind: info.preview,
-      ref: info.preview_ref,
-      base: "file",
-      properties: {
-        format: info.preview === "pdf" ? "PDF" : "",
-        size: info.size,
-      },
-    });
+    openMedia(documentMedia(info.preview));
     return;
   }
   renderToolbar();

@@ -13,7 +13,8 @@ import (
 )
 
 // TablePatterns are the base names of table files the viewer opens as rows.
-// Any delimited file can be read as a table when named directly.
+// A file of an unregistered format (IsRegistered) can be read as one too, once
+// its reader chooses how.
 var TablePatterns = []string{
 	"*.csv", "*.CSV", "*.tsv", "*.TSV", "*.tab", "*.TAB", "*.psv", "*.PSV",
 	"*.txt", "*.TXT", "*.scp", "*.SCP", "*.lst", "*.LST", "*.list", "*.LIST",
@@ -52,6 +53,13 @@ func IsTableFile(name string) bool {
 		}
 	}
 	return false
+}
+
+// IsRegistered reports whether the viewer knows from a file's base name how to
+// open it: as a table, a document, or media, in any letter case. The reader
+// chooses the format of any other file.
+func IsRegistered(name string) bool {
+	return IsTableFile(strings.ToLower(name)) || DocumentPreview(name) != "" || MediaKind(name) != ""
 }
 
 // Format is how a delimited file splits into rows and cells: records

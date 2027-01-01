@@ -647,6 +647,29 @@ a:hover {
 .tv-table-area[hidden] {
   display: none;
 }
+.tv-unregistered {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 20px;
+  margin-bottom: 12px;
+  padding: 10px 16px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.tv-unregistered[hidden] {
+  display: none;
+}
+.tv-unregistered p {
+  margin: 0;
+}
+.tv-unregistered label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
 .tv-toolbar {
   display: flex;
   flex-wrap: wrap;

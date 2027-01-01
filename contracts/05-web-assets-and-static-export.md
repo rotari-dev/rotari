@@ -1765,6 +1765,16 @@ constant-bitrate MP3 and otherwise size over duration), or with why it is
 not shown: outside the roots, through an escaping symlink, or missing.
 `/tableview/api/media?ref=&base=` serves that file under the same roots and
 refusals, and nothing that is not an image, audio, video, or PDF file.
+A file whose name has no registered format, one none of the table, document, and
+media patterns matches in any letter case, is not read until its reader chooses
+a format. `/tableview/api/info` gives its `format` as `unregistered`, and the
+page says so and offers **Open as**: delimited text, JSON Lines, plain text, or
+Markdown. The choice can be changed while the file is shown, each change closing
+what the last one opened and starting the filters, sort, and columns over, and
+the URL fragment keeps it. `/tableview/api/rows`, `api/describe`, and
+`api/export` take it as `format`, `delimited` (the default, with the `sep` and
+`header` above) or `jsonl`; any other value is refused, and so is `format` for a
+directory or a file of a registered format.
 A directory is read as a table instead, through the same roots without
 following directory symlinks and reading at most 100,000 entries. Initially
 only its immediate children are read. Repeated `expanded` parameters name
@@ -1873,7 +1883,7 @@ the page checked by `TestTableViewPagesInBrowser` and
 `TestTableViewExpandsDirectoriesInBrowser`, `TestTableViewGroupsStemsInBrowser`, `TestTableViewOpensFilesInPanesInBrowser`,
 `TestTableViewMovesTabsAndLinksPanesInBrowser`,
 `TestTableViewOpensTableFilesInBrowser`, `TestTableViewMovesBetweenDirectoriesInBrowser`,
-`TestTableViewShowsTextFilesInBrowser`,
+`TestTableViewShowsTextFilesInBrowser`, `TestTableViewAsksForAnUnregisteredFormatInBrowser`,
 `TestTableViewChoosesAChannelInBrowser`, `TestChannelSamplesMixesChannels`,
 `TestTableViewPlotsComputeOnceInBrowser`, and `TestSpectrogramFindsATone`, and the row's link by
 `TestLaunchWithOpensTheTableViewerInBrowser` in
@@ -1889,7 +1899,7 @@ refusals. Its tab title starts with `rotari Table viewer` followed by the
 source name, and its favicon matches the browser's light or dark color
 scheme. For a directory, `child` names a file or directory inside it to
 view instead, under the same root, so a table or document file it lists opens as
-WEB-19 describes. An image, audio, or video file (the inline types WEB-6 lists
+WEB-19 describes, and a file of an unregistered format asks for one as there. An image, audio, or video file (the inline types WEB-6 lists
 but PDF) is one row in a directory's Files columns, its `path` the file's name
 relative to its own directory (`base=file`, the only base its rows take;
 `sep` and `header` are refused), and the page shows that row with the file
@@ -1902,7 +1912,7 @@ requires the token as `rotari web` does. A missing path or no path fails
 before listening. Implemented by
 [cmd/rotari/tableview.go](../cmd/rotari/tableview.go) and `TableViewHandler`
 in [internal/webui/table_view.go](../internal/webui/table_view.go); covered by
-`TestTableViewCommandServesOnePath` in
+`TestTableViewCommandServesOnePath` and `TestTableViewCommandReadsAnUnregisteredFormat` in
 [conformance/05-web/tableview_command_test.go](../conformance/05-web/tableview_command_test.go).
 
 **WEB-30** The Table viewer has a current row, marked with `aria-current`.
@@ -2048,7 +2058,7 @@ a request with filters, another delimited separator or header, or another base
 answers 400 with the reason. `--host`, `--port`, and `--auth-token` are
 refused with `--static-dir`; an `auth-token` from `ROTARI_WEB_AUTH_TOKEN` or
 config is ignored with a warning, as for `rotari web` (WEB-3). Also refused are a
-Markdown/script/PDF document, an image, audio, or video file, a directory, and an output directory that contains the file, since the export
+Markdown/script/PDF document, an image, audio, or video file, a file of an unregistered format (WEB-19), a directory, and an output directory that contains the file, since the export
 replaces it. Implemented by `GenerateStaticTableView` in
 [internal/webui/table_view_static.go](../internal/webui/table_view_static.go)
 and `table_view_static.js`; covered by

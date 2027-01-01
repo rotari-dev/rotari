@@ -27,7 +27,8 @@ import (
 // offers it under Launch with for an artifact and serves it under
 // /tableview/. The page's own query names the source, for an artifact as a
 // content request does; the page passes it through to its API requests and
-// adds its own parameters (sep and header for a file; view, pattern, expanded, group,
+// adds its own parameters (sep and header for a file, and format for one whose
+// name has no registered format; view, pattern, expanded, group,
 // suffix_sep, and incomplete for a directory; filters, sort, desc, offset,
 // limit, base, and for a cell's media, text, or download, ref). /api/export takes the same
 // parameters as /api/rows but for offset, limit, and base, since it writes every
@@ -292,11 +293,20 @@ func tableViewInfoOf(source tableViewSource) (tableViewInfo, error) {
 		view.Preview, view.PreviewRef = tableview.MediaKind(source.target.Path), filepath.Base(source.target.Path)
 	} else if strings.EqualFold(filepath.Ext(source.target.Path), ".jsonl") {
 		view.Format = "jsonl"
+	} else if !tableview.IsRegistered(filepath.Base(source.target.Path)) {
+		// The page asks for the format instead of guessing one. The preview
+		// names the file for a choice that shows it as text.
+		view.Format, view.PreviewRef = formatUnregistered, filepath.Base(source.target.Path)
+		view.Separator = suggestedSeparator(source.target.Path)
 	} else {
 		view.Separator = suggestedSeparator(source.target.Path)
 	}
 	return view, nil
 }
+
+// formatUnregistered is the info format of a file whose name does not say how
+// to open it.
+const formatUnregistered = "unregistered"
 
 // suggestedSeparator is the separator a delimited file's extension implies.
 func suggestedSeparator(path string) string {
@@ -314,10 +324,11 @@ func suggestedSeparator(path string) string {
 // openTableView reads a source as its query asks: a directory with view,
 // pattern, expanded, group, suffix_sep, and incomplete; or a delimited file
 // with sep and header. JSON Lines and media files have no extra parameters,
-// and documents no rows.
+// and documents no rows. A file of an unregistered format also takes format:
+// delimited (the default, which sep still has to describe) or jsonl.
 // Parameters that do not apply are refused, not ignored.
 func openTableView(source tableViewSource, query url.Values) (*tableview.Table, error) {
-	directoryParams, fileParams := []string{"view", "pattern", "expanded", "group", "suffix_sep", "incomplete"}, []string{"sep", "header"}
+	directoryParams, fileParams := []string{"view", "pattern", "expanded", "group", "suffix_sep", "incomplete"}, []string{"sep", "header", "format"}
 	given, other := fileParams, directoryParams
 	if source.directory {
 		given, other = directoryParams, fileParams
@@ -355,7 +366,20 @@ func openTableView(source tableViewSource, query url.Values) (*tableview.Table, 
 		}
 		return tableview.OpenMediaFile(source.target)
 	}
-	if strings.EqualFold(filepath.Ext(source.target.Path), ".jsonl") {
+	jsonLines := strings.EqualFold(filepath.Ext(source.target.Path), ".jsonl")
+	if query.Has("format") {
+		if tableview.IsRegistered(filepath.Base(source.target.Path)) {
+			return nil, fmt.Errorf("format applies only to a file of an unregistered format; the name of %s says how to open it", source.name)
+		}
+		switch query.Get("format") {
+		case "delimited":
+		case "jsonl":
+			jsonLines = true
+		default:
+			return nil, fmt.Errorf("format must be delimited or jsonl")
+		}
+	}
+	if jsonLines {
 		if query.Has("sep") {
 			return nil, fmt.Errorf("sep does not apply to a JSON Lines file")
 		}
