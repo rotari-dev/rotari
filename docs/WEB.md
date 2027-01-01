@@ -818,6 +818,10 @@ tab leaves the others as they are.
 - **Browser tabs instead:** Ctrl-, Cmd-, or middle-click a link for one, or
   choose **Settings** > **Open viewers and apps in** > **Browser tabs** for all.
   The choice is kept in this browser.
+- **Rest the pointer on a tab** to see a small live picture of its page, when it was
+  opened and from which page, when you last looked at it, and an app's state and
+  target. The tab you are on has no picture, nor has one not loaded since a
+  reload. For the rotari tab, it says when you came to its page and from which.
 - **Closing a tab** does not stop its app. **Stop app** does. `+` lists the
   running apps, each with **Stop**, and the other tabs you closed recently,
   which `×` there removes from the list.

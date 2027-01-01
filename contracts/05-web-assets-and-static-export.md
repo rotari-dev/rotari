@@ -3429,7 +3429,12 @@ with unsaved work can ask. A running
 app stays in the `+` menu, where it can be stopped, and not among the closed tabs. A tab's
 context menu acts on that tab, shown or not; closing several asks each page as closing one
 does. An app's tab shows the icon its page names when that is on this
-server or a `data:` image, and otherwise, as for the Table viewer, a drawn one. A page that
+server or a `data:` image, and otherwise, as for the Table viewer, a drawn one. Resting
+the pointer on a tab, or moving to it with the keyboard, shows a card with when it was
+opened and from which tab (for the rotari page, when it moved there and from which page),
+when it was last shown, and an app's state and target. These are in session storage with
+the tabs. The card's picture is the tab's own iframe, scaled down: pointing at a tab never
+loads or reloads anything, so a tab not loaded yet has none. A page that
 refuses to be framed is reported. The terminal's own
 window is opened by the outer page, whose reload would otherwise look like its page
 closing; it finds the rotari page with `openerPage`. Local storage `rotari-open-views` is

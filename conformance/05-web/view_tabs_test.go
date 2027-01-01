@@ -92,12 +92,42 @@ await withPage(cdp, base + '/_auth/login?next=' + encodeURIComponent(runPath), {
   await until('the app', tabs(['data/n.txt', 'Viewer · data'], 2) + ' && document.querySelectorAll("iframe")[2].contentDocument.body.textContent.startsWith("path=")');
   await until('its state', 'document.querySelectorAll(".views-tab")[2].querySelector(".views-state").dataset.state === "running" && !document.getElementById("views-stop").hidden');
 
+  // Resting the pointer on a tab shows its page, small and not loaded again, and where
+  // and when it was opened.
+  const pointAt = async (expression) => {
+    const [x, y] = JSON.parse(await page.evaluate('(() => { const box = ' + expression + '.getBoundingClientRect(); return JSON.stringify([box.x + box.width / 2, box.y + box.height / 2]); })()'));
+    await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
+  };
+  const fact = (name) => '[...document.querySelectorAll("#views-card dt")].find((item) => item.textContent === "' + name + '")?.nextSibling.textContent';
+  const cardOf = (name) => '!document.getElementById("views-card").hidden && document.querySelector("#views-card h2").textContent === ' + JSON.stringify(name);
+  const noCard = 'document.getElementById("views-card").hidden && !document.querySelector("iframe.pictured") && [...document.querySelectorAll("iframe")].every((frame) => !frame.style.transform)';
+  const from = await page.evaluate(tab(0) + '.textContent');
+  await page.evaluate('document.querySelectorAll("iframe")[1].contentWindow.pictured = 1');
+  await pointAt(tab(1));
+  await until('the card of the table', cardOf('data/n.txt') + ' && ' + fact('From') + ' === ' + JSON.stringify(from) + ' && /^\\d\\d:\\d\\d \\(/.test(' + fact('Opened') + ') && Boolean(' + fact('Last shown') + ')');
+  await check('the picture is not the tab\'s page in the card', '(() => { const frame = document.querySelectorAll("iframe")[1]; const box = frame.getBoundingClientRect(); const shot = document.querySelector(".views-shot").getBoundingClientRect(); return getComputedStyle(frame).visibility === "visible" && frame.contentWindow.pictured === 1 && box.width > 100 && box.width < 330 && ["x", "y", "width", "height"].every((side) => Math.abs(box[side] - shot[side]) < 1); })()');
+  await pointAt(tab(2));
+  await until('the card of the shown app, without a picture', cardOf('Viewer · data') + ' && document.getElementById("views-card").textContent.includes("App, running") && ' + fact('From') + ' === ' + JSON.stringify(from) + ' && !document.querySelector(".views-shot, iframe.pictured")');
+  await pointAt('document.getElementById("views-area")');
+  await until('no card', noCard);
+  // A key reaches this page only while the focus is not inside a tab's page.
+  await page.evaluate(tab(2) + '.focus()');
+  await pointAt(tab(1));
+  await until('the card again', cardOf('data/n.txt'));
+  await page.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+  await until('Escape to hide the card', noCard);
+  await pointAt('document.getElementById("views-area")');
+
   // The rotari page moves on its own; what is in the other tabs stays loaded.
   await page.evaluate('document.querySelectorAll("iframe")[1].contentWindow.kept = 1; document.querySelectorAll("iframe")[2].contentWindow.kept = 1');
   await click(tab(0));
   await page.evaluate(inner + '.location.assign("/jobs/")');
   await until('Recent jobs', inner + '.location.pathname === "/jobs/" && ' + inner + '.document.readyState === "complete" && location.hash.includes("jobs")');
   await check('a tab was reloaded', '[...document.querySelectorAll("iframe")].slice(1).every((frame) => frame.contentWindow.kept === 1)');
+  await pointAt(tab(0));
+  await until('the page it moved from', cardOf('rotari Recent jobs') + ' && ' + fact('From') + ' === ' + JSON.stringify(from));
+  await pointAt('document.getElementById("views-area")');
+  await until('no card of the page', noCard);
   await click(app);
   await until('the same app tab', tabs(['data/n.txt', 'Viewer · data'], 2));
   await page.evaluate('history.back()');
@@ -123,6 +153,10 @@ await withPage(cdp, base + '/_auth/login?next=' + encodeURIComponent(runPath), {
   await page.send('Page.reload');
   await until('the tabs again', 'document.readyState === "complete" && ' + tabs(['data/n.txt', 'Viewer · data'], 1) + ' && document.querySelectorAll("iframe").length === 2');
   await until('the table again', 'document.querySelectorAll("iframe")[1].contentDocument.querySelector("#tv-table tbody tr")');
+  await pointAt(tab(2));
+  await until('the card of a tab not loaded', cardOf('Viewer · data') + ' && document.getElementById("views-card").textContent.includes("Loads when you show it.") && ' + fact('From') + ' === ' + JSON.stringify(from) + ' && document.querySelectorAll("iframe").length === 2');
+  await pointAt('document.getElementById("views-area")');
+  await until('no card after the reload', noCard);
   await sleep(2500);
   if (!(await windows()).some((item) => item.targetId === target.targetId)) throw new Error('reloading the tabs closed the terminal window');
   await win.evaluate('[...document.querySelectorAll(".terminal-bar button")].find((item) => item.getAttribute("aria-label") === "Panel position").click()');

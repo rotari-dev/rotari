@@ -23,6 +23,10 @@ keep together with the run they came from. Show them as tabs inside one Web UI p
   The `+` menu lists running apps, which can be stopped there, apart from closed tabs,
   which can be opened again or removed. A Table viewer is not an app: nothing of it runs on.
 - **A tab's right-click menu** acts on that tab without showing it.
+- **Pointing at a tab shows a card** (added 2027-01-01) with its picture and where and when
+  it was opened. The picture is the tab's own iframe, scaled down by CSS. A drawn
+  screenshot would need a library and cannot be made of a port's page, which is another
+  site's; a second iframe would load the page again.
 - **An app's tab has the app's own icon**, taken from its page, only from this server or a
   `data:` address.
 - **Tabs belong to the browser tab** (`sessionStorage`), and the address names the page,

@@ -25,6 +25,7 @@
   const stop = byID("views-stop");
   const outside = byID("views-outside");
   const note = byID("views-note");
+  const card = byID("views-card");
 
   const applyTheme = () => {
     let theme = null;
@@ -74,7 +75,9 @@
   };
 
   // A tab: address is what was asked for, href where its page is now, and frame its
-  // iframe once it has been shown.
+  // iframe once it has been shown. opened is when it was opened, from the label of the tab
+  // it was opened from, and left when another tab was last shown in its place; for the
+  // rotari page, opened and from are of the page it is at.
   const tabs = [];
   const closed = [];
   let selected = null;
@@ -156,12 +159,18 @@
     const page = tabs[0];
     const kept = {
       page: page.href,
+      pageOpened: page.opened,
+      pageFrom: page.from,
+      pageLeft: page.left,
       selected: tabs.indexOf(selected),
       tabs: tabs.slice(1).map((tab) => ({
         address: tab.address,
         href: tab.href,
         name: labelOf(tab),
         windowName: tab.windowName,
+        opened: tab.opened,
+        from: tab.from,
+        left: tab.left,
         // An icon held in the address can be large, and storage is small.
         icon: tab.icon.length > 8192 ? "" : tab.icon,
       })),
@@ -188,7 +197,6 @@
       const label = labelOf(tab);
       drawIcon(tab);
       if (tab.button.textContent !== label) tab.button.textContent = label;
-      tab.button.title = tab.title || label;
       tab.element.classList.toggle("selected", tab === selected);
       tab.button.setAttribute("aria-selected", String(tab === selected));
       tab.button.tabIndex = tab === selected ? 0 : -1;
@@ -205,10 +213,10 @@
           ? launches.get(id)?.state || "no longer listed"
           : "not known";
         tab.state.dataset.state = state;
-        tab.state.title = "App: " + state;
         tab.button.setAttribute("aria-description", "App: " + state);
       }
     }
+    if (cardTab) fillCard();
     if (!selected) return;
     document.title = labelOf(selected) + " · rotari";
     outside.href = selected.href;
@@ -223,6 +231,9 @@
     note.dataset.tab = selected.id;
   };
 
+  // A rotari page is called just "rotari" until its script names it.
+  const isNamed = (tab) => tab.title !== "" && tab.title !== "rotari";
+  const pathOf = (address) => new URL(address).pathname.replace(/\/+$/, "");
   // look reads where a tab's page is and what it is called.
   const look = (tab) => {
     const inside = currentWindow(tab);
@@ -230,6 +241,10 @@
     try {
       const href = localAddress(inside.location.href);
       if (!href) return;
+      if (tab.page && tab.title && pathOf(href) !== pathOf(tab.href)) {
+        tab.from = isNamed(tab) ? labelOf(tab) : "";
+        tab.opened = Date.now();
+      }
       tab.href = href;
       tab.title = inside.document.title;
       tab.windowName = inside.name;
@@ -248,10 +263,12 @@
   const remove = (tab) => {
     const index = tabs.indexOf(tab);
     if (index < 1) return;
+    if (tab === cardTab) hideCard();
     closed.unshift({
       address: tab.address,
       href: tab.href,
       name: labelOf(tab),
+      from: tab.from,
     });
     closed.length = Math.min(closed.length, 10);
     tabs.splice(index, 1);
@@ -303,12 +320,21 @@
   };
 
   const update = () => {
-    for (const tab of tabs) look(tab);
+    for (const tab of tabs) {
+      look(tab);
+      // A view opened on arrival came from a page that had no title yet.
+      if (tab.fromPage && isNamed(tabs[0])) {
+        tab.from = labelOf(tabs[0]);
+        tab.fromPage = false;
+      }
+    }
     draw();
     save();
   };
 
   const select = (tab, focusTab = false) => {
+    hideCard();
+    if (selected && selected !== tab) selected.left = Date.now();
     selected = tab;
     load(tab);
     update();
@@ -326,6 +352,10 @@
     windowName = "",
     icon = "",
     page,
+    opened = Date.now(),
+    from = "",
+    fromPage = false,
+    left = 0,
   }) => {
     const tab = {
       id: String(++serial),
@@ -337,6 +367,10 @@
       badIcon: "",
       drawnIcon: "",
       page: Boolean(page),
+      opened,
+      from,
+      fromPage,
+      left,
       title: "",
       frame: null,
       closing: false,
@@ -356,6 +390,17 @@
     tab.button.setAttribute("role", "tab");
     tab.button.addEventListener("click", () => select(tab));
     tab.element.append(tab.picture, tab.button);
+    tab.element.addEventListener("pointerover", (event) => {
+      if (event.pointerType === "touch") return;
+      // The close button has a title of its own.
+      if (tab.close?.contains(event.target)) hideCard();
+      else planCard(tab);
+    });
+    tab.element.addEventListener("pointerleave", leaveCard);
+    tab.button.addEventListener("focus", () => {
+      if (tab.button.matches(":focus-visible")) planCard(tab);
+    });
+    tab.button.addEventListener("blur", hideCard);
     if (!tab.page) {
       tab.close = document.createElement("button");
       tab.close.type = "button";
@@ -374,13 +419,14 @@
   };
 
   // tabFor is the tab that has a view already, or a new one; null for an address elsewhere.
-  const tabFor = ({ address, href = "", name = "" }) => {
+  const tabFor = ({ address, href = "", name = "", from = "", fromPage }) => {
     const local = localAddress(address);
     if (!local) return null;
     return (
       tabs.find(
         (tab) => !tab.page && viewKey(tab.address) === viewKey(local),
-      ) || addTab({ address: local, href: localAddress(href), name })
+      ) ||
+      addTab({ address: local, href: localAddress(href), name, from, fromPage })
     );
   };
   // openView shows a view, and says whether it did.
@@ -478,6 +524,120 @@
   };
   byID("views-reload").addEventListener("click", () => reload(selected));
 
+  // The card of the tab under the pointer, or focused with the keyboard.
+  let cardTab = null;
+  let cardTimer = 0;
+  const hideCard = () => {
+    clearTimeout(cardTimer);
+    if (!cardTab) return;
+    cardTab.button.removeAttribute("aria-describedby");
+    cardTab.frame?.classList.remove("pictured");
+    if (cardTab.frame) cardTab.frame.style.transform = "";
+    cardTab = null;
+    card.hidden = true;
+  };
+  // leaveCard waits a little, so that the next tab's card follows without a gap.
+  const leaveCard = () => {
+    clearTimeout(cardTimer);
+    cardTimer = setTimeout(hideCard, 100);
+  };
+  const planCard = (tab) => {
+    clearTimeout(cardTimer);
+    if (tab === cardTab || !menu.hidden || !tabMenu.hidden) return;
+    cardTimer = setTimeout(() => showCard(tab), cardTab ? 0 : 400);
+  };
+  const two = (number) => String(number).padStart(2, "0");
+  // whenText is a time as the other pages write it, and how long ago that was.
+  const whenText = (time) => {
+    const date = new Date(time);
+    const day = (value) =>
+      [
+        value.getFullYear(),
+        two(value.getMonth() + 1),
+        two(value.getDate()),
+      ].join("-");
+    const clock = two(date.getHours()) + ":" + two(date.getMinutes());
+    const minutes = Math.floor((Date.now() - time) / 60000);
+    let ago = "just now";
+    if (minutes >= 2880) ago = Math.floor(minutes / 1440) + " days ago";
+    else if (minutes >= 60) ago = Math.floor(minutes / 60) + " h ago";
+    else if (minutes >= 1) ago = minutes + " min ago";
+    const today = day(date) === day(new Date());
+    return (today ? "" : day(date) + " ") + clock + " (" + ago + ")";
+  };
+  const kindOf = (tab) => {
+    if (tab.page) return "Rotari page";
+    const id = launchOf(tab.address);
+    if (id)
+      return (
+        "App, " +
+        (launches
+          ? launches.get(id)?.state || "no longer listed"
+          : "state not known")
+      );
+    const port = new URL(tab.address).searchParams.get("port");
+    if (portOf(tab.address)) return "Port " + port;
+    return pageShape(tab) === "table" ? "Table viewer" : "";
+  };
+  const isPictured = (tab) => tab.frame && tab !== selected && !tab.refused;
+  // fillCard writes the card's text, again each second while it is shown.
+  const fillCard = () => {
+    const tab = cardTab;
+    const text = (tag, value) => {
+      const element = document.createElement(tag);
+      element.textContent = value;
+      return element;
+    };
+    const parts = [text("h2", labelOf(tab))];
+    const kind = kindOf(tab);
+    if (kind) parts.push(text("p", kind));
+    if (tab.refused) parts.push(text("p", "Could not be shown in a tab here."));
+    else if (!tab.frame) parts.push(text("p", "Loads when you show it."));
+    const launch = launches?.get(launchOf(tab.address));
+    const facts = document.createElement("dl");
+    for (const [name, value] of [
+      ["Target", launch?.target],
+      ["Opened", tab.opened && whenText(tab.opened)],
+      ["From", tab.from],
+      ["Last shown", tab !== selected && tab.left && whenText(tab.left)],
+    ])
+      if (value) facts.append(text("dt", name), text("dd", value));
+    if (facts.childElementCount) parts.push(facts);
+    const shot = card.querySelector(".views-shot");
+    card.replaceChildren(...(shot ? [shot] : []), ...parts);
+  };
+  const showCard = (tab) => {
+    hideCard();
+    if (!tabs.includes(tab)) return;
+    cardTab = tab;
+    card.replaceChildren();
+    card.hidden = false;
+    tab.button.setAttribute("aria-describedby", card.id);
+    const around = area.getBoundingClientRect();
+    const left = tab.element.getBoundingClientRect().left - around.left;
+    const most = around.width - card.offsetWidth - 6;
+    card.style.left = Math.max(6, Math.min(left, most)) + "px";
+    if (isPictured(tab) && around.width && around.height) {
+      const style = getComputedStyle(card);
+      const room =
+        card.clientWidth -
+        parseFloat(style.paddingLeft) -
+        parseFloat(style.paddingRight);
+      const scale = Math.min(room / around.width, 200 / around.height);
+      const shot = document.createElement("div");
+      shot.className = "views-shot";
+      shot.style.width = around.width * scale + "px";
+      shot.style.height = around.height * scale + "px";
+      card.append(shot);
+      const box = shot.getBoundingClientRect();
+      tab.frame.style.transform = `translate(${box.left - around.left}px, ${box.top - around.top}px) scale(${scale})`;
+      tab.frame.classList.add("pictured");
+    }
+    fillCard();
+  };
+  strip.addEventListener("scroll", hideCard);
+  addEventListener("resize", hideCard);
+
   const closeMenu = () => {
     menu.hidden = true;
     tabMenu.hidden = true;
@@ -527,6 +687,7 @@
     }
   };
   const showMenu = () => {
+    hideCard();
     menu.replaceChildren();
     const running = [...(launches || new Map()).values()].filter(
       (launch) => launch.mode === "service" && launch.state === "running",
@@ -587,6 +748,7 @@
   let menuTab = null;
   const showTabMenu = (tab, x, y) => {
     closeMenu();
+    hideCard();
     menuTab = tab;
     const index = tabs.indexOf(tab);
     const id = launchOf(tab.address);
@@ -685,6 +847,7 @@
     showMenu();
   });
   addEventListener("keydown", (event) => {
+    if (event.key === "Escape") hideCard();
     if (event.key !== "Escape" || (menu.hidden && tabMenu.hidden)) return;
     const back = menu.hidden ? menuTab.button : more;
     closeMenu();
@@ -696,7 +859,10 @@
     if (![menu, tabMenu, more].some((part) => path.includes(part))) closeMenu();
   });
   // A click in a tab's page reaches only that page, but takes the focus there.
-  addEventListener("blur", closeMenu);
+  addEventListener("blur", () => {
+    closeMenu();
+    hideCard();
+  });
 
   // What the pages in the tabs use (web_views.js, table_view.js).
   window.rotariViews = {
@@ -706,7 +872,13 @@
       try {
         if (localStorage.getItem(placeKey) === "browser") return false;
       } catch {}
-      return openView({ address: view.href, name: view.name });
+      // What is clicked is in the tab that is shown.
+      look(selected);
+      return openView({
+        address: view.href,
+        name: view.name,
+        from: labelOf(selected),
+      });
     },
     page: () => currentWindow(tabs[0]),
   };
@@ -727,7 +899,14 @@
       localAddress(asked.get("page")) ||
       localAddress(kept.page) ||
       location.origin + root + "/";
-    addTab({ address: page, page: true });
+    const samePage = page === localAddress(kept.page);
+    addTab({
+      address: page,
+      page: true,
+      opened: samePage ? Number(kept.pageOpened) || 0 : Date.now(),
+      from: samePage ? String(kept.pageFrom || "") : "",
+      left: samePage ? Number(kept.pageLeft) || 0 : 0,
+    });
     // A window's name is its identity to the Table viewer's other windows, so it is given
     // again only to the same browser tab, reloaded, and not to a copy of it.
     const reloaded =
@@ -741,6 +920,9 @@
         name: String(view.name || ""),
         windowName: reloaded ? String(view.windowName || "") : "",
         icon: view.icon,
+        opened: Number(view.opened) || 0,
+        from: String(view.from || ""),
+        left: Number(view.left) || 0,
       });
     }
     arrived = true;
@@ -748,7 +930,14 @@
     const names = asked.getAll("name");
     const [opened] = asked
       .getAll("open")
-      .map((address, index) => tabFor({ address, name: names[index] || "" }))
+      .map((address, index) =>
+        tabFor({
+          address,
+          name: names[index] || "",
+          // A link that only offers views did not open them from the page.
+          fromPage: asked.get("show") !== "page",
+        }),
+      )
       .filter(Boolean);
     if (asked.has("open"))
       select((asked.get("show") !== "page" && opened) || tabs[0]);
