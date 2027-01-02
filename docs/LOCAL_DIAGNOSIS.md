@@ -1,4 +1,4 @@
-# Local rule-based diagnosis
+# Rule-based diagnosis
 
 When a failed job is finalized, rotari examines its scheduler error and output
 locally and saves the diagnosis in `final_result.json` beside the attempt.
@@ -24,8 +24,9 @@ therefore listed first. The generic `Python exception` diagnosis is added only
 when no more specific rule already matches the final exception line.
 
 The memory rules (`CUDA/GPU memory exhausted`, `Slurm memory limit exceeded`,
-`LSF memory limit exceeded`, `Host memory exhausted`, `Runtime memory
-exhausted`, and `Python memory error`) also give the job the failure kind
+`LSF memory limit exceeded`, `HTCondor memory limit exceeded`, `Host memory
+exhausted`, `Runtime memory exhausted`, and `Python memory error`) also give
+the job the failure kind
 `oom`, so `--filter-failure-kind oom` selects a job whose only sign of
 running out of memory is its log. The kind is saved with the diagnosis, so
 jobs diagnosed by an older rotari keep the kinds they had.
@@ -93,7 +94,7 @@ while the job is awaiting an automatic retry.
 | HTCondor could not start the job | the recorded error `HTCondor could not start the job and held it: …` | Check that the execute host sees the state directory at the same path, that the pool's `FILESYSTEM_DOMAIN` is true of it, and the hold reason in the error. |
 | Scheduler submission failed | `sbatch: error:`, `sbatch: fatal:`, a submit command that could not be started (`sbatch: exec: ...`, likewise `qsub`, `bsub`, and `condor_submit`), `srun`/`salloc` allocation, step, and submit failures, scheduler-error forms of `qsub:` / `bsub:` / `condor_submit:`, SGE `Unable to run job:` | Check the scheduler command, account/project, partition/queue, requested resources, and submission permissions. |
 | Invalid scheduler resource request | `Invalid qos specification`, `Invalid partition`, `invalid account`, `invalid generic resource`, PBS/LSF invalid-resource messages | Check partition/queue, account, QOS, GPU/resource names, and requested limits. |
-| Scheduler cancelled job | Slurm `CANCELLED` state or `slurmstepd ... cancelled`, PBS job-deletion messages, LSF `TERM_OWNER`, `TERM_ADMIN`, `TERM_PREEMPT`, an HTCondor job evicted, removed, or held after it started, the recorded state `preempted` | Inspect scheduler accounting for the cancellation reason and actor; resolve policy, preemption, dependency, or administrator-cancellation conditions before retrying. |
+| Scheduler cancelled job | Slurm `CANCELLED` state or `slurmstepd ... cancelled`, PBS job-deletion messages, LSF `TERM_OWNER`, `TERM_ADMIN`, `TERM_PREEMPT`, an HTCondor job evicted, removed, or held after it started (unless the hold names the memory limit), the recorded state `preempted` | Inspect scheduler accounting for the cancellation reason and actor; resolve policy, preemption, dependency, or administrator-cancellation conditions before retrying. |
 | Host memory exhausted | `out of memory: kill process`, `oom-kill`, `memory cgroup out of memory`, `Killed process ... out of memory` | Request more host memory or reduce use; inspect scheduler memory limits and kernel OOM messages. |
 | JavaScript runtime error | `TypeError: Cannot read properties of undefined`/`null`, `TypeError: ... is not a function`, `SyntaxError: Unexpected token`, `ReferenceError: ... is not defined` | Inspect the JavaScript stack trace and the failing value or input; check for undefined values and malformed JSON or source. |
 | Runtime memory exhausted | JVM `OutOfMemoryError`, Go `fatal error: out of memory`, Node.js JavaScript-heap exhaustion, Rust allocation failure, `Cannot allocate memory`, `ENOMEM`, `std::bad_alloc`, PyTorch `DefaultCPUAllocator` | Reduce application memory use or concurrency, and request a larger memory limit if permitted. |
@@ -158,4 +159,7 @@ while the job is awaiting an automatic retry.
 | HTTP server or bad gateway error | HTTP or status-code context for `500`/`502`, `500 Internal Server Error`, `502 Bad Gateway` | Retry transient requests and inspect target-service and proxy/load-balancer logs for the upstream failure. |
 | HTTP gateway timeout | HTTP or status-code context for `504`, `504 Gateway Timeout` | Check target-service latency and proxy timeout settings; retry with backoff when safe. |
 | Git repository unavailable or authentication failed | `fatal: repository ... does not exist`/`not found`, `fatal: not a git repository`, `fatal: Authentication failed for`, `fatal: could not read Username`/`Password for`, `fatal: Could not read from remote repository` | Check the repository path or URL and the credentials the job uses; compute nodes have no terminal for prompts, so configure a credential helper, token, or SSH key, and run the command inside a clone. |
+| Git repository owned by another user | `fatal: detected dubious ownership in repository at ...` | If you trust the repository, run `git config --global --add safe.directory PATH` as the user the job runs as, or give the job its own clone. |
+| Git repository locked | `Unable to create '... .lock': File exists` in a git `fatal:` or `error:` line | Give each job its own clone or worktree, or run git before submitting; remove the lock file only after checking that no git process still uses the repository. |
+| Jujutsu repository or revision unavailable | jj's `Error:` lines `There is no jj repo in`, ``Revision `...` doesn't exist``, `Could not find repository at`, `No git remotes to fetch from`/`push to`, `The working copy is stale` | Check the repository path, the revision, and the configured remotes, and run the command inside a jj workspace; for a stale working copy, run `jj workspace update-stale` there. |
 | SSH authentication or host verification failed | `permission denied (publickey)`, `host key verification failed` | Check SSH keys and permissions, `known_hosts`, and server access controls. |

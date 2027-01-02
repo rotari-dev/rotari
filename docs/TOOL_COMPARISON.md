@@ -170,7 +170,7 @@ tied to one scheduler.
   saved `--env KEY=VALUE` variables work on every executor.
 - **Operations beyond the CLI.** `rotari web` provides history, logs, job
   control, and multiple-basedir monitoring. Failed jobs are
-  diagnosed with local rules, and notifications can deliver webhook or
+  diagnosed with built-in rules, and notifications can deliver webhook or
   browser alerts.
 - **No resident daemon.** Each run has its own supervisor process for its
   lifetime; state is files.

@@ -924,7 +924,7 @@ requirement that is not met adds a line to stderr:
 rotari probe: requirement not met: gpus >= 1: 0 usable
 ```
 
-so the job's log ends with it, and the local diagnosis
+so the job's log ends with it, and the rule-based diagnosis
 "Probe requirement not met on the node" names it; `rotari lineage` groups
 such failures under that cause with the hosts they happened on. `rotari probe` reads no configuration, basedir, or
 project, so it works inside any job on any node where its binary can run.

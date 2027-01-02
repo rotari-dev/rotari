@@ -34,7 +34,7 @@ the recovery instructions from `rotari show` or the [inspection guide](../docs/I
 | Slurm array | `./examples/slurm.sh` | Configured Slurm cluster |
 | Import a stage and matrix manifest, then export | `./examples/workflow.sh` | rotari |
 | Fix and accept results from an exported run | `./examples/workflow-reconcile.sh` | rotari |
-| Diagnose a failure with local rules | `./examples/diagnose-rules.sh` | Python 3 |
+| Diagnose a failure with built-in rules | `./examples/diagnose-rules.sh` | Python 3 |
 | Have an AI agent write pages about a sweep's results, kept in a note on the run | `./examples/agent-report.sh claude` (or `codex`, `copilot`, `-- COMMAND`) | The agent's CLI, signed in |
 | Prepare data with Spark, train with a W&B run for each setting, and serve the best model on a web page | `python3 examples/pipeline.py --serve` | The Python packages `rotari`, `pyspark`, `wandb`, and `cloudpickle`, and Java 17 |
 

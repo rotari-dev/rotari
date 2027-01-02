@@ -42,7 +42,7 @@ const (
 )
 
 // RequirementNotMetPrefix starts the stderr line rotari probe prints for
-// each requirement that is not met; a local diagnosis rule matches it.
+// each requirement that is not met; a built-in diagnosis rule matches it.
 const RequirementNotMetPrefix = model.ProbeRequirementNotMetPrefix
 
 // Verdict is one requirement's outcome.

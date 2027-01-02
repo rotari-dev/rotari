@@ -32,7 +32,7 @@ nav:
       - Configuration: CONFIGURATION.md
       - Environment variables: ENVIRONMENT_VARIABLES.md
       - Notifications: NOTIFICATIONS.md
-      - Local diagnosis rules: LOCAL_DIAGNOSIS.md
+      - Rule-based diagnosis: LOCAL_DIAGNOSIS.md
       - Docker: DOCKER.md
       - MCP Server: MCP.md
       - Operations: OPERATIONS.md
