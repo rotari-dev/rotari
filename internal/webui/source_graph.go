@@ -98,22 +98,33 @@ func serveRecordedSources[T any](cache *sourceCache[T], baseDir string, writer h
 		writeWebError(writer, err)
 		return
 	}
-	key, err := json.Marshal([]any{graph, recorded})
+	answer, err := recordedAnswer(cache, paths.ProjectDir, graph, recorded, read)
 	if err != nil {
 		writeWebError(writer, err)
 		return
 	}
-	writeWebJSON(writer, cache.answer(paths.ProjectDir, string(key), func() T { return read(graph, recorded) }))
+	writeWebJSON(writer, answer)
+}
+
+func recordedAnswer[T any](cache *sourceCache[T], projectDir string, graph webprojection.SourceGraph, recorded [][]webprojection.RecordedSource, read func(webprojection.SourceGraph, [][]webprojection.RecordedSource) T) (T, error) {
+	key, err := json.Marshal([]any{graph, recorded})
+	if err != nil {
+		var none T
+		return none, err
+	}
+	return cache.answer(projectDir, string(key), func() T { return read(graph, recorded) }), nil
 }
 
 // serveSourceGraph answers where a project's runs are in the history of
 // their repositories, and the pages of the commits it lists.
 func (s site) serveSourceGraph(baseDir string, writer http.ResponseWriter, request *http.Request) {
-	serveRecordedSources(s.sourceGraphs, baseDir, writer, request, func(graph webprojection.SourceGraph, recorded [][]webprojection.RecordedSource) webprojection.SourceGraph {
-		graph = readSourceGraph(graph, recorded)
-		addSourceGraphPages(&graph)
-		return graph
-	})
+	serveRecordedSources(s.sourceGraphs, baseDir, writer, request, readLinkedSourceGraph)
+}
+
+func readLinkedSourceGraph(graph webprojection.SourceGraph, recorded [][]webprojection.RecordedSource) webprojection.SourceGraph {
+	graph = readSourceGraph(graph, recorded)
+	addSourceGraphPages(&graph)
+	return graph
 }
 
 // staticSourceGraph is a project's graph for an export, without the commits'

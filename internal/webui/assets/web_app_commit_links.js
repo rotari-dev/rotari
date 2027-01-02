@@ -1,6 +1,6 @@
 // @ts-check
-// Commit IDs that link to the commit's page on the website of the repository's remote. The
-// server says which commits a remote has (/api/source-links, and /api/source-graph for those
+// Commit IDs that open the commit (web_app_commit_view.js), with a link beside them to its
+// page on the website of the repository's remote. The server says which commits a remote has (/api/source-links, and /api/source-graph for those
 // of Source history); how the website's addresses look is known for a few hosts, and the
 // viewer says it for the others. The IDs are marked where the page draws them
 // (commitRefHTML) and made links in place, so that an answer redraws nothing else.
@@ -73,6 +73,7 @@ function commitHostsChanged() {
   drawCommitHostSettings();
   redrawSourceGraph();
   applyCommitLinks();
+  drawCommitView();
 }
 
 /** @param {string} host */
@@ -85,8 +86,9 @@ const commitHostForm = (host) =>
  * @param {string | undefined} commitID
  * @param {string} text
  * @param {{root?: string, dirty?: boolean}} [source] where it was recorded
+ * @param {string} [attemptID] the attempt that recorded it, when its run may not have
  */
-function commitRefHTML(commitID, text, source = {}) {
+function commitRefHTML(commitID, text, source = {}, attemptID = "") {
   if (!commitID) return esc(text);
   return (
     '<span class="commit-ref" data-commit="' +
@@ -94,6 +96,7 @@ function commitRefHTML(commitID, text, source = {}) {
     '"' +
     (source.root ? ' data-root="' + esc(source.root) + '"' : "") +
     (source.dirty ? " data-dirty" : "") +
+    (attemptID ? ' data-attempt="' + esc(attemptID) + '"' : "") +
     ">" +
     esc(text) +
     "</span>"
@@ -104,8 +107,9 @@ function commitRefHTML(commitID, text, source = {}) {
  * A source's label from the server, with the commit IDs in it marked.
  * @param {string} label
  * @param {(WebRecordedSource | null | undefined)[]} sources those the label describes
+ * @param {string} [attemptID] the attempt that recorded them
  */
-function sourceLabelHTML(label, sources) {
+function sourceLabelHTML(label, sources, attemptID) {
   let html = esc(label);
   for (const source of sources) {
     const short = (source?.commit_id || "").slice(0, 12);
@@ -117,7 +121,7 @@ function sourceLabelHTML(label, sources) {
       () =>
         esc(source.vcs || "") +
         " " +
-        commitRefHTML(source.commit_id, short, source),
+        commitRefHTML(source.commit_id, short, source, attemptID),
     );
   }
   return html;
@@ -138,90 +142,94 @@ function commitPage(commitID) {
 }
 
 /**
- * @param {HTMLElement} ref
+ * Where a commit is on a website, or why it is not known to be on one.
+ * @param {string} commitID
+ * @param {WebSourcePage | null | undefined} page
+ * @param {string} error why the page is not known
  * @returns {{href?: string, note: string}}
  */
-function commitLink(ref) {
-  const commitID = ref.dataset.commit || "";
-  const page = commitPage(commitID);
+function commitSite(commitID, page, error) {
   if (page === null)
     return {
-      note: "No link: no remote of the repository has this commit, as of its last fetch or push.",
+      note: "On no website: no remote of the repository has this commit, as of its last fetch or push.",
     };
-  if (!page) {
-    const error =
-      commitPagesKnown.error ||
-      commitPagesKnown.links.page_errors?.find(
-        (item) => item.root === ref.dataset.root,
-      )?.error;
+  if (!page)
     return {
-      note: error ? "No link: the remotes could not be read: " + error : "",
+      note: error ? "No website: the remotes could not be read: " + error : "",
     };
-  }
   const form = commitHostForm(page.host);
-  if (!form)
-    return {
-      note:
-        "No link yet: open Source history on the project page to say what kind of website " +
-        page.host +
-        " is.",
-    };
-  if (form === "none") return { note: "" };
-  const notes = ["Open the commit on " + page.host + "."];
-  if (page.commit_id)
-    notes.push(
-      "The remote does not have the commit " +
-        commitID.slice(0, 12) +
-        " that ran, so this opens " +
-        page.commit_id.slice(0, 12) +
-        ", the version of its change that the remote has. Its code may differ.",
-    );
-  if (ref.dataset.dirty !== undefined)
-    notes.push("The uncommitted changes of the run are not in it.");
+  // Nothing is said about a host without links: the viewer chose that.
+  if (!form || form === "none") return { note: "" };
   return {
     href:
       page.repository +
       (form === "gitlab" ? "/-/commit/" : "/commit/") +
       (page.commit_id || commitID),
-    note: notes.join("\n"),
+    note: page.commit_id
+      ? "The remote does not have the commit " +
+        commitID.slice(0, 12) +
+        " that ran, so this opens " +
+        page.commit_id.slice(0, 12) +
+        ", the version of its change that the remote has. Its code may differ."
+      : "",
   };
 }
 
-/** Makes the page's marked commits links, as far as their pages are known. A run page has
- * its Source in the heading, outside #app. */
+/** Makes the page's marked commits buttons that open them, with a link to the website beside
+ * those on a known one, except in the narrow Runs table. An export, which has no repository
+ * to ask, leaves them text. A run page has its Source in the heading, outside #app. */
 function applyCommitLinks() {
+  if (logPageIsStatic()) return;
   for (const ref of /** @type {NodeListOf<HTMLElement>} */ (
     document.querySelectorAll(".commit-ref")
   )) {
-    const { href, note } = commitLink(ref);
+    const commitID = ref.dataset.commit || "";
+    const page = commitPage(commitID);
+    const { href, note } = commitSite(
+      commitID,
+      page,
+      commitPagesKnown.error ||
+        commitPagesKnown.links.page_errors?.find(
+          (item) => item.root === ref.dataset.root,
+        )?.error ||
+        "",
+    );
     const drawn = JSON.stringify([href, note]);
     if (ref.dataset.drawn === drawn) continue;
     ref.dataset.drawn = drawn;
-    const text = ref.textContent || "";
+    let open = ref.querySelector("button");
+    if (!open) {
+      open = document.createElement("button");
+      open.type = "button";
+      open.className = "commit-open";
+      open.textContent = ref.textContent;
+      open.addEventListener("click", () => openCommitView(ref));
+      ref.replaceChildren(open);
+    }
     // The nearest title wins, so what is around the ID is said here too.
     const around = /** @type {HTMLElement | null | undefined} */ (
       ref.parentElement?.closest("[title]")
     );
-    const title = note
-      ? [around?.title || around?.dataset.tooltipTitle || "", note]
-          .filter(Boolean)
-          .join("\n")
-      : "";
-    if (href) {
-      const link = document.createElement("a");
-      link.className = "link";
-      link.href = href;
-      link.target = "_blank";
-      link.rel = "noopener noreferrer";
-      link.textContent = text;
-      link.title = title;
-      ref.removeAttribute("title");
-      ref.replaceChildren(link);
-    } else {
-      ref.replaceChildren(text);
-      if (title) ref.title = title;
-      else ref.removeAttribute("title");
-    }
+    open.title = [
+      around?.title || around?.dataset.tooltipTitle || "",
+      "Show what the commit changed.",
+      href ? "" : note,
+    ]
+      .filter(Boolean)
+      .join("\n");
+    ref.querySelector("a")?.remove();
+    if (!href || ref.closest(".source-cell")) continue;
+    const link = document.createElement("a");
+    link.className = "commit-site";
+    link.href = href;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    link.textContent = "↗";
+    link.title = ["Open the commit on " + page?.host + ".", note]
+      .filter(Boolean)
+      .join("\n");
+    link.setAttribute("aria-label", "Open on " + page?.host);
+    ref.append(link);
   }
 }
 
@@ -294,38 +302,39 @@ function commitHostQuestionsHTML(repository, graph) {
       const page = item.commit_id && graph.pages?.[item.commit_id];
       if (page && !commitHostForm(page.host)) hosts.add(page.host);
     }
-  return [...hosts]
-    .map((host) => {
-      // A name that says which it is puts that answer first, and decides nothing.
-      const forms = [...commitHostForms].sort(
-        ([a], [b]) => Number(host.includes(b)) - Number(host.includes(a)),
-      );
-      return (
-        '<div class="commit-host-question"><span>Link commits to their pages on <b>' +
-        esc(host) +
-        "</b>? It is</span>" +
-        forms
-          .map(
-            ([form, name]) =>
-              '<button type="button" data-commit-host="' +
-              esc(host) +
-              '" data-commit-form="' +
-              form +
-              '"' +
-              (form === "github"
-                ? ' title="Gitea and Forgejo use the same addresses."'
-                : form === "none"
-                  ? ' title="Leave the commits of this host without links."'
-                  : "") +
-              ">" +
-              name +
-              "</button>",
-          )
-          .join("") +
-        '<span class="meta">Kept in this browser; Settings changes it.</span></div>'
-      );
-    })
-    .join("");
+  return [...hosts].map(commitHostQuestionHTML).join("");
+}
+
+/** @param {string} host */
+function commitHostQuestionHTML(host) {
+  // A name that says which it is puts that answer first, and decides nothing.
+  const forms = [...commitHostForms].sort(
+    ([a], [b]) => Number(host.includes(b)) - Number(host.includes(a)),
+  );
+  return (
+    '<div class="commit-host-question"><span>Link commits to their pages on <b>' +
+    esc(host) +
+    "</b>? It is</span>" +
+    forms
+      .map(
+        ([form, name]) =>
+          '<button type="button" data-commit-host="' +
+          esc(host) +
+          '" data-commit-form="' +
+          form +
+          '"' +
+          (form === "github"
+            ? ' title="Gitea and Forgejo use the same addresses."'
+            : form === "none"
+              ? ' title="Leave the commits of this host without links."'
+              : "") +
+          ">" +
+          name +
+          "</button>",
+      )
+      .join("") +
+    '<span class="meta">Kept in this browser; Settings changes it.</span></div>'
+  );
 }
 
 /** @param {HTMLElement} body */

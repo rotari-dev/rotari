@@ -3066,8 +3066,9 @@ export has the graph as it was at the export, without the commits' titles, which
 [project_sources_test.go](../conformance/05-web/project_sources_test.go), `TestWebSourceGraphInPage`,
 `TestBuildSourceRepository`, and the `ReadHistory` tests of `internal/sourcerev`, with real git and jj repositories.
 
-**WEB-113** A commit ID in a project page's Source column and Source history, and in a run page's Source and an
-attempt's source warning, links to the commit's page on the website of its repository's remote.
+**WEB-113** Beside a commit ID in a project page's Source history and in a run page's Source, `↗` links to the
+commit's page on the website of its repository's remote; the commit opened by its ID (WEB-119) has the link in words, and
+so has one of the narrow Runs table, which shows no `↗`.
 `GET /api/source-links` with `project_name` answers for the commits that the project's runs recorded (RUN-15), and
 `/api/source-graph` (WEB-112) for those it lists, `pages` by commit ID: `host`, `repository`, the repository's address
 there, and `commit_id` when another commit is to be shown; or null for a commit that no remote has. A remote has the
@@ -3082,14 +3083,32 @@ without a remote that names a host and a path of two or more parts has no entrie
 The page adds `/commit/ID` for GitHub and `/-/commit/ID` for GitLab. It knows `github.com` and `gitlab.com`; for
 another host it links nothing until the viewer chooses GitHub, GitLab, or no links, which Source history asks beside the
 repository. A host's name does not decide it. The choice is kept in the browser for the host, and the Settings menu
-changes it or has it asked again. A commit without a link says why when pointed at, unless the viewer chose none. A
-link says when the run had uncommitted git changes, which its commit does not hold. Links open in a new tab without a
+changes it or has it asked again. A commit without a link says why when pointed at, unless the viewer chose none. Links open in a new tab without a
 referrer. The page asks when the runs change, and when it is drawn a minute or more after the last answer. A static
 export has neither links nor the websites' names. Implemented in
 [`sourcerev.ReadPublished`](../internal/sourcerev/published.go), [source_links.go](../internal/webui/source_links.go), and
 `web_app_commit_links.js`; covered by `TestWebSourceLinksNameTheRemotesPage` in
 [project_sources_test.go](../conformance/05-web/project_sources_test.go), `TestWebCommitLinksInPage`, and, with real git
 and jj repositories, `TestReadPublishedGit` and `TestReadPublishedJJ`.
+
+**WEB-119** On a live page, a commit ID in a project page's Source column and Source history, and in a run page's Source
+and an attempt's source warning, opens a dialog with what the commit says and changed, pushed or not.
+`GET /api/source-commit` with `project_name` and a full `commit` ID answers its `message`, `author`, `time`, the number of
+its `parents`, and `files`, each with its `path`, `from` after a rename, `added` and `removed` counts, and the `lines` of its diff. The
+request names no repository. It is the one where a run of the project recorded the commit, or the attempt that
+`attempt_id` names, or whose Source history (WEB-112) lists it; any other commit is 404, also when the
+repository has it, as is one that the repository no longer has. For a jj change, the version that was recorded is
+shown, and `hidden` says that it was rewritten or abandoned since. A merge is compared with its first parent in git and with
+its parents merged in jj, and the page says which. The page also says when the run had uncommitted git changes, which
+no record holds.
+
+What is left out is counted: files beyond 1000 in `other_files`, and lines beyond 2000 of a file or 10000 in all in its
+`cut_lines`; a line ends after 2000 bytes with `…`. Reading follows WEB-112's rules, starts no diff or text conversion
+program that the repository names, and takes at most 20 seconds. A static export has no such dialog and no diff. Implemented in
+[`sourcerev.ReadCommit`](../internal/sourcerev/show.go), [source_commit.go](../internal/webui/source_commit.go), and
+`web_app_commit_view.js`; covered by `TestWebSourceCommitShowsWhatItChanged` in
+[project_sources_test.go](../conformance/05-web/project_sources_test.go), `TestWebCommitViewInPage`, `TestDiffReaderLimits`, and,
+with real git and jj repositories, `TestReadGitCommit` and `TestReadJJCommit`.
 
 **WEB-46** With `rotari web --allow-terminal`, words a shell prints are links when they name something that exists.
 `POST /_terminal/shells/ID/links` takes a JSON body `{"candidates": [...]}`, at most 64 candidates of at most 4096

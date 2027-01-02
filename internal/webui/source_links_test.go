@@ -7,9 +7,10 @@ import (
 	"testing"
 )
 
-// Commit IDs become links where a remote has the commit and its website is
-// known, the viewer is asked about another website, and the answer stays in
-// the browser and can be changed in the Settings menu.
+// Commit IDs open the commit, with a link to its website beside them where a
+// remote has it and the website is known, but not in the Runs table. The
+// viewer is asked about another website, and the answer stays in the browser
+// and can be changed in the Settings menu.
 func TestWebCommitLinksInPage(t *testing.T) {
 	if _, err := exec.LookPath("node"); err != nil {
 		t.Skip("node is not installed")
@@ -33,6 +34,7 @@ const page_errors = [{ root: '/broken', error: 'no <b>git' }];
 const graph = { repositories: [{ root: '/w', vcs: 'git', lanes: 1, rows: [
   { commit_id: id('4'), title: 'Tip', lane: 0, versions: [{ commit_id: id('4'), runs: [{ run_id: 'run-4' }] }] },
   { commit_id: id('b'), title: 'Between', lane: 0 },
+  { commit_id: id('3'), title: 'Rewritten', lane: 0 },
 ], edges: [{ from: 0, to: 1, lane: 0 }] }], pages: { [id('4')]: pages[id('4')], [id('b')]: { host: 'github.com', repository: github } }, page_errors };
 const asked = [], errors = [];
 const virtualConsole = new VirtualConsole();
@@ -58,26 +60,26 @@ setTimeout(async () => {
     const href = (...args) => ref(...args).querySelector('a')?.getAttribute('href');
     const links = () => asked.filter(url => url.startsWith('/api/source-links'));
     assert.deepEqual(links(), ['/api/source-links?project_name=demo']);
-    assert.equal(href('1'), github + '/commit/' + id('1'));
-    const first = ref('1').querySelector('a');
-    assert.equal(first.rel, 'noopener noreferrer');
-    assert.equal(first.textContent, '1'.repeat(12));
-    assert(first.title.includes('uncommitted changes of the run are not in it') && first.title.includes('The record does not show'));
-    assert(!ref('2').querySelector('a') && ref('2').title.includes('no remote of the repository has this commit'));
-    assert.equal(href('3'), github + '/commit/' + id('a'));
-    assert(ref('3').querySelector('a').title.includes('opens aaaaaaaaaaaa'));
-    assert(!ref('4').querySelector('a') && ref('4').title.includes('gitlab.example.org'));
-    assert(ref('5').title.includes('could not be read: no <b>git'));
+    const title = (...args) => ref(...args).querySelector('button').title;
+    assert(!document.querySelector('.project-runs .commit-site'));
+    assert.equal(ref('1').textContent, '1'.repeat(12));
+    assert(title('1').includes('Show what the commit changed') && title('1').includes('The record does not show'));
+    assert(title('2').includes('no remote of the repository has this commit'));
+    assert(title('5').includes('could not be read: no <b>git'));
 
     document.querySelector('.source-graph .graphic-toggle').click();
     await settle();
     assert.equal(href('b', '.source-graph'), github + '/commit/' + id('b'));
+    const site = ref('b', '.source-graph').querySelector('a');
+    assert(site.textContent === '↗' && site.rel === 'noopener noreferrer' && site.target === '_blank');
+    assert.equal(ref('3', '.source-graph').querySelector('a').getAttribute('href'), github + '/commit/' + id('a'));
+    assert(ref('3', '.source-graph').querySelector('a').title.includes('opens aaaaaaaaaaaa'));
+    assert(!ref('4', '.source-graph').querySelector('a'));
     assert(document.querySelector('.source-graph').textContent.includes('/broken could not be read: no <b>git'));
     const buttons = () => [...document.querySelectorAll('.commit-host-question button')];
     assert.deepEqual(buttons().map(button => button.textContent), ['GitLab', 'GitHub', 'No links']);
     buttons()[0].click();
     assert.equal(buttons().length, 0);
-    assert.equal(href('4'), own + '/-/commit/' + id('4'));
     assert.equal(href('4', '.source-graph'), own + '/-/commit/' + id('4'));
     assert.equal(window.localStorage.getItem('rotari-commit-hosts'), '{"gitlab.example.org":"gitlab"}');
 
@@ -87,16 +89,16 @@ setTimeout(async () => {
       select.dispatchEvent(new window.Event('change'));
     };
     choose('github');
-    assert.equal(href('4'), own + '/commit/' + id('4'));
+    assert.equal(href('4', '.source-graph'), own + '/commit/' + id('4'));
     choose('none');
-    assert(!ref('4').querySelector('a') && !ref('4').title && buttons().length === 0);
+    assert(!ref('4', '.source-graph').querySelector('a') && ref('4').querySelector('button') && buttons().length === 0);
     choose('');
     assert.equal(buttons().length, 3);
     assert.equal(document.querySelector('#commit-hosts').children.length, 0);
 
     // Drawing again keeps the links and asks nothing; a new run asks.
     window.render();
-    assert.equal(href('1'), github + '/commit/' + id('1'));
+    assert.equal(href('b', '.source-graph'), github + '/commit/' + id('b'));
     await settle();
     assert.equal(links().length, 1);
     window.eval('state.projects[0]').runs.push(run(6));
@@ -111,7 +113,7 @@ setTimeout(async () => {
     const refs = [...document.querySelectorAll('#summary .commit-ref')];
     assert.equal(refs.length, 1);
     assert.equal(refs[0].querySelector('a').href, github + '/commit/' + id('1'));
-    assert(refs[0].parentElement.textContent === runs[0].source_labels[0]);
+    assert.equal(refs[0].parentElement.textContent, runs[0].source_labels[0].replace(' (', '↗ ('));
     if (errors.length) throw new Error(errors.join('\n'));
   } catch (error) {
     console.error(error.stack || String(error));

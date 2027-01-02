@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -102,6 +103,10 @@ type historyReader interface {
 	// published returns those of ids that a branch of the remote contains,
 	// each with the commit to show for it.
 	published(remote string, ids []string) (map[string]string, error)
+	// detail returns commit id without its files.
+	detail(id string) (CommitDetail, error)
+	// diff writes what commit changed in git's format.
+	diff(commit Commit, out io.Writer) error
 }
 
 func readHistory(reader historyReader, ids []string, limit int) (History, error) {
@@ -245,7 +250,15 @@ type gitHistory struct {
 // off: a file system monitor, and the program that checks signatures. A
 // partial clone is not completed over the network.
 func (git gitHistory) run(args ...string) (string, error) {
-	return runCommand(git.ctx, git.root, []string{"GIT_NO_LAZY_FETCH=1", "GIT_TERMINAL_PROMPT=0"}, "git", append([]string{
+	var output strings.Builder
+	if err := git.stream(&output, args...); err != nil {
+		return "", err
+	}
+	return output.String(), nil
+}
+
+func (git gitHistory) stream(out io.Writer, args ...string) error {
+	return streamCommand(git.ctx, git.root, []string{"GIT_NO_LAZY_FETCH=1", "GIT_TERMINAL_PROMPT=0"}, out, "git", append([]string{
 		"--no-optional-locks", "--no-pager", "-C", git.root,
 		"-c", "core.fsmonitor=false", "-c", "log.showSignature=false", "-c", "i18n.logOutputEncoding=UTF-8",
 	}, args...)...)
@@ -293,7 +306,15 @@ type jjHistory struct {
 }
 
 func (jj jjHistory) command(args ...string) (string, error) {
-	return runCommand(jj.ctx, jj.root, nil, "jj", append([]string{
+	var output strings.Builder
+	if err := jj.stream(&output, args...); err != nil {
+		return "", err
+	}
+	return output.String(), nil
+}
+
+func (jj jjHistory) stream(out io.Writer, args ...string) error {
+	return streamCommand(jj.ctx, jj.root, nil, out, "jj", append([]string{
 		"--repository", jj.root, "--ignore-working-copy", "--no-pager", "--color", "never",
 	}, args...)...)
 }

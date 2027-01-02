@@ -2250,6 +2250,7 @@ func TestStylesAndScriptsTakeColoursFromTokens(t *testing.T) {
 		"web_app_graph.js":         webAppGraphJS,
 		"web_app_source_graph.js":  webAppSourceGraphJS,
 		"web_app_commit_links.js":  webAppCommitLinksJS,
+		"web_app_commit_view.js":   webAppCommitViewJS,
 		"web_app_run_links.js":     webAppRunLinksJS,
 		"web_app_notifications.js": webAppNotificationsJS,
 		"web_app_search.js":        webAppSearchJS,

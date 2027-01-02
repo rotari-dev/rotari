@@ -9,6 +9,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -171,19 +172,28 @@ func (failure *commandError) Unwrap() error { return failure.err }
 // processes it started and gives ctx's error. environment is added to the
 // process's own.
 func runCommand(ctx context.Context, dir string, environment []string, name string, args ...string) (string, error) {
+	var stdout bytes.Buffer
+	if err := streamCommand(ctx, dir, environment, &stdout, name, args...); err != nil {
+		return "", err
+	}
+	return stdout.String(), nil
+}
+
+// streamCommand is runCommand for output that is not to be held whole.
+func streamCommand(ctx context.Context, dir string, environment []string, stdout io.Writer, name string, args ...string) error {
 	cmd := exec.CommandContext(ctx, name, args...)
 	cmd.Dir = dir
 	if len(environment) > 0 {
 		cmd.Env = append(os.Environ(), environment...)
 	}
-	var stdout, stderr bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	var stderr bytes.Buffer
+	cmd.Stdout, cmd.Stderr = stdout, &stderr
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
 	cmd.WaitDelay = leftoverWait
 	err := cmd.Run()
 	if ctx.Err() != nil && err != nil {
-		return "", ctx.Err()
+		return ctx.Err()
 	}
 	if err != nil && !errors.Is(err, exec.ErrWaitDelay) {
 		message := strings.TrimSpace(stderr.String())
@@ -193,9 +203,9 @@ func runCommand(ctx context.Context, dir string, environment []string, name stri
 		if line, _, found := strings.Cut(message, "\n"); found {
 			message = line
 		}
-		return "", &commandError{text: name + ": " + message, err: err}
+		return &commandError{text: name + ": " + message, err: err}
 	}
-	return stdout.String(), nil
+	return nil
 }
 
 // ReadAll reads the repositories containing dirs, once per repository, in

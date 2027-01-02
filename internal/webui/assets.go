@@ -69,6 +69,9 @@ var webAppSourceGraphJS string
 //go:embed assets/web_app_commit_links.js
 var webAppCommitLinksJS string
 
+//go:embed assets/web_app_commit_view.js
+var webAppCommitViewJS string
+
 //go:embed assets/web_app_run_links.js
 var webAppRunLinksJS string
 
@@ -373,7 +376,7 @@ func composeWebPage(page livePage, executors []string, notifications bool, boots
 	basedirJSON, _ := json.Marshal(basedirs)
 	webAppJS := strings.Join([]string{
 		"const diagnosisGuidance = " + string(diagnosisGuidanceJSON) + ";",
-		webAppIDIconJS, webAppCoreJS, webAppActionsJS, webAppLogsJS, highlightJS, webAppHighlightJS, webAppPreviewsJS, webAppMarkdownJS, webAppArtifactsJS, webAppLaunchesJS, webAppTablesJS, webAppChartsJS, webAppMatrixJS, webAppGraphJS, webAppSourceGraphJS, webAppCommitLinksJS, webAppRunLinksJS, webAppNotificationsJS, webAppSearchJS, webAppActivityJS, webAppUsageJS, webAppHostsJS, webAppProbeHostsJS, webAppClustersJS, webAppScheduledQueuesJS, webAppScheduledJS, webAppHomeJS, webAppStickiesJS, webAppNotesJS, webAppRecentViewsJS, webAppTooltipsJS, webAppBootstrapJS,
+		webAppIDIconJS, webAppCoreJS, webAppActionsJS, webAppLogsJS, highlightJS, webAppHighlightJS, webAppPreviewsJS, webAppMarkdownJS, webAppArtifactsJS, webAppLaunchesJS, webAppTablesJS, webAppChartsJS, webAppMatrixJS, webAppGraphJS, webAppSourceGraphJS, webAppCommitLinksJS, webAppCommitViewJS, webAppRunLinksJS, webAppNotificationsJS, webAppSearchJS, webAppActivityJS, webAppUsageJS, webAppHostsJS, webAppProbeHostsJS, webAppClustersJS, webAppScheduledQueuesJS, webAppScheduledJS, webAppHomeJS, webAppStickiesJS, webAppNotesJS, webAppRecentViewsJS, webAppTooltipsJS, webAppBootstrapJS,
 	}, "\n")
 	// The scripts go in first, since they hold placeholders of their own. A
 	// Replacer does not search what it inserts, so a value that contains the

@@ -216,13 +216,40 @@ interface WebRecordedSource {
   change_id?: string;
   dirty?: boolean;
 }
+interface WebSourcePage {
+  host: string;
+  repository: string;
+  commit_id?: string;
+}
+// web.SourceCommit
+interface WebSourceCommitFile {
+  path: string;
+  from?: string;
+  notes?: string[];
+  binary?: boolean;
+  added: number;
+  removed: number;
+  lines?: string[];
+  cut_lines?: number;
+}
+interface WebSourceCommit extends WebSourceLinks {
+  root: string;
+  vcs: string;
+  commit_id: string;
+  change_id?: string;
+  hidden?: boolean;
+  conflict?: boolean;
+  message?: string;
+  author?: string;
+  time?: string;
+  parents: number;
+  files: WebSourceCommitFile[];
+  other_files?: number;
+}
 // web.SourceLinks
 interface WebSourceLinks {
   // null for a commit that no remote has.
-  pages?: Record<
-    string,
-    { host: string; repository: string; commit_id?: string } | null
-  >;
+  pages?: Record<string, WebSourcePage | null>;
   page_errors?: { root: string; error: string }[];
 }
 // web.SourceGraph

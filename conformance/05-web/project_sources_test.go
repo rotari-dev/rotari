@@ -303,3 +303,90 @@ func TestWebSourceLinksNameTheRemotesPage(t *testing.T) {
 		t.Errorf("the export lacks commit %s or names its website", pushed)
 	}
 }
+
+// TestWebSourceCommitShowsWhatItChanged asks for a commit that ran and was
+// never pushed, which /api/source-commit answers with its files and lines.
+// A commit of the repository that no run is connected with is refused, as is
+// a name in place of an ID. A static export has no diff.
+func TestWebSourceCommitShowsWhatItChanged(t *testing.T) {
+	covers(t, "WEB-119")
+	e := support.NewEnv(t)
+	repo := filepath.Join(e.Root, "repo")
+	if err := os.MkdirAll(repo, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	git := func(args ...string) string {
+		t.Helper()
+		cmd := exec.Command("git", append([]string{"-C", repo, "-c", "user.name=t", "-c", "user.email=t@example.invalid"}, args...)...)
+		output, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, output)
+		}
+		return strings.TrimSpace(string(output))
+	}
+	commit := func(text string) string {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(repo, "train.py"), []byte(text+"\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		git("add", "-A")
+		git("commit", "-q", "-m", "Set "+text)
+		return git("rev-parse", "HEAD")
+	}
+	run := func() {
+		t.Helper()
+		e.In(repo).MustRotari("add", "-p", "src", "--", "true")
+		e.In(repo).MustRotari("run", "-p", "src", "--quiet")
+	}
+	git("init", "-q")
+	before := commit("lr-before")
+	commit("lr-first")
+	run()
+	between := commit("lr-between")
+	second := commit("lr-second")
+	run()
+	after := commit("lr-after")
+
+	base := e.StartWeb() + "/api/source-commit?project_name=src&commit="
+	response := e.HTTPGet(base + second)
+	var got struct {
+		VCS      string
+		CommitID string `json:"commit_id"`
+		Message  string
+		Files    []struct {
+			Path           string
+			Added, Removed int
+			Lines          []string
+		}
+	}
+	if err := json.Unmarshal([]byte(response.Body), &got); response.Status != 200 || err != nil {
+		t.Fatalf("GET the commit: status %d, %v: %s", response.Status, err, response.Body)
+	}
+	if got.VCS != "git" || got.CommitID != second || got.Message != "Set lr-second" || len(got.Files) != 1 {
+		t.Fatalf("commit = %+v", got)
+	}
+	if file := got.Files[0]; file.Path != "train.py" || file.Added != 1 || file.Removed != 1 || strings.Join(file.Lines[1:], "|") != "-lr-between|+lr-second" {
+		t.Errorf("file = %+v", file)
+	}
+	for _, check := range []struct {
+		name, commit string
+		status       int
+	}{
+		{"one between two runs", between, 200}, {"one before the runs", before, 404}, {"one after them", after, 404},
+		{"a name", "HEAD", 404}, {"an option", "--all", 404}, {"none", "", 400},
+	} {
+		if response := e.HTTPGet(base + check.commit); response.Status != check.status {
+			t.Errorf("%s: status %d, want %d: %s", check.name, response.Status, check.status, response.Body)
+		}
+	}
+
+	export := filepath.Join(e.Root, "export")
+	e.MustRotari("web", "--static-dir", export)
+	page, err := os.ReadFile(filepath.Join(export, "project", "src", "index.html"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if text := string(page); !strings.Contains(text, second) || strings.Contains(text, "lr-second") {
+		t.Errorf("the export lacks commit %s or has its text", second)
+	}
+}

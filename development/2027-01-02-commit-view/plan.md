@@ -1,7 +1,7 @@
 # Plan: Show what a commit changed, in the Web UI
 
 Created: 2027-01-02 (before implementation)
-Status: proposed. The user agreed on the design below.
+Status: done.
 
 Builds on [links to commits](../2027-01-01-commit-links/plan.md) and changes where a commit ID leads.
 
@@ -56,3 +56,15 @@ the version that ran is on no website. The repository on the server's host has i
 - A page test of the buttons, `↗`, the dialog, escaping, and errors.
 - A conformance test: a recorded commit, another commit refused, the export without diffs.
 - A look in Chrome, light and dark.
+
+## As built
+
+- **Departures:** the opened commit also asks what website an unknown host is, as Source history
+  does, since a run page has no Source history. Files are drawn open up to 1500 lines in all, and the others when opened.
+- **Validation:** passed on macOS: `TestReadGitCommit`, `TestReadJJCommit`, `TestDiffReaderLimits`, and the
+  other `internal/sourcerev` tests of histories and remotes; `TestWebCommitViewInPage`,
+  `TestWebCommitLinksInPage`, and the page tests of the source graph and the runs table;
+  `TestWebSourceCommitShowsWhatItChanged` and the other conformance tests of sources; `internal/archtest` and `internal/web`;
+  the type check. Looked at in Chrome with a git repository, light, dark, and 390 px wide. Not run: the full test
+  suites, by the user's wish. Not looked at in a browser: a jj repository, and a very long diff.
+- **Remaining:** none.

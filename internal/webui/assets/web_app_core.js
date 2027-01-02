@@ -3457,10 +3457,11 @@ function attemptSourceHTML(j) {
   return (
     '<div class="written-overlap attempt-source" title="This attempt did not start from the code its run recorded">' +
     '<span class="written-warning">⚠</span> source: ' +
-    sourceLabelHTML(attempt.source_label || "", [
-      attempt.source.revision,
-      attempt.source.run_revision,
-    ]) +
+    sourceLabelHTML(
+      attempt.source_label || "",
+      [attempt.source.revision, attempt.source.run_revision],
+      attempt.id,
+    ) +
     "</div>"
   );
 }

@@ -2545,6 +2545,134 @@ tr.artifact-row > td:first-child {
   margin: 6px 0 10px;
   font-size: 13px;
 }
+.commit-open {
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 2px;
+  background: none;
+  color: var(--link);
+  font: inherit;
+  cursor: pointer;
+  user-select: text;
+}
+.commit-open:hover {
+  background: none;
+  text-decoration: underline;
+}
+.commit-site {
+  margin-left: 4px;
+  color: var(--link);
+  text-decoration: none;
+}
+.commit-view {
+  width: min(1100px, calc(100vw - 32px));
+  max-height: calc(100vh - 48px);
+  padding: 0 20px 16px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow-pop);
+  overflow-y: auto;
+}
+.commit-view::backdrop {
+  background: var(--overlay);
+}
+.commit-view p {
+  margin: 8px 0;
+}
+.commit-view-head {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 0 8px;
+  background: var(--surface);
+}
+.commit-view-head h2 {
+  margin: 0;
+  font-size: 16px;
+  overflow-wrap: anywhere;
+}
+.commit-facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 16px;
+  color: var(--text-2);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.commit-facts button {
+  min-height: 0;
+  margin-left: 2px;
+  padding: 2px;
+  border: 0;
+  background: none;
+  vertical-align: middle;
+}
+.commit-note {
+  color: var(--s-warn);
+}
+.commit-message {
+  margin: 10px 0;
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  font: 12px/1.5 var(--font-mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.commit-added {
+  color: var(--s-ok);
+}
+.commit-removed {
+  color: var(--s-bad);
+}
+.commit-file {
+  margin: 8px 0;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+.commit-file summary {
+  padding: 6px 10px;
+  background: var(--surface-2);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.commit-file .meta {
+  margin: 6px 10px;
+}
+.commit-lines {
+  margin: 0;
+  border-radius: 0;
+  background: none;
+  padding: 4px 0;
+  font: 12px/1.5 var(--font-mono);
+  overflow-x: auto;
+}
+.commit-lines span {
+  display: block;
+  width: max-content;
+  min-width: 100%;
+  padding: 0 10px;
+  box-sizing: border-box;
+  tab-size: 4;
+}
+.commit-lines .added {
+  background: var(--s-ok-bg);
+}
+.commit-lines .removed {
+  background: var(--s-bad-bg);
+}
+.commit-lines .hunk {
+  color: var(--muted);
+}
 .source-rows {
   overflow-x: auto;
 }
