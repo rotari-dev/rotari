@@ -332,7 +332,8 @@ func (document Document) List() ([]DocumentFile, error) {
 		if err != nil || entry.IsDir() {
 			return err
 		}
-		info, err := entry.Info()
+		// With Go 1.25.0, entry.Info fails in a Root opened from another Root.
+		info, err := root.Lstat(filepath.FromSlash(name))
 		if err != nil {
 			return err
 		}
