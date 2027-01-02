@@ -146,11 +146,25 @@ such as `running (recorded)`, `waiting (recorded)`, `pending`,
 `unknown`, without requiring a live supervisor.
 Fuzzy matching is an independent, opt-in setting for free-text attributes; it
 allows a small edit distance and ignores terms shorter than four characters.
-Status, executor, and diagnosis conditions use dropdowns and exact value
+Status, executor, failure kind, and diagnosis conditions use dropdowns and exact value
 matching. Diagnosis choices come from the built-in diagnosis rules plus the
 Python exception fallback, not from scanning saved results. Other attributes
 including job and run host and working directory accept search text and match
-substrings by default. Additional
+substrings by default, except that a tag condition of the form `KEY=VALUE`
+matches one whole tag, as `--filter-tag` does (another word matches part of a
+key or a value), and a commit condition matches the start of a commit or
+change ID in the sources the run recorded (RUN-15). A job's host also matches
+its Slurm node name, as `--filter-host` does. A run is also found by how it was
+started (its interface and actor) and by its own notes, and a job by its label,
+its matrix's name, and the notes on its attempts; a note is found by the same
+text as in a search of notes. A job's log condition matches text anywhere in the
+log its page shows (stdout and stderr, and for a carried job the log of the
+attempt that produced its result), never fuzzily. A run's sources and notes are
+read only for a search with a condition on them, and a job's log only when the
+time range and the other conditions leave open whether the job matches; a
+search whose client has gone stops reading logs. A run whose context, sources,
+notes, or job label or log cannot be read, when that decides whether it or its job matches, is not
+a result but is named once in `unread` with the error. Additional
 conditions are joined in displayed order with AND or OR, evaluated left-to-right.
 Results always remain at the selected level. Results are
 ordered by activity time with a
@@ -175,6 +189,7 @@ cross-project and cross-basedir API behavior and recorded unfinished job status
 are covered by
 [`TestHistorySearchAcrossProjects`](../conformance/05-web/history_search_test.go)
 [`TestHistorySearchFindsRecordedUnfinishedJobStatus`](../conformance/05-web/history_search_test.go),
+[`TestHistorySearchFindsRecordedFacts`](../conformance/05-web/history_search_test.go),
 and [`TestHistorySearchAllBasedirs`](../conformance/05-web/history_search_test.go).
 
 ## Usage

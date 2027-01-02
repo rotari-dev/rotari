@@ -1,10 +1,12 @@
 package webui
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -13,6 +15,7 @@ import (
 
 	"github.com/rotari-dev/rotari/internal/diagnose"
 	"github.com/rotari-dev/rotari/internal/joblist"
+	"github.com/rotari-dev/rotari/internal/jobstatus"
 	"github.com/rotari-dev/rotari/internal/model"
 	"github.com/rotari-dev/rotari/internal/project"
 	stateinternal "github.com/rotari-dev/rotari/internal/state"
@@ -175,6 +178,7 @@ func (s site) handleHistorySearch(writer http.ResponseWriter, request *http.Requ
 	selectedScopes := make(map[string]bool, len(input.Scopes))
 	records := make([]webprojection.HistorySearchRecord, 0)
 	var unsearched []historySearchUnsearched
+	loader := historySearchLoader{ctx: request.Context(), site: s, request: input.HistorySearchRequest}
 	for _, scope := range input.Scopes {
 		if scope.AllBasedirs {
 			if scope.BaseDirID != "" || scope.ProjectName != "" || scope.RunID != "" {
@@ -187,7 +191,7 @@ func (s site) handleHistorySearch(writer http.ResponseWriter, request *http.Requ
 					continue
 				}
 				selectedScopes[key] = true
-				loaded, err := s.loadHistorySearchRecords(entry, "", "")
+				loaded, err := loader.records(entry, "", "")
 				if err != nil {
 					unsearched = append(unsearched, historySearchUnsearched{BaseDirID: entry.ID, BaseDirPath: entry.Path, Error: err.Error()})
 					continue
@@ -210,7 +214,7 @@ func (s site) handleHistorySearch(writer http.ResponseWriter, request *http.Requ
 			continue
 		}
 		selectedScopes[key] = true
-		loaded, err := s.loadHistorySearchRecords(entry, scope.ProjectName, scope.RunID)
+		loaded, err := loader.records(entry, scope.ProjectName, scope.RunID)
 		if err != nil {
 			writeWebError(writer, err)
 			return
@@ -236,7 +240,32 @@ func historySearchProjects(entry webBaseDir) ([]string, error) {
 	return projects, err
 }
 
-func (s site) loadHistorySearchRecords(entry webBaseDir, projectName, runID string) ([]webprojection.HistorySearchRecord, error) {
+// historySearchLoader reads the records a search looks at. A run's sources and
+// notes, and its jobs' logs, are read only for a request with a condition on
+// them, so that they cost other searches nothing.
+type historySearchLoader struct {
+	// ctx ends the reading of logs when nobody waits for the answer.
+	ctx     context.Context
+	site    site
+	request webprojection.HistorySearchRequest
+}
+
+var (
+	historySearchCommit  = webprojection.HistorySearchField{Target: webprojection.HistorySearchRun, Field: "commit"}
+	historySearchRunNote = webprojection.HistorySearchField{Target: webprojection.HistorySearchRun, Field: "note"}
+	historySearchJobNote = webprojection.HistorySearchField{Target: webprojection.HistorySearchJob, Field: "note"}
+	historySearchLabel   = webprojection.HistorySearchField{Target: webprojection.HistorySearchJob, Field: "label"}
+	historySearchJobCWD  = webprojection.HistorySearchField{Target: webprojection.HistorySearchJob, Field: "working_directory"}
+	// historySearchContextFields come from the run's context.json.
+	historySearchContextFields = []webprojection.HistorySearchField{
+		{Target: webprojection.HistorySearchRun, Field: "host"},
+		{Target: webprojection.HistorySearchRun, Field: "working_directory"},
+		{Target: webprojection.HistorySearchRun, Field: "started_by"},
+		historySearchJobCWD,
+	}
+)
+
+func (loader historySearchLoader) records(entry webBaseDir, projectName, runID string) ([]webprojection.HistorySearchRecord, error) {
 	projects, err := historySearchProjects(entry)
 	if err != nil {
 		return nil, err
@@ -252,7 +281,7 @@ func (s site) loadHistorySearchRecords(entry webBaseDir, projectName, runID stri
 	}
 	records := make([]webprojection.HistorySearchRecord, 0)
 	for _, projectName := range projects {
-		projectRecords, err := s.loadHistorySearchProject(entry, projectName, runID)
+		projectRecords, err := loader.project(entry, projectName, runID)
 		if err != nil {
 			return nil, err
 		}
@@ -261,7 +290,7 @@ func (s site) loadHistorySearchRecords(entry webBaseDir, projectName, runID stri
 	return records, nil
 }
 
-func (s site) loadHistorySearchProject(entry webBaseDir, projectName, selectedRunID string) ([]webprojection.HistorySearchRecord, error) {
+func (loader historySearchLoader) project(entry webBaseDir, projectName, selectedRunID string) ([]webprojection.HistorySearchRecord, error) {
 	paths, err := stateinternal.ResolveProjectPaths(entry.Path, projectName)
 	if err != nil {
 		return nil, err
@@ -290,7 +319,7 @@ func (s site) loadHistorySearchProject(entry webBaseDir, projectName, selectedRu
 		})
 	}
 	for _, runID := range runIDs {
-		runRecords, err := s.loadHistorySearchRun(entry, projectName, paths.RunsDir, runID, inspection)
+		runRecords, err := loader.run(entry, projectName, paths.RunsDir, runID, inspection)
 		if err != nil {
 			return nil, err
 		}
@@ -299,7 +328,7 @@ func (s site) loadHistorySearchProject(entry webBaseDir, projectName, selectedRu
 	return records, nil
 }
 
-func (s site) loadHistorySearchRun(entry webBaseDir, projectName, runsDir, runID string, inspection project.Inspection) ([]webprojection.HistorySearchRecord, error) {
+func (loader historySearchLoader) run(entry webBaseDir, projectName, runsDir, runID string, inspection project.Inspection) ([]webprojection.HistorySearchRecord, error) {
 	runDir, err := stateinternal.SafeJoin(runsDir, runID)
 	if err != nil {
 		return nil, err
@@ -315,16 +344,23 @@ func (s site) loadHistorySearchRun(entry webBaseDir, projectName, runsDir, runID
 	if summary.RunID == "" {
 		summary.RunID = runID
 	}
-	runContext, contextErr := stateinternal.LoadContext(s.Store, runDir)
+	runContext, contextErr := stateinternal.LoadContext(loader.site.Store, runDir)
 	if contextErr != nil {
 		runContext = model.RunContext{}
 	}
 	base := historySearchBaseRecord(entry, projectName, summary, runContext)
+	base.Unread = make(map[webprojection.HistorySearchField]string)
+	if contextErr != nil && !errors.Is(contextErr, os.ErrNotExist) {
+		for _, field := range historySearchContextFields {
+			base.Unread[field] = fmt.Sprintf("read the run's context: %v", contextErr)
+		}
+	}
+	notes := loader.runFacts(runDir, &base)
 	records := []webprojection.HistorySearchRecord{base}
 	if errors.Is(summaryErr, stateinternal.ErrNewerStateVersion) {
 		return records, nil
 	}
-	jobs, err := webprojection.LoadRunJobs(s.Store, runDir, "")
+	jobs, err := webprojection.LoadRunJobs(loader.site.Store, runDir, "")
 	if errors.Is(err, stateinternal.ErrNewerStateVersion) {
 		return records, nil
 	}
@@ -332,9 +368,52 @@ func (s site) loadHistorySearchRun(entry webBaseDir, projectName, runsDir, runID
 		return nil, fmt.Errorf("load jobs for project %q run %q: %w", projectName, runID, err)
 	}
 	for _, job := range jobs {
-		records = append(records, historySearchJobRecord(base, job))
+		record := historySearchJobRecord(base, job)
+		record.JobNotes = historySearchNoteTexts(notes, job.ID)
+		record.SearchLog = func(word string, ignoreCase bool) (bool, error) {
+			return searchJobLog(loader.ctx, runsDir, runID, job, word, ignoreCase)
+		}
+		records = append(records, record)
 	}
 	return records, nil
+}
+
+// runFacts adds the run's commits and notes to its record when the request
+// has a condition on them, and returns the notes, its jobs' included.
+func (loader historySearchLoader) runFacts(runDir string, record *webprojection.HistorySearchRecord) []model.Note {
+	if loader.request.Uses(historySearchCommit) {
+		recorded, _, err := stateinternal.LoadRunSources(runDir)
+		if err != nil {
+			record.Unread[historySearchCommit] = err.Error()
+		}
+		for _, source := range recorded.Sources {
+			for _, id := range []string{source.CommitID, source.ChangeID} {
+				if id != "" {
+					record.RunCommits = append(record.RunCommits, id)
+				}
+			}
+		}
+	}
+	if !loader.request.Uses(historySearchRunNote) && !loader.request.Uses(historySearchJobNote) {
+		return nil
+	}
+	notes, err := stateinternal.LoadRunNotes(runDir)
+	if err != nil {
+		record.Unread[historySearchRunNote], record.Unread[historySearchJobNote] = err.Error(), err.Error()
+		return nil
+	}
+	record.RunNotes = historySearchNoteTexts(notes, "")
+	return notes
+}
+
+// historySearchNoteTexts is what a search finds the notes of a job by, or
+// with "" those of the run itself.
+func historySearchNoteTexts(notes []model.Note, jobID string) []string {
+	var texts []string
+	for _, note := range model.RunNotesFor(notes, jobID) {
+		texts = append(texts, note.SearchText())
+	}
+	return texts
 }
 
 func historySearchBaseRecord(entry webBaseDir, projectName string, summary model.RunSummary, runContext model.RunContext) webprojection.HistorySearchRecord {
@@ -355,8 +434,13 @@ func historySearchBaseRecord(entry webBaseDir, projectName string, summary model
 		value := summary.ExitCode
 		exitCode = &value
 	}
+	startedBy := ""
+	if runContext.StartedBy != nil {
+		startedBy = runContext.StartedBy.Label()
+	}
 	return webprojection.HistorySearchRecord{
-		BaseDirID: entry.ID, BaseDirPath: entry.Path, ProjectName: projectName,
+		RunStartedBy: startedBy,
+		BaseDirID:    entry.ID, BaseDirPath: entry.Path, ProjectName: projectName,
 		RunID: summary.RunID, RunName: summary.RunName, RunStatus: status,
 		RunExitCode: exitCode, RunStarted: summary.StartedAt,
 		RunFinished: summary.FinishedAt, RunHost: runContext.Hostname,
@@ -386,11 +470,27 @@ func historySearchJobRecord(base webprojection.HistorySearchRecord, job webproje
 	base.JobStatus, base.JobStage = jobStatus, job.Stage
 	base.Command, base.Executor, base.AttemptID = strings.Join(job.Command, " "), job.Executor, job.AttemptID
 	base.WorkingDirectory = job.WorkingDirectory
+	base.Unread = maps.Clone(base.Unread)
 	if base.WorkingDirectory == "" {
 		base.WorkingDirectory = base.RunWorkingDirectory
+	} else {
+		delete(base.Unread, historySearchJobCWD)
+	}
+	base.Tags, base.Label = job.Tags, job.Label
+	if job.LabelError != "" {
+		if base.Unread == nil {
+			base.Unread = make(map[webprojection.HistorySearchField]string)
+		}
+		base.Unread[historySearchLabel] = job.LabelError
+	}
+	if job.Matrix != nil {
+		base.Matrix = job.Matrix.BaseName
 	}
 	if job.Result != nil {
-		base.Host = strings.Join(job.Result.Hosts, " ")
+		base.Host = strings.Join(jobstatus.ResultHosts(*job.Result), " ")
+		if !job.Result.NotStarted {
+			base.FailureKinds = model.FailureKinds(*job.Result)
+		}
 	}
 	base.JobExitCode, base.Timestamp = exitCode, timestamp
 	if job.Result != nil {

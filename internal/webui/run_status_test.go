@@ -115,7 +115,7 @@ func TestWebConcurrentRunProjections(t *testing.T) {
 	if err != nil || len(full.Queues) != 1 || len(full.Queues[0].ActiveRuns) != 2 || len(full.Queues[0].Runs) != 5 {
 		t.Fatalf("static projection = %+v, %v", full, err)
 	}
-	records, err := siteFor(paths.BaseDir).loadHistorySearchProject(webBaseDir{ID: "fixture", Path: paths.BaseDir}, "demo", "")
+	records, err := historySearchLoader{site: siteFor(paths.BaseDir)}.project(webBaseDir{ID: "fixture", Path: paths.BaseDir}, "demo", "")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -208,6 +208,12 @@ func (note Note) FullText() string {
 	return strings.Join(parts, "\n")
 }
 
+// SearchText is what a search finds the note by: its title, text, link,
+// document's entry name, and app.
+func (note Note) SearchText() string {
+	return strings.Join([]string{note.Title, note.Text, note.URL, note.Document.Entry, note.App.String()}, "\n")
+}
+
 // String describes the document in a line; it is empty for none.
 func (document NoteDocument) String() string {
 	if document.Digest == "" {

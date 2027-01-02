@@ -57,7 +57,7 @@ func FilterJob(store state.Store, runsDir string, origin model.JobOrigin, id str
 				return jobfilter.Attributes{}, fail(err)
 			}
 			if len(result.Hosts) > 0 {
-				attributes.Hosts = withSlurmNode(result.Hosts, result.SlurmNodeName())
+				attributes.Hosts = ResultHosts(result)
 			}
 			for _, carry := range append([]model.JobOrigin{origin}, carries...) {
 				if attributes.StartedAt.IsZero() {
@@ -130,6 +130,12 @@ func AttemptAttributes(store state.Store, attemptDir string, now time.Time) (job
 		return attributes, err
 	}
 	return attributes, nil
+}
+
+// ResultHosts is the names a job's result is found by: the hosts it recorded
+// and, for one Slurm node, the node's Slurm name.
+func ResultHosts(result model.JobResult) []string {
+	return withSlurmNode(result.Hosts, result.SlurmNodeName())
 }
 
 // withSlurmNode is the names --filter-host matches for an attempt on hosts:

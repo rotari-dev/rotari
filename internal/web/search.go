@@ -2,11 +2,14 @@ package web
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
 	"time"
 	"unicode"
+
+	"github.com/rotari-dev/rotari/internal/state"
 )
 
 const (
@@ -66,6 +69,31 @@ type HistorySearchRecord struct {
 	AttemptID           string
 	JobExitCode         *int
 	Timestamp           string
+	// RunStartedBy is the run's model.StartedBy label, and RunCommits the
+	// commit and change IDs of the sources it recorded.
+	RunStartedBy string
+	RunCommits   []string
+	// RunNotes are the texts of the run's own notes, and JobNotes of those
+	// on the job's attempts.
+	RunNotes     []string
+	JobNotes     []string
+	Tags         map[string]string
+	Label        string
+	FailureKinds []string
+	Matrix       string
+	// Unread says why a field could not be read, so that a condition on it
+	// reports the run instead of taking it for one that does not match.
+	Unread map[HistorySearchField]string
+	// SearchLog reports whether the job's log holds word, and is called only
+	// when that decides whether the job matches. It is nil for a run's record
+	// and must be safe to call beside other records'.
+	SearchLog func(word string, ignoreCase bool) (bool, error)
+}
+
+// HistorySearchField names an attribute a condition can be on.
+type HistorySearchField struct {
+	Target string
+	Field  string
 }
 
 type HistorySearchRow struct {
@@ -83,11 +111,31 @@ type HistorySearchRow struct {
 	Timestamp   string `json:"timestamp,omitempty"`
 }
 
+// HistorySearchUnread is a run that may hold further results: a file that a
+// condition asks about could not be read.
+type HistorySearchUnread struct {
+	BaseDirID   string `json:"basedir_id"`
+	BaseDirPath string `json:"basedir_path"`
+	ProjectName string `json:"project_name"`
+	RunID       string `json:"run_id"`
+	Error       string `json:"error"`
+}
+
 type HistorySearchResponse struct {
 	Rows   []HistorySearchRow `json:"rows"`
 	Total  int                `json:"total"`
 	Offset int                `json:"offset"`
 	Limit  int                `json:"limit"`
+	// Unread names each run once, with the first error found.
+	Unread []HistorySearchUnread `json:"unread,omitempty"`
+}
+
+// Uses reports whether a condition is on field, so that a caller reads the
+// files only such a condition needs.
+func (request HistorySearchRequest) Uses(field HistorySearchField) bool {
+	return slices.ContainsFunc(request.Filters, func(filter HistorySearchFilter) bool {
+		return filter.Target == field.Target && filter.Field == field.Field
+	})
 }
 
 func ValidateHistorySearchRequest(request HistorySearchRequest) error {
@@ -158,8 +206,8 @@ func parseHistorySearchTime(value, label string) (time.Time, error) {
 
 var historySearchFields = map[string]map[string]bool{
 	HistorySearchProject: {"project_name": true},
-	HistorySearchRun:     {"run_id": true, "run_name": true, "status": true, "exit_code": true, "host": true, "working_directory": true},
-	HistorySearchJob:     {"job_id": true, "job_name": true, "status": true, "command": true, "host": true, "working_directory": true, "diagnosis": true, "stage": true, "executor": true, "attempt_id": true, "exit_code": true},
+	HistorySearchRun:     {"run_id": true, "run_name": true, "status": true, "exit_code": true, "host": true, "working_directory": true, "started_by": true, "commit": true, "note": true},
+	HistorySearchJob:     {"job_id": true, "job_name": true, "status": true, "command": true, "host": true, "working_directory": true, "diagnosis": true, "stage": true, "executor": true, "attempt_id": true, "exit_code": true, "tag": true, "label": true, "failure_kind": true, "matrix": true, "note": true, "log": true},
 }
 
 // SearchHistory evaluates conditions against the selected hierarchy level.
@@ -178,14 +226,14 @@ func SearchHistory(records []HistorySearchRecord, request HistorySearchRequest) 
 		return HistorySearchResponse{}, err
 	}
 	target := historySearchResultTarget(request)
-	rows := collectHistorySearchRows(records, request, target, from, to)
+	rows, unread := collectHistorySearchRows(records, request, target, from, to)
 	total := len(rows)
 	limit := request.Limit
 	if limit == 0 {
 		limit = HistorySearchPageSize
 	}
 	rows = pageHistorySearchRows(rows, request.Offset, limit)
-	return HistorySearchResponse{Rows: rows, Total: total, Offset: request.Offset, Limit: limit}, nil
+	return HistorySearchResponse{Rows: rows, Total: total, Offset: request.Offset, Limit: limit, Unread: unread}, nil
 }
 
 func historySearchResultTarget(request HistorySearchRequest) string {
@@ -201,10 +249,38 @@ func historySearchResultTarget(request HistorySearchRequest) string {
 	return target
 }
 
-func collectHistorySearchRows(records []HistorySearchRecord, request HistorySearchRequest, target string, from, to time.Time) []HistorySearchRow {
+func collectHistorySearchRows(records []HistorySearchRecord, request HistorySearchRequest, target string, from, to time.Time) ([]HistorySearchRow, []HistorySearchUnread) {
 	unique := make(map[string]HistorySearchRow)
-	for _, record := range records {
-		if !historySearchRecordMatches(record, request, target, from, to) {
+	var unread []HistorySearchUnread
+	unreadRuns := make(map[string]bool)
+	type outcome struct {
+		matched bool
+		problem string
+	}
+	outcomes := make([]outcome, len(records))
+	match := func(index int) {
+		outcomes[index].matched, outcomes[index].problem = historySearchRecordMatches(records[index], request, target, from, to)
+	}
+	if request.Uses(HistorySearchField{HistorySearchJob, "log"}) {
+		state.ReadEach(len(records), match)
+	} else {
+		for index := range records {
+			match(index)
+		}
+	}
+	for index, record := range records {
+		matched, problem := outcomes[index].matched, outcomes[index].problem
+		if problem != "" {
+			key := record.BaseDirID + "\x00" + record.ProjectName + "\x00" + record.RunID
+			if !unreadRuns[key] {
+				unreadRuns[key] = true
+				unread = append(unread, HistorySearchUnread{
+					BaseDirID: record.BaseDirID, BaseDirPath: record.BaseDirPath,
+					ProjectName: record.ProjectName, RunID: record.RunID, Error: problem,
+				})
+			}
+		}
+		if !matched {
 			continue
 		}
 		row := historySearchRow(record, target)
@@ -232,16 +308,88 @@ func collectHistorySearchRows(records []HistorySearchRecord, request HistorySear
 		}
 		return rows[i].JobID < rows[j].JobID
 	})
-	return rows
+	return rows, unread
 }
 
-func historySearchRecordMatches(record HistorySearchRecord, request HistorySearchRequest, target string, from, to time.Time) bool {
+// historySearchRecordMatches reports whether a record is a result. When that
+// depends on a field that could not be read, it is not, and problem says why.
+func historySearchRecordMatches(record HistorySearchRecord, request HistorySearchRequest, target string, from, to time.Time) (matched bool, problem string) {
 	// A run's record without a job carries only run fields; a job search
 	// returns jobs.
 	if target == HistorySearchJob && record.JobID == "" {
-		return false
+		return false, ""
 	}
-	return historySearchInWindow(record, target, from, to) && historySearchMatchesWithOptions(record, target, request.Filters, !request.CaseSensitive, request.Fuzzy)
+	if !historySearchInWindow(record, target, from, to) {
+		return false, ""
+	}
+	answers := make([]historySearchAnswer, len(request.Filters))
+	for index, filter := range request.Filters {
+		answer := &answers[index]
+		switch {
+		case record.Unread[HistorySearchField{filter.Target, filter.Field}] != "":
+			answer.open, answer.problem = true, record.Unread[HistorySearchField{filter.Target, filter.Field}]
+		case filter.Target == HistorySearchJob && filter.Field == "log":
+			answer.open = record.SearchLog != nil
+		default:
+			answer.matched = historySearchFilterMatches(record, target, filter, !request.CaseSensitive, request.Fuzzy)
+		}
+	}
+	// A log is read last, and only while the other conditions leave the
+	// result open.
+	for index, filter := range request.Filters {
+		answer := &answers[index]
+		if !answer.open || answer.problem != "" {
+			continue
+		}
+		if historySearchJoin(request.Filters, answers, false) == historySearchJoin(request.Filters, answers, true) {
+			break
+		}
+		found, err := record.SearchLog(strings.TrimSpace(filter.Word), !request.CaseSensitive)
+		if err != nil {
+			answer.problem = err.Error()
+			continue
+		}
+		answer.matched, answer.open = found, false
+	}
+	if historySearchJoin(request.Filters, answers, false) {
+		return true, ""
+	}
+	if historySearchJoin(request.Filters, answers, true) {
+		for _, answer := range answers {
+			if answer.problem != "" {
+				return false, answer.problem
+			}
+		}
+	}
+	return false, ""
+}
+
+// historySearchAnswer is whether a condition holds for a record. It is open
+// until its log is read, and stays open for problem when it cannot be told.
+type historySearchAnswer struct {
+	matched, open bool
+	problem       string
+}
+
+// historySearchJoin joins the conditions' answers in order, an open one
+// counting as open.
+func historySearchJoin(filters []HistorySearchFilter, answers []historySearchAnswer, open bool) bool {
+	joined := false
+	for index, answer := range answers {
+		next := answer.matched
+		if answer.open {
+			next = open
+		}
+		switch {
+		case index == 0:
+			joined = next
+		case filters[index].Join == "or":
+			joined = joined || next
+		default:
+			joined = joined && next
+		}
+	}
+	return joined
 }
 
 func pageHistorySearchRows(rows []HistorySearchRow, offset, limit int) []HistorySearchRow {
@@ -294,55 +442,54 @@ func historyTimestampAfter(value, previous string) bool {
 	return err != nil || parsed.After(previousTime)
 }
 
-func historySearchMatches(record HistorySearchRecord, target string, filters []HistorySearchFilter) bool {
-	return historySearchMatchesWithOptions(record, target, filters, true, false)
-}
-
-func historySearchMatchesWithOptions(record HistorySearchRecord, target string, filters []HistorySearchFilter, ignoreCase, fuzzy bool) bool {
-	matched := historySearchFilterMatchesWithOptions(record, target, filters[0], ignoreCase, fuzzy)
-	for _, filter := range filters[1:] {
-		next := historySearchFilterMatchesWithOptions(record, target, filter, ignoreCase, fuzzy)
-		if filter.Join == "or" {
-			matched = matched || next
-		} else {
-			matched = matched && next
-		}
-	}
-	return matched
-}
-
-func historySearchFilterMatches(record HistorySearchRecord, resultTarget string, filter HistorySearchFilter) bool {
-	return historySearchFilterMatchesWithOptions(record, resultTarget, filter, true, false)
-}
-
-func historySearchFilterMatchesWithOptions(record HistorySearchRecord, resultTarget string, filter HistorySearchFilter, ignoreCase, fuzzy bool) bool {
+func historySearchFilterMatches(record HistorySearchRecord, resultTarget string, filter HistorySearchFilter, ignoreCase, fuzzy bool) bool {
 	if historySearchTargetRank(filter.Target) > historySearchTargetRank(resultTarget) {
 		return false
 	}
-	value := historySearchFieldValue(record, filter.Target, filter.Field)
-	word := strings.TrimSpace(filter.Word)
-	if ignoreCase {
-		value, word = strings.ToLower(value), strings.ToLower(word)
+	fold := func(value string) string {
+		if ignoreCase {
+			return strings.ToLower(value)
+		}
+		return value
 	}
-	if filter.Field == "diagnosis" {
-		for _, diagnosis := range strings.Split(value, "\n") {
-			if diagnosis == word {
+	word := fold(strings.TrimSpace(filter.Word))
+	equal := func(value string) bool { return fold(value) == word }
+	contains := func(value string) bool {
+		value = fold(value)
+		return strings.Contains(value, word) || fuzzy && historySearchFuzzyMatch(value, word)
+	}
+	switch filter.Field {
+	case "diagnosis":
+		return slices.ContainsFunc(strings.Split(record.Diagnosis, "\n"), equal)
+	case "failure_kind":
+		return slices.ContainsFunc(record.FailureKinds, equal)
+	case "commit":
+		return slices.ContainsFunc(record.RunCommits, func(id string) bool { return strings.HasPrefix(fold(id), word) })
+	case "note":
+		if filter.Target == HistorySearchRun {
+			return slices.ContainsFunc(record.RunNotes, contains)
+		}
+		return slices.ContainsFunc(record.JobNotes, contains)
+	case "tag":
+		// KEY=VALUE is one tag exactly, as in --filter-tag, so lr=0.1 does
+		// not find lr=0.10; another word is part of a key or a value.
+		_, _, pair := strings.Cut(word, "=")
+		for key, value := range record.Tags {
+			if pair && equal(key+"="+value) || !pair && (contains(key) || contains(value)) {
 				return true
 			}
 		}
 		return false
 	}
+	value := historySearchFieldValue(record, filter.Target, filter.Field)
 	if historySearchIsEnumeratedField(filter) {
-		return value == word
+		return equal(value)
 	}
-	if strings.Contains(value, word) {
-		return true
-	}
-	return fuzzy && historySearchFuzzyMatch(value, word)
+	return contains(value)
 }
 
 func historySearchIsEnumeratedField(filter HistorySearchFilter) bool {
-	return filter.Field == "status" || (filter.Target == HistorySearchJob && (filter.Field == "executor" || filter.Field == "diagnosis"))
+	return filter.Field == "status" || (filter.Target == HistorySearchJob && filter.Field == "executor")
 }
 
 func historySearchFuzzyMatch(value, word string) bool {
@@ -447,6 +594,8 @@ func historySearchFieldValue(record HistorySearchRecord, target, field string) s
 			return record.RunHost
 		case "working_directory":
 			return record.RunWorkingDirectory
+		case "started_by":
+			return record.RunStartedBy
 		}
 	case HistorySearchJob:
 		switch field {
@@ -462,8 +611,10 @@ func historySearchFieldValue(record HistorySearchRecord, target, field string) s
 			return record.Host
 		case "working_directory":
 			return record.WorkingDirectory
-		case "diagnosis":
-			return record.Diagnosis
+		case "label":
+			return record.Label
+		case "matrix":
+			return record.Matrix
 		case "stage":
 			return record.JobStage
 		case "executor":

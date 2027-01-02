@@ -702,7 +702,14 @@ project and run, or choose `All basedirs` to search every registered basedir;
 any it cannot read are named beside the results. Add more scopes to include
 additional ranges. Scope selection
 is independent of notification monitoring. Choose a time window and add
-field/word conditions joined by AND or OR. History search runs on the
+field/word conditions joined by AND or OR. Besides names, commands, status,
+and hosts, a job can be found by its tag, label, failure kind, matrix,
+notes, or the text of its log, and a run by who started it, its notes, or its commit. Write a tag as
+`lr=0.1` to find exactly that tag, or a word to find it in any key or value;
+for a commit, give the start of the commit or change ID that the run recorded.
+A search in logs reads each log that the time range and the other conditions
+leave, so narrow those when it takes long; it does not use fuzzy matching.
+History search runs on the
 `rotari web` server, so a static Web export leaves it out of the sidebar.
 
 ### What do Create queue and Append to queue do on a run page?

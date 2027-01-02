@@ -248,7 +248,7 @@ func Search(pages []Page, query string) ([]Page, error) {
 	for _, entry := range pages {
 		var matched []model.Note
 		for _, note := range entry.Notes {
-			text := strings.ToLower(strings.Join([]string{note.Title, note.Text, note.URL, note.Document.Entry, note.App.String()}, "\n"))
+			text := strings.ToLower(note.SearchText())
 			all := true
 			for _, word := range words {
 				all = all && strings.Contains(text, word)

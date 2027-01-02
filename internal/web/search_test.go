@@ -1,7 +1,15 @@
 package web
 
 import (
+	"encoding/json"
+	"errors"
+	"os"
+	"os/exec"
+	"slices"
+	"strings"
 	"testing"
+
+	"github.com/rotari-dev/rotari/internal/model"
 )
 
 func TestSearchHistoryCombinesAncestorAndJobConditions(t *testing.T) {
@@ -232,5 +240,184 @@ func TestSearchHistoryForJobsLeavesOutRunRecords(t *testing.T) {
 	}
 	if got.Total != 1 || got.Rows[0].RunID != "run-a" {
 		t.Errorf("runs of alpha = %#v, want run-a", got)
+	}
+}
+
+// Each attribute matches as its kind needs: a KEY=VALUE tag exactly, a commit
+// from its start, a failure kind as a whole, and a text by any part.
+func TestSearchHistoryMatchesRecordedFacts(t *testing.T) {
+	records := []HistorySearchRecord{{
+		BaseDirID: "base", ProjectName: "alpha", RunID: "run", JobID: "job", Timestamp: "2026-10-01T10:00:00Z",
+		RunStartedBy: "mcp · agent-seven", RunCommits: []string{"89281f8c3a1b", "rkrxnpyk"},
+		RunNotes: []string{"Baseline run"}, JobNotes: []string{"diverged", "restarted"},
+		Tags: map[string]string{"lr": "0.10", "idea": "I-14"}, Label: "fold three",
+		FailureKinds: []string{"oom", "signal"}, Matrix: "sweep",
+	}}
+	for _, test := range []struct {
+		target, field, word  string
+		caseSensitive, fuzzy bool
+		want                 int
+	}{
+		{target: "job", field: "tag", word: "LR=0.10", want: 1},
+		{target: "job", field: "tag", word: "LR=0.10", caseSensitive: true},
+		{target: "job", field: "tag", word: "lr=0.1"},
+		{target: "job", field: "tag", word: "r=0.10"},
+		{target: "job", field: "tag", word: "0.1", want: 1},
+		{target: "job", field: "tag", word: "ide", want: 1},
+		{target: "job", field: "label", word: "three", want: 1},
+		{target: "job", field: "label", word: "thre fold", fuzzy: true, want: 1},
+		{target: "job", field: "failure_kind", word: "signal", want: 1},
+		{target: "job", field: "failure_kind", word: "sign"},
+		{target: "job", field: "matrix", word: "swe", want: 1},
+		{target: "job", field: "note", word: "restart", want: 1},
+		{target: "job", field: "note", word: "baseline"},
+		{target: "run", field: "note", word: "baseline", want: 1},
+		{target: "run", field: "note", word: "diverged"},
+		{target: "run", field: "started_by", word: "agent-seven", want: 1},
+		{target: "run", field: "commit", word: "89281F8", want: 1},
+		{target: "run", field: "commit", word: "rkrx", want: 1},
+		{target: "run", field: "commit", word: "9281f8"},
+	} {
+		got, err := SearchHistory(records, HistorySearchRequest{
+			Target: HistorySearchJob, CaseSensitive: test.caseSensitive, Fuzzy: test.fuzzy,
+			Filters: []HistorySearchFilter{{Target: test.target, Field: test.field, Word: test.word}},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.Total != test.want {
+			t.Errorf("%+v: total = %d", test, got.Total)
+		}
+	}
+}
+
+// A run is named as unread only when what could not be read decides whether it
+// matches.
+func TestSearchHistoryReportsOnlyDecidingUnreadFields(t *testing.T) {
+	note := HistorySearchField{HistorySearchRun, "note"}
+	records := []HistorySearchRecord{
+		{ProjectName: "alpha", RunID: "run", RunStarted: "2026-10-01T10:00:00Z", Unread: map[HistorySearchField]string{note: "broken notes"}},
+		{ProjectName: "alpha", RunID: "run", RunStarted: "2026-10-01T10:00:00Z", JobID: "job", Unread: map[HistorySearchField]string{note: "broken notes"}},
+	}
+	project := func(word string) HistorySearchFilter {
+		return HistorySearchFilter{Target: HistorySearchProject, Field: "project_name", Word: word}
+	}
+	noted := func(join string) HistorySearchFilter {
+		return HistorySearchFilter{Target: HistorySearchRun, Field: "note", Word: "x", Join: join}
+	}
+	for _, test := range []struct {
+		name          string
+		filters       []HistorySearchFilter
+		from          string
+		total, unread int
+	}{
+		{name: "deciding", filters: []HistorySearchFilter{noted("")}, unread: 1},
+		{name: "and with a match", filters: []HistorySearchFilter{project("alpha"), noted("and")}, unread: 1},
+		{name: "and with a mismatch", filters: []HistorySearchFilter{project("beta"), noted("and")}},
+		{name: "or with a match", filters: []HistorySearchFilter{project("alpha"), noted("or")}, total: 1},
+		{name: "not asked", filters: []HistorySearchFilter{project("beta")}},
+		{name: "outside the time range", filters: []HistorySearchFilter{noted("")}, from: "2026-10-02T00:00:00Z"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			got, err := SearchHistory(records, HistorySearchRequest{Target: HistorySearchRun, Filters: test.filters, From: test.from})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got.Total != test.total || len(got.Unread) != test.unread {
+				t.Fatalf("SearchHistory() = %+v, want total %d and %d unread", got, test.total, test.unread)
+			}
+		})
+	}
+}
+
+// The search page offers exactly the attributes and failure kinds the server
+// knows.
+func TestHistorySearchPageOffersEveryField(t *testing.T) {
+	if _, err := exec.LookPath("node"); err != nil {
+		t.Skip("node is not installed")
+	}
+	code, err := os.ReadFile("../webui/assets/web_app_search.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	command := exec.Command("node", "-")
+	command.Stdin = strings.NewReader(string(code) + "\nconsole.log(JSON.stringify({ fields: historySearchFieldOptions, kinds: historySearchFailureKinds }));\n")
+	output, err := command.Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var page struct {
+		Fields map[string][]struct{ Target, Value string }
+		Kinds  []string
+	}
+	if err := json.Unmarshal(output, &page); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(page.Kinds, model.FailureKindValues()) {
+		t.Errorf("failure kinds = %v, want %v", page.Kinds, model.FailureKindValues())
+	}
+	for _, result := range []string{HistorySearchProject, HistorySearchRun, HistorySearchJob} {
+		var offered, known []string
+		for _, field := range page.Fields[result] {
+			offered = append(offered, field.Target+":"+field.Value)
+		}
+		for target, fields := range historySearchFields {
+			if historySearchTargetRank(target) > historySearchTargetRank(result) {
+				continue
+			}
+			for field := range fields {
+				known = append(known, target+":"+field)
+			}
+		}
+		slices.Sort(offered)
+		slices.Sort(known)
+		if !slices.Equal(offered, known) {
+			t.Errorf("%s results offer %v, want %v", result, offered, known)
+		}
+	}
+}
+
+// A job's log is read only while the other conditions and the time range leave
+// open whether the job matches.
+func TestSearchHistoryReadsLogsOnlyWhenTheyDecide(t *testing.T) {
+	command := func(word, join string) HistorySearchFilter {
+		return HistorySearchFilter{Target: HistorySearchJob, Field: "command", Word: word, Join: join}
+	}
+	log := func(word, join string) HistorySearchFilter {
+		return HistorySearchFilter{Target: HistorySearchJob, Field: "log", Word: word, Join: join}
+	}
+	for _, test := range []struct {
+		name                 string
+		filters              []HistorySearchFilter
+		from                 string
+		total, unread, reads int
+	}{
+		{name: "found", filters: []HistorySearchFilter{log("nan", "")}, total: 1, reads: 1},
+		{name: "not found", filters: []HistorySearchFilter{log("other", "")}, reads: 1},
+		{name: "log before a mismatch", filters: []HistorySearchFilter{log("nan", ""), command("eval", "and")}},
+		{name: "or with a match", filters: []HistorySearchFilter{command("train", ""), log("nan", "or")}, total: 1},
+		{name: "second log not needed", filters: []HistorySearchFilter{log("nan", ""), log("other", "or")}, total: 1, reads: 1},
+		{name: "unreadable", filters: []HistorySearchFilter{log("broken", "")}, unread: 1, reads: 1},
+		{name: "unreadable beside a match", filters: []HistorySearchFilter{log("broken", ""), log("nan", "or")}, total: 1, reads: 2},
+		{name: "outside the time range", filters: []HistorySearchFilter{log("nan", "")}, from: "2026-10-02T00:00:00Z"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			reads := 0
+			record := HistorySearchRecord{RunID: "run", JobID: "job", Command: "train", Timestamp: "2026-10-01T10:00:00Z",
+				SearchLog: func(word string, _ bool) (bool, error) {
+					reads++
+					if word == "broken" {
+						return false, errors.New("cannot read")
+					}
+					return word == "nan", nil
+				}}
+			got, err := SearchHistory([]HistorySearchRecord{record}, HistorySearchRequest{Filters: test.filters, From: test.from})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got.Total != test.total || len(got.Unread) != test.unread || reads != test.reads {
+				t.Fatalf("SearchHistory() = %+v after %d reads, want total %d, %d unread, %d reads", got, reads, test.total, test.unread, test.reads)
+			}
+		})
 	}
 }

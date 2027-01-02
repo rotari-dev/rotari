@@ -197,7 +197,8 @@ flowchart LR
    executor chosen on the page.
    The dedicated history-search API scans only the user-selected basedir,
    project, and run scopes, or every registered basedir when asked for all,
-   without expanding the lightweight `/api/state` index.
+   without expanding the lightweight `/api/state` index. It reads runs' sources
+   and notes, and jobs' logs, only for a request with a condition on them.
    The activity API (`/api/activity`) lists runs across every registered
    basedir through `internal/runlist`, as `rotari runs` does, for one bounded
    time range: runs outside it are skipped by run ID and directory time

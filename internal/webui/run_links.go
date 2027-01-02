@@ -112,15 +112,21 @@ type jobLog struct {
 	path      string
 }
 
+// shownLogAttempt is the attempt_id that webLogPath takes for the log a page
+// shows for job. It is "" for a carried job, whose log is found from its run,
+// which follows every carry.
+func shownLogAttempt(job webprojection.Job) string {
+	if job.Origin != nil && job.AttemptID == job.Origin.AttemptID {
+		return ""
+	}
+	return job.AttemptID
+}
+
 // logsOfRun are the logs of the run's jobs that have one, in the jobs' order.
 func logsOfRun(runsDir, runID string, jobs []webprojection.Job) []jobLog {
 	var logs []jobLog
 	for _, job := range jobs {
-		// A carried job's log is found from this run, which follows every carry.
-		attemptID := job.AttemptID
-		if job.Origin != nil && (attemptID == "" || attemptID == job.Origin.AttemptID) {
-			attemptID = ""
-		}
+		attemptID := shownLogAttempt(job)
 		if attemptID == "" && job.Origin == nil && job.Result == nil {
 			// It has not started.
 			continue

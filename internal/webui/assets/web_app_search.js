@@ -14,6 +14,9 @@ const historySearchFieldOptions = {
       value: "working_directory",
       label: "Run · Working directory",
     },
+    { target: "run", value: "started_by", label: "Run · Started by" },
+    { target: "run", value: "commit", label: "Run · Commit" },
+    { target: "run", value: "note", label: "Run · Note" },
   ],
   job: [
     { target: "project", value: "project_name", label: "Project · Name" },
@@ -27,6 +30,9 @@ const historySearchFieldOptions = {
       value: "working_directory",
       label: "Run · Working directory",
     },
+    { target: "run", value: "started_by", label: "Run · Started by" },
+    { target: "run", value: "commit", label: "Run · Commit" },
+    { target: "run", value: "note", label: "Run · Note" },
     { target: "job", value: "command", label: "Job · Command" },
     { target: "job", value: "status", label: "Job · Status" },
     { target: "job", value: "host", label: "Job · Host" },
@@ -35,19 +41,27 @@ const historySearchFieldOptions = {
       value: "working_directory",
       label: "Job · Working directory",
     },
+    { target: "job", value: "tag", label: "Job · Tag" },
+    { target: "job", value: "label", label: "Job · Label" },
+    { target: "job", value: "failure_kind", label: "Job · Failure kind" },
     { target: "job", value: "diagnosis", label: "Job · Diagnosis" },
     { target: "job", value: "job_id", label: "Job · ID" },
     { target: "job", value: "job_name", label: "Job · Name" },
     { target: "job", value: "stage", label: "Job · Stage" },
+    { target: "job", value: "matrix", label: "Job · Matrix" },
     { target: "job", value: "executor", label: "Job · Executor" },
     { target: "job", value: "attempt_id", label: "Job · Attempt ID" },
     { target: "job", value: "exit_code", label: "Job · Exit code" },
+    { target: "job", value: "note", label: "Job · Note" },
+    { target: "job", value: "log", label: "Job · Log" },
   ],
 };
 // Basedir IDs are base64url, so this value cannot name a basedir.
 const historySearchAllBasedirs = "*";
 let historySearchLastRequest = null;
 let historySearchOffset = 0;
+// Stops the search that a newer one replaces; one in logs can take long.
+let historySearchAbort = null;
 let historySearchFocusedJobURL = "";
 let historySearchDiagnosisOptions = [];
 let historySearchInitialScopesPromise = null;
@@ -71,6 +85,33 @@ const historySearchStatusOptions = {
     "blocked",
     "blocked (carried)",
   ],
+};
+
+// The failure kinds of model.FailureKindValues, in its order.
+const historySearchFailureKinds = [
+  "timeout",
+  "cancelled",
+  "blocked",
+  "oom",
+  "signal",
+  "missing_written",
+  "unreadable_path",
+  "unmet_requirement",
+  "budget",
+  "error",
+];
+
+// What to type for the attributes that do not simply match part of their text.
+const historySearchWordHints = {
+  tag: "KEY=VALUE, or part of a key or value",
+  commit: "Start of a commit or change ID",
+};
+
+const historySearchChoiceHints = {
+  status: "Choose status",
+  executor: "Choose executor",
+  failure_kind: "Choose failure kind",
+  diagnosis: "Choose diagnosis",
 };
 
 function historySearchConditionHTML(join = "and", target = "job") {
@@ -98,15 +139,11 @@ function historySearchValueControl(target, field, selectedValue = "") {
   let options = [];
   if (field === "status") options = historySearchStatusOptions[target] || [];
   if (field === "executor") options = executorNames || [];
+  if (field === "failure_kind") options = historySearchFailureKinds;
   if (field === "diagnosis") options = historySearchDiagnosisOptions;
   if (!options.length && field !== "diagnosis")
-    return `<input class="history-search-word" type="search" maxlength="256" placeholder="Search word" aria-label="Search word" value="${esc(selectedValue)}" required />`;
-  const placeholder =
-    field === "status"
-      ? "Choose status"
-      : field === "executor"
-        ? "Choose executor"
-        : "Choose diagnosis";
+    return `<input class="history-search-word" type="search" maxlength="256" placeholder="${historySearchWordHints[field] || "Search word"}" aria-label="Search word" value="${esc(selectedValue)}" required />`;
+  const placeholder = historySearchChoiceHints[field];
   const optionHTML = historySearchSelectOptions(
     options,
     placeholder,
@@ -339,7 +376,10 @@ async function historySearchFillForm(request) {
   [...scopes.children].slice(1).forEach((row) => row.remove());
   const row = scopes.firstElementChild;
   const basedir = row.querySelector(".history-search-scope-basedir");
-  choose(basedir, scope.all_basedirs ? historySearchAllBasedirs : scope.basedir_id);
+  choose(
+    basedir,
+    scope.all_basedirs ? historySearchAllBasedirs : scope.basedir_id,
+  );
   await historySearchBasedirChanged(basedir);
   const project = row.querySelector(".history-search-scope-project");
   choose(project, scope.project_name || "");
@@ -550,9 +590,19 @@ function historySearchResultMessage(data) {
     (item) =>
       `${historySearchBasedirLabel(item.basedir_id, item.basedir_path)} (${item.error})`,
   );
-  return unsearched.length
-    ? `${count}. Not searched: ${unsearched.join("; ")}`
-    : count;
+  const unread = data.unread || [];
+  const runs = unread
+    .slice(0, 3)
+    .map((item) => `${item.project_name} / ${item.run_id} (${item.error})`);
+  if (unread.length > runs.length)
+    runs.push(`and ${unread.length - runs.length} more`);
+  return [
+    count,
+    ...(unsearched.length ? [`Not searched: ${unsearched.join("; ")}`] : []),
+    ...(runs.length
+      ? [`Could not be read, so may also match: ${runs.join("; ")}`]
+      : []),
+  ].join(". ");
 }
 
 async function historySearchLoadDiagnosisOptions(
@@ -653,6 +703,9 @@ async function historySearchExecute() {
   const message = document.getElementById("history-search-message");
   const results = document.getElementById("history-search-results");
   const pagination = document.getElementById("history-search-pagination");
+  historySearchAbort?.abort();
+  const abort = new AbortController();
+  historySearchAbort = abort;
   message.textContent = "Searching…";
   pagination.hidden = true;
   results.replaceChildren();
@@ -669,6 +722,7 @@ async function historySearchExecute() {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(request),
+      signal: abort.signal,
     });
     if (!response.ok) {
       message.textContent = await response.text();
@@ -684,6 +738,7 @@ async function historySearchExecute() {
     pagination.querySelectorAll("button")[1].disabled =
       data.offset + data.limit >= data.total;
   } catch (error) {
+    if (abort.signal.aborted) return;
     // Report transport and response errors inline so the user can retry.
     message.textContent =
       "History search failed. Check the Web server connection and try again.";

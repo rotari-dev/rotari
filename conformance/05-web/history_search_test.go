@@ -4,6 +4,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -406,5 +407,146 @@ func TestHistorySearchForJobsByProjectReturnsOnlyJobs(t *testing.T) {
 	}
 	if result.Total != 1 || len(result.Rows) != 1 || result.Rows[0].Target != "job" || result.Rows[0].JobID == "" {
 		t.Fatalf("jobs of alpha = %s, want its one job", response.Body)
+	}
+}
+
+// TestHistorySearchFindsRecordedFacts: runs are found by who started them,
+// their commit, and their notes, and jobs by tag, label, failure kind, matrix,
+// Slurm node, and notes. A file that only such a condition reads does not
+// affect other searches, and one that cannot be read names its run.
+func TestHistorySearchFindsRecordedFacts(t *testing.T) {
+	covers(t, "WEB-2")
+	e := support.NewEnv(t)
+	repo := filepath.Join(e.Root, "repo")
+	if err := os.MkdirAll(repo, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	git := func(args ...string) string {
+		t.Helper()
+		cmd := exec.Command("git", append([]string{"-c", "user.name=t", "-c", "user.email=t@example.invalid"}, args...)...)
+		cmd.Dir = repo
+		output, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, output)
+		}
+		return strings.TrimSpace(string(output))
+	}
+	git("init", "-q")
+	git("commit", "-q", "--allow-empty", "-m", "first")
+	commit := git("rev-parse", "HEAD")
+
+	in := e.In(repo)
+	in.MustRotari("add", "-p", "facts", "--job-name", "tagged", "--tag", "lr=0.10", "--", "sh", "-c", `echo fold-three > "$ROTARI_LABEL_FILE"; echo Loss is NaN; echo only-stderr >&2`)
+	in.MustRotari("add", "-p", "facts", "--job-name", "slow", "--timeout", "1s", "--", "sleep", "30")
+	in.MustRotari("add", "-p", "facts", "--job-name", "sweep", "--matrix", "SEED=1,2", "--", "true")
+	in.RotariRun("run", "-p", "facts", "--quiet", "--actor", "agent-seven")
+	runID := e.LastRunID("facts")
+	e.FinishedJobRun("other")
+
+	runDir := filepath.Join(e.Base, "projects", "facts", "runs", runID)
+	summaryPath := filepath.Join(runDir, "summary.json")
+	data, err := os.ReadFile(summaryPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var summary map[string]any
+	if err := json.Unmarshal(data, &summary); err != nil {
+		t.Fatal(err)
+	}
+	attemptID := ""
+	for _, item := range summary["results"].([]any) {
+		result := item.(map[string]any)
+		if result["name"] == "tagged" {
+			attemptID, _ = result["attempt_id"].(string)
+			result["hosts"], result["slurm_node"] = []string{"10-0-0-7.internal"}, "gpu-node-07"
+		}
+	}
+	if attemptID == "" {
+		t.Fatalf("no attempt of the tagged job in %s", data)
+	}
+	if data, err = json.Marshal(summary); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(summaryPath, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	e.MustRotari("notes", "add", "--page", runID, "--title", "Baseline", "compare with this")
+	e.MustRotari("notes", "add", "--page", attemptID, "diverged early")
+
+	base := e.StartWeb()
+	type answer struct {
+		Total  int `json:"total"`
+		Unread []struct {
+			ProjectName string `json:"project_name"`
+			RunID       string `json:"run_id"`
+			Error       string `json:"error"`
+		} `json:"unread"`
+	}
+	search := func(target, field, word string) answer {
+		t.Helper()
+		response := e.HTTPPostJSON(base+"/api/history-search", map[string]any{
+			"scopes":  []map[string]any{{"all_basedirs": true}},
+			"target":  target,
+			"filters": []map[string]string{{"target": target, "field": field, "word": word}},
+		})
+		if response.Status != 200 {
+			t.Fatalf("search %s %s %q: status %d: %s", target, field, word, response.Status, response.Body)
+		}
+		var got answer
+		if err := json.Unmarshal([]byte(response.Body), &got); err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	for _, test := range []struct {
+		target, field, word string
+		want                int
+	}{
+		{"run", "started_by", "agent-seven", 1},
+		{"run", "commit", commit[:10], 1},
+		{"run", "commit", commit[1:11], 0},
+		{"run", "note", "baseline", 1},
+		{"run", "note", "diverged", 0},
+		{"job", "note", "diverged", 1},
+		{"job", "tag", "lr=0.10", 1},
+		{"job", "tag", "lr=0.1", 0},
+		{"job", "tag", "0.1", 1},
+		{"job", "label", "fold-three", 1},
+		{"job", "failure_kind", "timeout", 1},
+		{"job", "matrix", "sweep", 2},
+		{"job", "log", "loss is nan", 1},
+		{"job", "log", "only-stderr", 1},
+		{"job", "log", "not printed", 0},
+		{"job", "host", "gpu-node-07", 1},
+		{"job", "host", "10-0-0-7", 1},
+	} {
+		if got := search(test.target, test.field, test.word); got.Total != test.want || len(got.Unread) != 0 {
+			t.Errorf("search %s %s %q = %+v, want total %d", test.target, test.field, test.word, got, test.want)
+		}
+	}
+
+	for _, name := range []string{"sources.json", "notes.jsonl"} {
+		if err := os.WriteFile(filepath.Join(runDir, name), []byte("{\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, test := range []struct{ target, field, file string }{
+		{"run", "commit", "sources.json"}, {"run", "note", "notes.jsonl"}, {"job", "note", "notes.jsonl"},
+	} {
+		got := search(test.target, test.field, "abc")
+		if got.Total != 0 || len(got.Unread) != 1 || got.Unread[0].RunID != runID || got.Unread[0].ProjectName != "facts" || !strings.Contains(got.Unread[0].Error, test.file) {
+			t.Errorf("search %s %s with a broken %s = %+v, want the run named once", test.target, test.field, test.file, got)
+		}
+	}
+	// The log of a carried job is that of the attempt that produced its result.
+	e.RotariRun("retry", "-p", "facts", "--quiet")
+	if retried := e.LastRunID("facts"); retried == runID {
+		t.Fatal("retry made no run")
+	}
+	if got := search("job", "log", "loss is nan"); got.Total != 2 || len(got.Unread) != 0 {
+		t.Errorf("log search after a retry = %+v, want the job and its carried result", got)
+	}
+	if got := search("job", "tag", "lr=0.10"); got.Total != 2 || len(got.Unread) != 0 {
+		t.Errorf("tag search beside broken files = %+v, want the job in both runs", got)
 	}
 }
