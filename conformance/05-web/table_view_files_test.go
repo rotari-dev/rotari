@@ -270,6 +270,16 @@ await withPage(cdp, base + '/_auth/login?next=/activity', {
   check('the refusal stays after a rename', await page.evaluate('document.querySelector("#tv-error").hidden'));
   await until('its tab to follow', tabs + '.includes("other.py") && !' + tabs + '.includes("new.py") && document.querySelector("#tv-panes").textContent.includes("x = 1")');
 
+  // The event of a scroll made just before the menu opens comes after it, and leaves it open;
+  // one that moves the row away from the menu closes it.
+  const menuAfter = (action) => page.evaluate('(async () => { const main = document.querySelector(".tv-main"); const before = main.scrollTop; ' + action +
+    '; await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))); return [main.scrollTop !== before, document.querySelector("#tv-entry-menu") !== null]; })()');
+  const scroll = 'main.scrollTop += main.scrollTop > 0 ? -1 : 1';
+  const late = await menuAfter(scroll + '; ' + menuOf('a.txt') + '.click()');
+  check('scrolled before the menu, which is open: ' + late, late.join() === 'true,true');
+  const moved = await menuAfter(scroll);
+  check('scrolled under the menu, which is open: ' + moved, moved.join() === 'true,false');
+
   // A folder, a move into it, and the folder's own rename with the file open.
   await answer('made');
   await click('New folder', '#tv-toolbar');

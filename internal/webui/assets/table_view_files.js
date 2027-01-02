@@ -297,10 +297,16 @@ function openEntryMenu(button, path, directory) {
   const close = () => {
     menu.remove();
     document.removeEventListener("pointerdown", outside, true);
-    window.removeEventListener("scroll", close, true);
+    window.removeEventListener("scroll", scrolled, true);
   };
   const outside = (event) => {
     if (!menu.contains(event.target)) close();
+  };
+  // The menu stays where it opened, so it closes once its button has moved. The
+  // event of a scroll from before it opened, such as one by typing, can come late.
+  const scrolled = () => {
+    const now = button.getBoundingClientRect();
+    if (now.left !== at.left || now.top !== at.top) close();
   };
   const item = (label, run) =>
     el(
@@ -347,7 +353,7 @@ function openEntryMenu(button, path, directory) {
       : at.bottom) + "px";
   menu.firstChild.focus();
   document.addEventListener("pointerdown", outside, true);
-  window.addEventListener("scroll", close, true);
+  window.addEventListener("scroll", scrolled, true);
 }
 
 // makeEntryButtons are the toolbar's, and where the last change is told.
