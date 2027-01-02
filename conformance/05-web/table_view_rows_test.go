@@ -244,14 +244,16 @@ try {
     await until('row 25 again', current + ' === "25"');
     await value('document.querySelector(".tv-main").scrollTop = 0');
 
+    // The file of row 25 is read before the next move, so that only that move's changes follow.
+    await until('the file of row 25, read', 'document.querySelector(".tv-pane audio")?.src.includes("ref-25.wav") && document.querySelector(".tv-analysis-status").textContent === ""');
+
     // A window too short to show a row of the table scrolls the page as well.
     await page.send('Emulation.setDeviceMetricsOverride', { width: 1000, height: 420, deviceScaleFactor: 1, mobile: false });
     await sleep(100);
     // Exercise animated scrolling explicitly even on a host that defaults to
     // instant. The keyboard move measures the table after scrolling its parent.
     await value('for (const el of document.querySelectorAll(".tv-main, .tv-scroll")) el.style.scrollBehavior = "smooth"');
-    // macOS CI has found the row out of view here for a cause not yet known, so
-    // a failure also says how each part moved from before the key on.
+    // A failure also says how each part moved from before the key on.
     await value('(' + (() => {
       const main = document.querySelector('.tv-main');
       const span = (selector) => {
@@ -273,8 +275,13 @@ try {
       const timer = setInterval(note, 5);
       window.stopNotingMoves = () => { clearInterval(timer); note(); return moves.join('\n'); };
     }).toString() + ')()');
+    // The file before is still being read as the row moves: its status line shows, and
+    // goes once the next is read, which must not move the page.
+    await value('(() => { const status = document.querySelector(".tv-analysis-status"); status.textContent = "Decoding…"; window.endStatus = () => { status.textContent = ""; }; })()');
+    await sleep(100);
     await press('ArrowDown');
     await until('row 26', current + ' === "26"');
+    await value('new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => { window.endStatus(); requestAnimationFrame(() => requestAnimationFrame(done)); })))');
     const shortInView = await value(inView);
     const shortWhere = await value(where);
     const moves = await value('window.stopNotingMoves()');

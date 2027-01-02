@@ -1979,7 +1979,8 @@ hidden tabs stay as they are. While a pane shows a tab opened with its row, the
 panes' toolbar names that row. Moves scroll only the table to keep the row in view,
 and the page only as far as the table cannot: when the part of the table in view has no
 room for a row, or for a row near the table's end, which the page cuts off however far
-the table scrolls. Only the last row is loaded after a held key. If the new row has no file there (a blank cell, a directory row, or a
+the table scrolls. What then changes in a pane, such as a file's status line going once it is
+read, does not scroll the page. Only the last row is loaded after a held key. If the new row has no file there (a blank cell, a directory row, or a
 file with an error), the tab says so and can go on following; it never keeps the
 previous row's file.
 

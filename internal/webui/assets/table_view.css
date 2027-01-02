@@ -117,6 +117,9 @@ a:hover {
   /* Open panes push the table down rather than shrink it: main scrolls, and
      the table keeps main's height (100cqh). */
   overflow-y: auto;
+  /* A file's status line coming and going in a pane must not scroll the page off
+     the current row, as the browser's scroll anchoring would. */
+  overflow-anchor: none;
   container-type: size;
 }
 .tv-panes {
